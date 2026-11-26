@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { forward, type ForwardDeps, log } from './forward';
-import { runScheduledTick } from './scheduler';
+import { queuesNotifications, runOutboxDrain, runScheduledTick } from './scheduler';
 
 /**
  * Core API gateway: the only way into the Core API Neon Function (`coreapi`, README.md).
@@ -22,16 +22,41 @@ function forwardDeps(env: Env): ForwardDeps {
 
 /** Reachable only through the web Worker's service binding (`CORE_API`). */
 export class StorefrontApi extends WorkerEntrypoint<Env> {
-  override fetch(request: Request): Promise<Response> {
-    return forward(request, forwardDeps(this.env), 'storefront');
+  override async fetch(request: Request): Promise<Response> {
+    const response = await forward(request, forwardDeps(this.env), 'storefront');
+    drainAfterOrderWrite(request, response, this.env, this.ctx);
+    return response;
   }
 }
 
 /** Reachable only through the admin Worker's service binding (`CORE_API`). */
 export class AdminApi extends WorkerEntrypoint<Env> {
-  override fetch(request: Request): Promise<Response> {
-    return forward(request, forwardDeps(this.env), 'admin');
+  override async fetch(request: Request): Promise<Response> {
+    const response = await forward(request, forwardDeps(this.env), 'admin');
+    drainAfterOrderWrite(request, response, this.env, this.ctx);
+    return response;
   }
+}
+
+/**
+ * Delivers the Telegram notifications an order write just queued, after the response is sent
+ * (`waitUntil`), instead of leaving them for the next Cron tick. Overlapping drains are safe (60 s
+ * lease + `attempt` fencing, ADR 0008).
+ */
+function drainAfterOrderWrite(
+  request: Request,
+  response: Response,
+  env: Env,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+): void {
+  if (!queuesNotifications(request.method, new URL(request.url).pathname, response.status)) return;
+  ctx.waitUntil(
+    runOutboxDrain({
+      env,
+      forward: (drainRequest) => forward(drainRequest, forwardDeps(env), 'scheduler'),
+      log,
+    }),
+  );
 }
 
 export default {
@@ -40,8 +65,8 @@ export default {
   },
 
   /**
-   * Cron Trigger (every minute, deployed modes only; cloudflare.config.ts). Signs and forwards
-   * the outbox drain and, every 15th minute, the cleanup, through the in-process `scheduler`
+   * Cron Trigger (every 30 minutes, deployed modes only; cloudflare.config.ts). Signs and
+   * forwards the fallback outbox drain and the cleanup, through the in-process `scheduler`
    * entrance. Nothing heavy runs here (Free plan: 10 ms CPU per invocation): waiting on the
    * Function is wall-clock time, not CPU. `runScheduledTick` never rejects.
    */

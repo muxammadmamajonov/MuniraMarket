@@ -61,7 +61,7 @@ Cloudflare Cron Trigger ─▶ API gateway `scheduled()` (sign only) ───�
   are still written by the gateway.
 - **Cron.** The Cloudflare Cron Trigger stays (no Neon Function Trigger). Within 10 ms of CPU it
   only signs (ADR 0003, empty actor, `scheduler` key) and forwards
-  `POST internal/scheduler/notifications/drain` every minute and `internal/maintenance/cleanup`
+  `POST internal/scheduler/notifications/drain` every 30 minutes (plus right after each order write, 2026-11-26) and `internal/maintenance/cleanup`
   every 15th minute. The Function drains the outbox next to Postgres with the same
   `drainOrderNotifications()` and Bot API transport as before; lease + `attempt` fencing keep it
   at-least-once and retry-safe, and an unreported message is reclaimed when its lease ends.

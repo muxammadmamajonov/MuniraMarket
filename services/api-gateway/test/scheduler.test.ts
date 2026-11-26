@@ -8,6 +8,8 @@ import {
   type LogFn,
   SCHEDULER_BASE_URL,
   isCleanupTick,
+  queuesNotifications,
+  runOutboxDrain,
   runScheduledTick,
   selectSigningKey,
   summaryCounts,
@@ -206,5 +208,59 @@ describe('runScheduledTick', () => {
     expect(result).toEqual({ drain: 'skipped', cleanup: 'skipped' });
     expect(calls).toHaveLength(0);
     expect(lines[0]?.fields).toEqual({ reason: 'secret_missing' });
+  });
+});
+
+describe('queuesNotifications', () => {
+  it.each([
+    ['POST', '/api/v1/orders', 201],
+    ['POST', '/api/v1/orders/0b8f/cancel', 200],
+    ['PATCH', '/api/v1/admin/orders/0b8f/status', 200],
+    ['PATCH', '/api/v1/admin/orders/0b8f/items/p1', 200],
+  ])('drains after a successful %s %s', (method, path, status) => {
+    expect(queuesNotifications(method, path, status)).toBe(true);
+  });
+
+  it.each([
+    ['GET', '/api/v1/orders', 200],
+    ['GET', '/api/v1/admin/orders', 200],
+    ['POST', '/api/v1/orders', 409],
+    ['POST', '/api/v1/orders', 503],
+    ['POST', '/api/v1/cart/items', 200],
+    ['POST', '/api/v1/ordersx', 200],
+    ['PATCH', '/api/v1/admin/products/p1', 200],
+  ])('does not drain after %s %s -> %i', (method, path, status) => {
+    expect(queuesNotifications(method, path, status)).toBe(false);
+  });
+});
+
+describe('runOutboxDrain', () => {
+  it('signs exactly one drain POST and never runs the cleanup', async () => {
+    const { calls, forward } = fakeForward({ [DRAIN_PATH]: () => json({ claimed: 1 }) });
+    const { log } = recorder();
+    const result = await runOutboxDrain({
+      env: { SCHEDULER_SERVICE_SECRET: SECRET },
+      forward,
+      log,
+      now: () => T15,
+    });
+    expect(result).toBe('ok');
+    expect(calls).toHaveLength(1);
+    const [{ request, body }] = calls as [{ request: Request; body: string }];
+    expect(new URL(request.url).pathname).toBe(DRAIN_PATH);
+    expectValidSignature(request, body);
+  });
+
+  it('is skipped without a signing key and reports failures without rejecting', async () => {
+    const { log } = recorder();
+    const never = async (): Promise<Response> => {
+      throw new Error('must not be called');
+    };
+    expect(await runOutboxDrain({ env: {}, forward: never, log })).toBe('skipped');
+
+    const { forward } = fakeForward({ [DRAIN_PATH]: () => json({}, 503) });
+    expect(await runOutboxDrain({ env: { SCHEDULER_SERVICE_SECRET: SECRET }, forward, log })).toBe(
+      'failed',
+    );
   });
 });

@@ -13,6 +13,7 @@
     "api:seed": "make -C services/api seed",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:changed": "node scripts/check-changed.mjs",
     "contracts:generate": "make -C services/api openapi && pnpm --filter @muniramarket/contracts generate"
   },
   "devDependencies": {

@@ -29,9 +29,10 @@ export default defineConfig(({ mode }) => {
       workersDev: false,
       previewUrls: false,
       ...(target.deployed && hostname ? { domains: [hostname] } : {}),
-      // Signs the outbox drain every minute and the security-state cleanup every 15 minutes; the
-      // work itself runs in the Function (src/scheduler.ts). Deployed modes only.
-      ...(target.deployed ? { triggers: [triggers.scheduled({ schedule: '* * * * *' })] } : {}),
+      // Every 30 minutes: fallback outbox drain + security-state cleanup; the work itself runs in
+      // the Function (src/scheduler.ts). Order writes drain immediately (src/index.ts). Not every
+      // minute: that kept Neon compute awake 24/7 and exhausted its quota. Deployed modes only.
+      ...(target.deployed ? { triggers: [triggers.scheduled({ schedule: '*/30 * * * *' })] } : {}),
       observability: {
         enabled: true,
         logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },

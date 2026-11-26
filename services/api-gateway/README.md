@@ -36,15 +36,21 @@ verify.
 
 ## Cron Trigger (`scheduled`)
 
-Deployed modes declare `triggers.scheduled({ schedule: '* * * * *' })`. On the Free plan an
+Deployed modes declare `triggers.scheduled({ schedule: '*/30 * * * *' })`. On the Free plan an
 invocation gets 10 ms of CPU, so a tick only signs (ADR 0003, empty actor, key id
 `SCHEDULER_SERVICE_KEY_ID`, secret `SCHEDULER_SERVICE_SECRET`) and forwards:
 
-1. every minute: `POST /api/v1/internal/scheduler/notifications/drain`. The Function claims the
+1. every tick: `POST /api/v1/internal/scheduler/notifications/drain`. The Function claims the
    notification outbox, sends the Telegram messages and reports outcomes next to Postgres; the
-   response carries counts only.
-2. every 15th minute (UTC minute 0/15/30/45 of `controller.scheduledTime`): `POST
+   response carries counts only. This is the fallback only: `StorefrontApi` / `AdminApi` run the
+   same drain in `waitUntil` right after every successful order write (`POST /orders`,
+   `POST /orders/{id}/cancel`, `PATCH /admin/orders/...`), so messages leave within seconds.
+2. every tick on UTC minute 0/15/30/45 of `controller.scheduledTime`: `POST
 /api/v1/internal/maintenance/cleanup` (expired sessions, rate limits, nonces, OIDC states).
+
+The cron is every 30 minutes, not every minute, on purpose: each tick queries Postgres and Neon
+suspends compute only after 5 idle minutes, so a 1-minute cron kept compute running 24/7 and used
+up the Neon plan's compute quota (production returned 503 on 2026-11-26).
 
 Failures are caught and logged as class/status/code only, so one bad tick never affects the next.
 Cron is best effort (late, skipped or overlapping ticks); the outbox lease and `attempt` fencing

@@ -9,11 +9,17 @@ import { MIN_SECRET_BYTES } from '../../telegram/tgcloud/lib/coreApi/signer.js';
  * invocation has 10 ms of CPU, so it does no batch work itself. It only signs (ADR 0003, empty
  * actor) and forwards two POSTs through the in-process `scheduler` entrance:
  *
- * - every minute: `internal/scheduler/notifications/drain`. The Core API Function claims the
- *   notification outbox (ADR 0008), sends the Telegram messages and reports outcomes, all next to
- *   Postgres; the response carries counts only.
- * - every 15th minute (UTC, from `controller.scheduledTime`): `internal/maintenance/cleanup`
+ * - every tick (every 30 minutes): `internal/scheduler/notifications/drain`. The Core API Function
+ *   claims the notification outbox (ADR 0008), sends the Telegram messages and reports outcomes,
+ *   all next to Postgres; the response carries counts only. This is only the fallback: the gateway
+ *   drains right after every order write (`queuesNotifications`, `runOutboxDrain`), so messages
+ *   go out within seconds while Postgres is awake anyway.
+ * - every tick on minute 0/15/30/45 UTC (`controller.scheduledTime`): `internal/maintenance/cleanup`
  *   (expired sessions, rate limits, nonces, OIDC states).
+ *
+ * Why not every minute: each tick queries Postgres, and Neon suspends compute only after 5 idle
+ * minutes, so a 1-minute cron kept the compute running 24/7 and exhausted the plan's compute quota
+ * (production went down with 503 on 2026-11-26).
  *
  * Waiting for the Function is wall-clock time, not CPU. HMAC signing of a few hundred bytes is
  * microseconds.
@@ -126,20 +132,36 @@ export interface TickDeps {
 
 export type StepResult = 'ok' | 'failed' | 'skipped' | 'not_due';
 
-/** One Cron Trigger tick. Never rejects: every failure is logged and reported in the result. */
-export async function runScheduledTick(
-  deps: TickDeps,
-): Promise<{ drain: StepResult; cleanup: StepResult }> {
+/**
+ * Requests after which the Function has new outbox rows to deliver: placing or cancelling an order
+ * (storefront) and changing an order's status or a line (admin). Paths as the gateway sees them.
+ */
+const OUTBOX_WRITE_ROUTE = /^\/api\/v1\/(?:admin\/)?orders(?:\/|$)/;
+
+/**
+ * Whether a successful storefront/admin response may have queued Telegram notifications, so the
+ * gateway drains right away instead of waiting for the (now infrequent) Cron tick. Postgres is
+ * awake at that moment anyway, so this costs no extra compute wake-up.
+ */
+export function queuesNotifications(method: string, pathname: string, status: number): boolean {
+  const upper = method.toUpperCase();
+  if (upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS') return false;
+  if (status < 200 || status >= 300) return false;
+  return OUTBOX_WRITE_ROUTE.test(pathname);
+}
+
+type CoreApiClient = ReturnType<typeof createCoreApiClient>;
+
+/** The signing client for the in-process scheduler entrance, or `null` (already logged). */
+function schedulerClient(deps: Omit<TickDeps, 'scheduledTime'>): CoreApiClient | null {
   const { log } = deps;
   const key = selectSigningKey(deps.env);
   if (!key.ok) {
     log('error', 'scheduler: signing key unavailable, tick skipped', { reason: key.reason });
-    return { drain: 'skipped', cleanup: 'skipped' };
+    return null;
   }
-
-  let coreApi: ReturnType<typeof createCoreApiClient>;
   try {
-    coreApi = createCoreApiClient({
+    return createCoreApiClient({
       fetch: schedulerFetch(deps.forward),
       config: { baseUrl: SCHEDULER_BASE_URL, keyId: key.keyId, secret: key.secret },
       // `forward()` bounds every scheduler request itself.
@@ -148,18 +170,36 @@ export async function runScheduledTick(
     });
   } catch (error) {
     log('error', 'scheduler: core api client unavailable, tick skipped', errorFields(error));
-    return { drain: 'skipped', cleanup: 'skipped' };
+    return null;
   }
+}
 
-  let drain: StepResult;
+async function drainWith(coreApi: CoreApiClient, log: LogFn): Promise<StepResult> {
   try {
     const summary = summaryCounts(await coreApi.request('POST', DRAIN_PATH));
     if ((summary['claimed'] ?? 0) > 0) log('info', 'scheduler: outbox drained', summary);
-    drain = 'ok';
+    return 'ok';
   } catch (error) {
     log('error', 'scheduler: outbox drain failed', errorFields(error));
-    drain = 'failed';
+    return 'failed';
   }
+}
+
+/** An immediate outbox drain (after an order write). Never rejects. */
+export async function runOutboxDrain(deps: Omit<TickDeps, 'scheduledTime'>): Promise<StepResult> {
+  const coreApi = schedulerClient(deps);
+  return coreApi === null ? 'skipped' : drainWith(coreApi, deps.log);
+}
+
+/** One Cron Trigger tick. Never rejects: every failure is logged and reported in the result. */
+export async function runScheduledTick(
+  deps: TickDeps,
+): Promise<{ drain: StepResult; cleanup: StepResult }> {
+  const { log } = deps;
+  const coreApi = schedulerClient(deps);
+  if (coreApi === null) return { drain: 'skipped', cleanup: 'skipped' };
+
+  const drain = await drainWith(coreApi, log);
 
   let cleanup: StepResult = 'not_due';
   if (isCleanupTick(deps.scheduledTime)) {
