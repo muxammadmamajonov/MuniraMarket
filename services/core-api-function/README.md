@@ -69,3 +69,30 @@ Integration tests: create a throw-away local database, migrate it with Alembic
 
 Deploy: [infra/neon/README.md](../../infra/neon/README.md) (`neon config plan` first; it must show
 only `coreapi`).
+
+## YesPOS marketplace API (optional)
+
+Client: `src/integrations/yespos/` (docs: https://github.com/yestask91-byte/marketplace). Off until
+`YESPOS_API_KEY` is set; a missing or invalid YesPOS block never stops the Function from starting.
+Nothing calls it yet: product sync and order hand-off need the open questions below answered and
+the database back.
+
+| Variable              | Secret | Default                                 | Notes                                 |
+| --------------------- | ------ | --------------------------------------- | ------------------------------------- |
+| `YESPOS_API_KEY`      | yes    | —                                       | `API-Key` header                      |
+| `YESPOS_API_BASE_URL` | no     | `https://marketplace.yestask.uz/api/v1` | https only                            |
+| `YESPOS_BRANCH_ID`    | no     | the account's only branch               | `Branch` header (products/info)       |
+| `YESPOS_APP_NAME`     | no     | `MuniraMarket`                          | `AppName` header (orders); ask YesPOS |
+
+Put them in `secrets/production-launch.env` (git-ignored); `neon.ts` passes them to the Function
+when set. Read-only check (3 requests, prints counts and branch names only):
+
+```bash
+set -a; . ../../secrets/production-launch.env; set +a
+node scripts/yespos-check.ts
+```
+
+Limits per key: products 15/min, products/info 10/min, branch/list 15/min, orders 1/s. The client
+never retries; an order that ended in `timeout`/`network` may exist in YesPOS and must be
+reconciled before it is sent again. Open with YesPOS: `AppName` value, `payment_id` list, an id
+in the order response, idempotency, refunds, whether `delivery_fee` counts in the payment sum.

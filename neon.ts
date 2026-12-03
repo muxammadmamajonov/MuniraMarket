@@ -52,6 +52,12 @@ export default defineConfig({
         CSRF_TRUSTED_ORIGINS: process.env.CSRF_TRUSTED_ORIGINS!,
         ...optional('LOG_LEVEL'),
         ...optional('APP_RELEASE'),
+        // --- YesPOS marketplace API (optional; off while YESPOS_API_KEY is unset) ---
+        // src/integrations/yespos/config.ts. YESPOS_API_KEY is a secret.
+        ...optional('YESPOS_API_KEY'),
+        ...optional('YESPOS_API_BASE_URL'),
+        ...optional('YESPOS_BRANCH_ID'),
+        ...optional('YESPOS_APP_NAME'),
       },
     },
   },
