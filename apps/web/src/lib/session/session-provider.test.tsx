@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetNetworkStatus } from '@/lib/network-status';
 import { TelegramProvider } from '@/lib/telegram';
 import { installWebApp, makeWebApp, uninstallWebApp } from '@/lib/telegram/test-helpers';
-import { SessionProvider, useSession, type SessionContextValue } from './session-provider';
+import {
+  initDataUserId,
+  SessionProvider,
+  useSession,
+  type SessionContextValue,
+} from './session-provider';
 
 const USER = {
   id: 'u1',
@@ -136,6 +141,39 @@ describe('SessionProvider', () => {
       expect(call.body ?? '').not.toContain('user_id');
       expect(call.body ?? '').not.toContain('"id"');
     }
+  });
+
+  it('keeps a valid cookie session when it belongs to the Telegram user opening the app', async () => {
+    const initData = 'user=%7B%22id%22%3A900000001%7D&auth_date=1&hash=abc';
+    installWebApp(makeWebApp({ initData }));
+    mockFetch(() => Response.json(session('csrf-1')));
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
+    expect(calls.map((c) => c.url)).toEqual(['/api/v1/auth/session']);
+  });
+
+  it('signs in again when the cookie belongs to another Telegram account on the device', async () => {
+    const initData = 'user=%7B%22id%22%3A900000002%7D&auth_date=1&hash=abc';
+    installWebApp(makeWebApp({ initData }));
+    mockFetch((call) =>
+      call.url.endsWith('/auth/session')
+        ? Response.json(session('csrf-old'))
+        : Response.json({ ...session('csrf-new'), user: { ...USER, telegram_user_id: 900000002 } }),
+    );
+    renderSession();
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === '/api/v1/auth/telegram/init-data')).toBe(true),
+    );
+    await waitFor(() => expect(latest.user?.telegram_user_id).toBe(900000002));
+    const login = calls.find((c) => c.url === '/api/v1/auth/telegram/init-data');
+    expect(JSON.parse(login?.body ?? '{}')).toEqual({ init_data: initData });
+  });
+
+  it('initDataUserId reads the user id from the raw initData and tolerates garbage', () => {
+    expect(initDataUserId('user=%7B%22id%22%3A42%7D&hash=x')).toBe(42);
+    expect(initDataUserId('user=not-json')).toBeNull();
+    expect(initDataUserId('auth_date=1')).toBeNull();
+    expect(initDataUserId('user=%7B%22id%22%3A%2242%22%7D')).toBeNull();
   });
 
   it('reports an error when Telegram login is rejected', async () => {

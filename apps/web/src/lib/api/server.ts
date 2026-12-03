@@ -49,11 +49,14 @@ async function getJson<T>(
   return readJson<T>(response);
 }
 
-/** Active category tree. Cached briefly: it changes rarely and every page needs it. */
-export async function fetchCategories(): Promise<CategoryNode[]> {
+/**
+ * Active category tree. Cached briefly: it changes rarely and every page needs it. Also memoized
+ * per request (`cache`), so a page and its `generateMetadata` share one API call.
+ */
+export const fetchCategories = cache(async (): Promise<CategoryNode[]> => {
   const list = await getJson<CategoryList>('/categories', { next: { revalidate: 30 } });
   return list.items;
-}
+});
 
 export interface ProductQuery {
   category?: string | undefined;

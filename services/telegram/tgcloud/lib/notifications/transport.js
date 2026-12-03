@@ -233,7 +233,45 @@ async function deliverPrepared(api, prepare) {
     return { outcome: 'delivered' };
   } catch (error) {
     if (error instanceof BotApiError && error.code === 403) return { outcome: 'recipient_blocked' };
+    const migratedTo = migratedChatId(error);
+    if (migratedTo !== null) return resendToMigratedChat(api, params, migratedTo);
     return classifySendError(error);
+  }
+}
+
+/**
+ * A basic group that became a supergroup (history made visible, group made public, ...) gets a new
+ * id; every send to the old one fails with 400 and `parameters.migrate_to_chat_id`. Without this
+ * the staff alerts would end `failed bot_api_400` one after another and staff would silently stop
+ * seeing new orders. Supergroup ids are negative.
+ * @param {unknown} error
+ * @returns {number | null}
+ */
+function migratedChatId(error) {
+  if (!(error instanceof BotApiError) || error.code !== 400) return null;
+  const target = error.parameters?.['migrate_to_chat_id'];
+  return typeof target === 'number' && Number.isSafeInteger(target) && target < 0 ? target : null;
+}
+
+/**
+ * One resend to the supergroup's new id. Delivered there is reported as `delivered`; the stored
+ * staff chat id still has to be re-linked (`/connect_orders` in the new group), which the
+ * `chat_migrated` code on failure makes visible in the drain logs.
+ * @param {{ sendMessage: (params: Record<string, unknown>) => Promise<unknown> }} api
+ * @param {Record<string, unknown>} params
+ * @param {number} chatId
+ * @returns {Promise<DeliveryResult>}
+ */
+async function resendToMigratedChat(api, params, chatId) {
+  try {
+    await api.sendMessage({ ...params, chat_id: chatId });
+    return { outcome: 'delivered' };
+  } catch (error) {
+    if (error instanceof BotApiError && error.code === 403) return { outcome: 'recipient_blocked' };
+    const retried = classifySendError(error);
+    return retried.outcome === 'failed'
+      ? { outcome: 'failed', errorCode: 'chat_migrated' }
+      : retried;
   }
 }
 
@@ -250,6 +288,8 @@ async function deliverPrepared(api, prepare) {
  * | Bot API 403 (user blocked the bot / bot     | `recipient_blocked`                        |
  * | removed from the staff group)               |                                            |
  * | Bot API 401, 429 or >= 500                  | `retry`, `bot_api_<code>`                  |
+ * | 400 + `migrate_to_chat_id` (group became a  | one resend to the new id; `delivered`,     |
+ * | supergroup)                                 | else as below (`failed` -> `chat_migrated`)|
  * | any other Bot API 4xx (e.g. 400)            | `failed`, `bot_api_<code>`                 |
  * | malformed notification (TypeError)          | `failed`, `invalid_payload`                |
  * | anything else (network, unexpected error)   | `retry`, `transport_error`                 |

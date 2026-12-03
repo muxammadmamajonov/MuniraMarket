@@ -103,10 +103,28 @@ async function readOutcome(response: Response): Promise<Outcome> {
 }
 
 /**
- * 1. `GET /auth/session`. 200 -> signed in.
+ * The Telegram user id inside the raw `initData` string, or `null`. Used ONLY to notice that the
+ * cookie belongs to another Telegram account (the Telegram apps share one WebView cookie jar
+ * between all accounts on the device); it is never sent anywhere as proof of identity — the
+ * server re-verifies the signed `initData` itself.
+ */
+export function initDataUserId(initData: string): number | null {
+  try {
+    const raw = new URLSearchParams(initData).get('user');
+    if (raw === null) return null;
+    const id: unknown = (JSON.parse(raw) as { id?: unknown } | null)?.id;
+    return typeof id === 'number' && Number.isSafeInteger(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 1. `GET /auth/session`. 200 -> signed in, unless inside Telegram the cookie belongs to a
+ *    different Telegram account than the one opening the Mini App (go to 2).
  * 2. 401 and we run inside Telegram -> `POST /auth/telegram/init-data` with the raw signed
  *    `initData` string only. Identity comes from the server verifying that signature; nothing from
- *    `initDataUnsafe` (such as `user.id`) is ever sent.
+ *    `initDataUnsafe` (such as `user.id`) is ever sent. The server replaces the old session.
  * 3. 401 in a plain browser -> anonymous (browsing still works).
  */
 async function establishSession(initData: string): Promise<Outcome> {
@@ -116,8 +134,17 @@ async function establishSession(initData: string): Promise<Outcome> {
       headers: { accept: 'application/json' },
     });
     // 200 -> signed in; anything but 401 -> a real error (401 is the normal "no session" answer).
-    if (session.status !== 401) return await readOutcome(session);
-    if (initData === '') return { kind: 'anonymous' };
+    if (session.status !== 401) {
+      const outcome = await readOutcome(session);
+      if (outcome.kind !== 'ok' || initData === '') return outcome;
+      const launching = initDataUserId(initData);
+      if (launching === null || launching === outcome.session.user.telegram_user_id) {
+        return outcome;
+      }
+      // Another Telegram account on this device: sign in as the one opening the Mini App.
+    } else if (initData === '') {
+      return { kind: 'anonymous' };
+    }
 
     const body: TelegramInitDataAuthRequest = { init_data: initData };
     const login = await sameOriginFetch('/auth/telegram/init-data', {

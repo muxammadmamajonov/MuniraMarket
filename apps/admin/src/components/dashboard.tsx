@@ -210,7 +210,7 @@ export function DashboardView() {
     `/admin/orders?page=1&page_size=${String(RECENT_ORDERS)}`,
   );
   const fetching = resource.fetching || recent.fetching;
-  // Back on the tab (or every 30 s while it is open): today's numbers and latest orders reload;
+  // Back on the tab (or every 2 min while it is open and in use): today's numbers and latest orders reload;
   // the old data stays on screen meanwhile.
   const { reload: reloadNumbers } = resource;
   const { reload: reloadRecent } = recent;
