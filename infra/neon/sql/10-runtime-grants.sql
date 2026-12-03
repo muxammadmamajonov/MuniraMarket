@@ -20,6 +20,14 @@ REVOKE ALL ON TABLE public.alembic_version FROM mm_app;
 REVOKE ALL ON TABLE public.audit_log FROM mm_app;
 GRANT SELECT, INSERT ON TABLE public.audit_log TO mm_app;
 
+-- Order history is never deleted by the application (S2), and the two history tables are
+-- append-only: status changes and line adjustments are new rows, never edits. `orders` and
+-- `order_items` keep UPDATE (status, totals, adjusted quantities). Without this block the
+-- `ON ALL TABLES` grant above would hand DELETE back after every migration.
+REVOKE DELETE ON TABLE public.orders, public.order_items FROM mm_app;
+REVOKE UPDATE, DELETE ON TABLE public.order_status_history, public.order_item_adjustments
+  FROM mm_app;
+
 -- Never let the runtime role own anything or truncate anything.
 REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM mm_app;
 

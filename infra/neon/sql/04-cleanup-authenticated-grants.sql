@@ -11,8 +11,10 @@
 --
 -- Not touched: role memberships, neon_service, RLS policies, schema USAGE.
 --
--- Usage (connection supplied by the operator at run time):
---   psql "$DATABASE_URL" -f cleanup-authenticated-grants.sql
+-- Usage (connection supplied by the operator at run time; NOT the injected owner DATABASE_URL):
+--   psql "$MIGRATOR_URL" -v ON_ERROR_STOP=1 -f infra/neon/sql/04-cleanup-authenticated-grants.sql
+--
+-- Applied to production on 2026-12-03 (table and sequence grants; 44 removed).
 
 \set ON_ERROR_STOP on
 
@@ -71,13 +73,15 @@ BEGIN
       AND at.attacl IS NOT NULL
       AND r.rolname IN ('anonymous', 'authenticated');
 
-    -- Functions and procedures in public.
+    -- Functions and procedures in public that mm_migrator owns (it cannot revoke grants on
+    -- functions installed by Neon, e.g. pg_session_jwt's, so those are not counted here).
     SELECT count(*) INTO remaining_function_acl
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     CROSS JOIN LATERAL aclexplode(p.proacl) a
     JOIN pg_roles r ON r.oid = a.grantee
     WHERE n.nspname = 'public'
+      AND p.proowner = 'mm_migrator'::regrole
       AND r.rolname IN ('anonymous', 'authenticated');
 
     -- Default ACLs for mm_migrator: public-schema and global (namespace 0).
