@@ -6,10 +6,10 @@ import { defineConfig } from '@neon/config/v1';
  *
  * SAFETY: this file declares only what this repository owns. The live branch also runs the
  * `catalog` and `hello` Functions, Realtime and the `assets`/`uploads` buckets, whose sources are
- * not in this tree; `neon config plan` against `production` shows `+ function coreapi` as the only
- * change (Functions and buckets that are not declared are left alone; Auth and the Data API are
- * declared below so an apply never disables them). Always run the plan first and stop if it
- * shows anything else (infra/neon/README.md).
+ * not in this tree; `neon config plan` against `production` must show `~ function coreapi` as the
+ * only change (Functions and buckets that are not declared are left alone; Auth and the Data API
+ * are declared off below). Always run the plan first and stop if it shows anything else
+ * (infra/neon/README.md).
  *
  * Secrets are declared by NAME only; values come from the deploy shell / `--env` file, never from
  * this file. The Core API connects only with `MM_APP_DATABASE_URL` (pooled endpoint, role
@@ -23,9 +23,11 @@ const optional = (name: string): Record<string, string> => {
 };
 
 export default defineConfig({
-  // Both are enabled on the live branch; declaring them keeps a config apply from disabling them.
-  auth: true,
-  dataApi: true,
+  // Off on purpose (2026-12-03): nothing in this repository uses Neon Auth or the Data API, and
+  // the Data API exposed application tables to the `authenticated` role. Both were already off on
+  // the live branch; `true` here would switch them back on at the next deploy.
+  auth: false,
+  dataApi: false,
   functions: {
     coreapi: {
       name: 'MuniraMarket Core API',
