@@ -157,6 +157,23 @@ if (!local) {
       },
     },
     {
+      // Product files page through the whole catalog, so they are the first to hit a Worker limit.
+      name: 'sitemap: the index and every file it lists',
+      run: async () => {
+        const index = await get(`${web}/sitemap.xml`);
+        expect(index.status === 200, `sitemap.xml: status ${index.status}`);
+        const files = [...(await index.text()).matchAll(/<loc>(.*?)<\/loc>/g)].map(
+          (match) => new URL(match[1] ?? '').pathname,
+        );
+        expect(files.length > 0, 'sitemap.xml lists no files');
+        for (const file of files) {
+          const response = await get(`${web}${file}`);
+          expect(response.status === 200, `${file}: status ${response.status}`);
+          expect((await response.text()).includes('<loc>'), `${file}: empty`);
+        }
+      },
+    },
+    {
       name: 'session routes refuse anonymous and cross-site requests',
       run: async () => {
         const session = await get(`${web}/api/v1/auth/session`);
