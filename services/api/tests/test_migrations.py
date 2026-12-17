@@ -376,7 +376,7 @@ async def test_an_already_migrated_schema_on_the_search_path_is_never_touched() 
 
         await upgrade(my_engine)
         assert await _scalar(my_engine, tables_in, schema=mine) == 2
-        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0009"
+        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0010"
 
         await truncate_app_tables(my_engine)
         assert await _scalar(my_engine, count_other) == 1
@@ -942,7 +942,6 @@ async def test_shortage_revision_adds_safety_stock_and_adjustments_and_downgrade
         "fk_order_item_adjustments_order_id_orders",
         "fk_order_item_adjustments_order_item_id_order_items",
     }
-    assert await _model_differences(empty_engine) == []
 
     adjustment_sql = text(
         "INSERT INTO order_item_adjustments (order_id, order_item_id, product_id, from_quantity, "
@@ -1005,3 +1004,36 @@ async def test_shortage_revision_adds_safety_stock_and_adjustments_and_downgrade
 
     await upgrade(empty_engine)
     assert await _model_differences(empty_engine) == []
+
+
+# --- 0010: YesPOS product link -------------------------------------------------------------------
+
+
+async def test_yespos_revision_adds_a_unique_nullable_link_and_downgrades(
+    empty_engine: AsyncEngine,
+) -> None:
+    await upgrade(empty_engine, "0009")
+    async with empty_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "WITH c AS (INSERT INTO categories (slug, name_uz, name_ru) "
+                "VALUES ('mevalar', 'Mevalar', 'Фрукты') RETURNING id) "
+                "INSERT INTO products (category_id, sku, slug, name_uz, name_ru, unit, price_uzs) "
+                "SELECT c.id, v.sku, lower(v.sku), v.sku, v.sku, 'kg', 15000 "
+                "FROM c, (VALUES ('OLMA'), ('NOK'), ('UZUM')) AS v(sku)"
+            )
+        )
+
+    await upgrade(empty_engine, "0010")
+    assert await _scalar(empty_engine, "SELECT count(*) FROM products WHERE yespos_id IS NULL") == 3
+    assert await _model_differences(empty_engine) == []
+    async with empty_engine.connect() as conn:
+        await conn.execute(text("UPDATE products SET yespos_id = 7 WHERE sku = 'OLMA'"))
+        with pytest.raises(IntegrityError, match="uq_products_yespos_id"):
+            async with conn.begin_nested():
+                await conn.execute(text("UPDATE products SET yespos_id = 7 WHERE sku = 'NOK'"))
+        await conn.commit()
+
+    await downgrade(empty_engine, "0009")
+    assert "yespos_id" not in await _columns(empty_engine, "products")
+    assert await _scalar(empty_engine, "SELECT count(*) FROM products") == 3

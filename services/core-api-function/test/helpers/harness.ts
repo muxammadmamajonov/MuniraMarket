@@ -4,6 +4,7 @@ import { loadSettings, type Settings } from '../../src/config.ts';
 import { createPool, Database } from '../../src/db.ts';
 import type { AppBindings, Clock, Deps, Entrance, FetchFn } from '../../src/http/context.ts';
 import { GATEWAY_SECRET_HEADER } from '../../src/http/gatewaySecret.ts';
+import type { YesposConfig } from '../../src/integrations/yespos/config.ts';
 import { createLogger } from '../../src/logging.ts';
 
 /** Test-only values. Never real secrets. */
@@ -75,6 +76,7 @@ export interface TestAppOptions {
   db?: Database;
   clock?: Clock;
   fetch?: FetchFn;
+  yespos?: YesposConfig;
 }
 
 export function testDeps(options: TestAppOptions = {}): Deps {
@@ -89,6 +91,7 @@ export function testDeps(options: TestAppOptions = {}): Deps {
       (async () => {
         throw new Error('network disabled in tests');
       }),
+    yespos: options.yespos ?? null,
   };
 }
 

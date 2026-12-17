@@ -74,14 +74,30 @@ only `coreapi`).
 
 Client: `src/integrations/yespos/` (docs: https://github.com/yestask91-byte/marketplace). Off until
 `YESPOS_API_KEY` is set; a missing or invalid YesPOS block never stops the Function from starting.
-Nothing calls it yet: product sync and order hand-off need the open questions below answered and
-the database back.
+
+**Product sync** (`src/repositories/yesposSync.ts`, every 30 minutes through the gateway's cron,
+`POST internal/scheduler/yespos/sync`):
+
+- YesPOS owns the **price and stock** of every product with a `yespos_id` and overwrites them on
+  each run. Correct a wrong count or price in the POS: a change made in the admin panel, including
+  "out of stock" on an order line, lasts only until the next run.
+- The admin panel owns everything else: names, category, photo, unit, visibility, safety stock. The
+  sync fills them in once, when it creates the product. To hide a product, deactivate or archive it.
+- A new product appears once it has a price, at least one whole unit in stock and a readable name.
+  Alcohol and tobacco (by tax code) never appear. The first category is a guess from the tax code
+  and the name (`src/domain/yesposCategories.ts`).
+- Stock shown = POS stock rounded down, minus the units of open orders. Staff must ring an order
+  up in the POS by the time it is marked delivered, or its units go back on sale.
+- Dropped from YesPOS, or left without a price: stock 0, last price kept. An answer with fewer
+  than half of the linked products changes nothing.
+
+Orders are not sent to YesPOS yet; see the open questions below.
 
 | Variable              | Secret | Default                                 | Notes                                 |
 | --------------------- | ------ | --------------------------------------- | ------------------------------------- |
 | `YESPOS_API_KEY`      | yes    | —                                       | `API-Key` header                      |
 | `YESPOS_API_BASE_URL` | no     | `https://marketplace.yestask.uz/api/v1` | https only                            |
-| `YESPOS_BRANCH_ID`    | no     | the account's only branch               | `Branch` header (products/info)       |
+| `YESPOS_BRANCH_ID`    | no     | the account's only branch               | `Branch` header; set it: saves a call |
 | `YESPOS_APP_NAME`     | no     | `MuniraMarket`                          | `AppName` header (orders); ask YesPOS |
 
 Put them in `secrets/production-launch.env` (git-ignored); `neon.ts` passes them to the Function

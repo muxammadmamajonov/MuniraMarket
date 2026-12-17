@@ -199,6 +199,7 @@ if (!local) {
           // Drained inside the Function since the Neon move; never public.
           'internal/telegram/notifications/claim',
           'internal/scheduler/notifications/drain',
+          'internal/scheduler/yespos/sync',
           'internal/maintenance/cleanup',
         ]) {
           const response = await get(`${api}/api/v1/${path}`);

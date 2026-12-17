@@ -11,6 +11,7 @@ describe('readiness', () => {
       'user_addresses',
       'safety_stock',
       'order_item_adjustments',
+      'yespos_id',
     ]) {
       expect(text).toContain(needle);
     }

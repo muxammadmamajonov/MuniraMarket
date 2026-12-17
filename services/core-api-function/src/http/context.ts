@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { Settings } from '../config.ts';
 import type { Database } from '../db.ts';
+import type { YesposConfig } from '../integrations/yespos/config.ts';
 import type { Logger } from '../logging.ts';
 
 /**
@@ -71,8 +72,10 @@ export interface Deps {
   db: Database;
   clock: Clock;
   logger: Logger;
-  /** Outbound HTTP (Telegram OIDC token exchange, JWKS, Bot API). */
+  /** Outbound HTTP (Telegram OIDC token exchange, JWKS, Bot API, YesPOS). */
   fetch: FetchFn;
+  /** `null`: the YesPOS integration is off. */
+  yespos: YesposConfig | null;
 }
 
 export type AppBindings = {

@@ -7,7 +7,7 @@ import { MIN_SECRET_BYTES } from '../../telegram/tgcloud/lib/coreApi/signer.js';
  *
  * The Cron Trigger stays on Cloudflare (no Neon Function Trigger), but on the Workers Free plan an
  * invocation has 10 ms of CPU, so it does no batch work itself. It only signs (ADR 0003, empty
- * actor) and forwards two POSTs through the in-process `scheduler` entrance:
+ * actor) and forwards up to three POSTs through the in-process `scheduler` entrance:
  *
  * - every tick (every 30 minutes): `internal/scheduler/notifications/drain`. The Core API Function
  *   claims the notification outbox (ADR 0008), sends the Telegram messages and reports outcomes,
@@ -16,6 +16,9 @@ import { MIN_SECRET_BYTES } from '../../telegram/tgcloud/lib/coreApi/signer.js';
  *   go out within seconds while Postgres is awake anyway.
  * - every tick on minute 0/15/30/45 UTC (`controller.scheduledTime`): `internal/maintenance/cleanup`
  *   (expired sessions, rate limits, nonces, OIDC states).
+ * - every tick, last: `internal/scheduler/yespos/sync`. The Function copies prices, stock and new
+ *   products from the shop's YesPOS account. Last because YesPOS can take 15 s to answer, and a
+ *   failure there must not hold up the messages or the cleanup.
  *
  * Why not every minute: each tick queries Postgres, and Neon suspends compute only after 5 idle
  * minutes, so a 1-minute cron kept the compute running 24/7 and exhausted the plan's compute quota
@@ -37,6 +40,7 @@ export const DEFAULT_SCHEDULER_KEY_ID = 'scheduler';
 export const CLEANUP_EVERY_MINUTES = 15;
 export const DRAIN_PATH = '/api/v1/internal/scheduler/notifications/drain';
 export const CLEANUP_PATH = '/api/v1/internal/maintenance/cleanup';
+export const YESPOS_SYNC_PATH = '/api/v1/internal/scheduler/yespos/sync';
 const KEY_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export interface SchedulerEnv {
@@ -107,6 +111,10 @@ const SUMMARY_KEYS = [
   'failed',
   'skipped',
   'report_failed',
+  'upstream',
+  'created',
+  'updated',
+  'unchanged',
 ] as const;
 
 /** Counts only (no ids, chat ids or order numbers), whatever the response contained. */
@@ -191,13 +199,26 @@ export async function runOutboxDrain(deps: Omit<TickDeps, 'scheduledTime'>): Pro
   return coreApi === null ? 'skipped' : drainWith(coreApi, deps.log);
 }
 
+async function syncYespos(coreApi: CoreApiClient, log: LogFn): Promise<StepResult> {
+  try {
+    const summary = summaryCounts(await coreApi.request('POST', YESPOS_SYNC_PATH));
+    if ((summary['created'] ?? 0) + (summary['updated'] ?? 0) > 0) {
+      log('info', 'scheduler: yespos synced', summary);
+    }
+    return 'ok';
+  } catch (error) {
+    log('error', 'scheduler: yespos sync failed', errorFields(error));
+    return 'failed';
+  }
+}
+
 /** One Cron Trigger tick. Never rejects: every failure is logged and reported in the result. */
 export async function runScheduledTick(
   deps: TickDeps,
-): Promise<{ drain: StepResult; cleanup: StepResult }> {
+): Promise<{ drain: StepResult; cleanup: StepResult; yespos: StepResult }> {
   const { log } = deps;
   const coreApi = schedulerClient(deps);
-  if (coreApi === null) return { drain: 'skipped', cleanup: 'skipped' };
+  if (coreApi === null) return { drain: 'skipped', cleanup: 'skipped', yespos: 'skipped' };
 
   const drain = await drainWith(coreApi, log);
 
@@ -213,5 +234,7 @@ export async function runScheduledTick(
     }
   }
 
-  return { drain, cleanup };
+  const yespos = await syncYespos(coreApi, log);
+
+  return { drain, cleanup, yespos };
 }

@@ -65,8 +65,8 @@ Cloudflare Cron Trigger ─▶ API gateway `scheduled()` (sign only) ───�
   every 15th minute. The Function drains the outbox next to Postgres with the same
   `drainOrderNotifications()` and Bot API transport as before; lease + `attempt` fencing keep it
   at-least-once and retry-safe, and an unreported message is reclaimed when its lease ends.
-  `internal/scheduler/notifications/drain` is the one Function-only operation outside the
-  FastAPI contract.
+  `internal/scheduler/notifications/drain` and, since 2026-12-17, `internal/scheduler/yespos/sync`
+  (product sync) are the only Function-only operations outside the FastAPI contract.
 - **Security properties kept.** Cookie sessions with rotation and grace, CSRF (Origin + token),
   IDOR scoping, Postgres rate limits and replay nonces (ADR 0013), request ids, PII-redacting
   logs, `Cache-Control: no-store` on session-bound prefixes, body limits and the error envelope

@@ -66,6 +66,8 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     safety_stock: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    # The YesPOS product this row is kept in step with (price and stock); NULL: managed by hand.
+    yespos_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     image_url: Mapped[str | None] = mapped_column(String(2048))
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
