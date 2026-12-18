@@ -399,10 +399,17 @@ describe.skipIf(!hasDatabase)('profile hub', () => {
     const orderId = rows[0]!.id;
     for (const [productId, name] of lines) {
       await db.query(
-        `INSERT INTO order_items (order_id, product_id, sku, name_uz, name_ru, unit,
+        `INSERT INTO order_items (order_id, product_id, sku, name_uz, name_ru, name_en, unit,
                                   unit_price_uzs, quantity, line_total_uzs)
-         VALUES ($1::uuid, $2::uuid, $3, $4, $5, 'piece', 1000, 1, 1000)`,
-        [orderId, productId, `DEMO-${name}`, name, `ru-${name}`],
+         VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'piece', 1000, 1, 1000)`,
+        [
+          orderId,
+          productId,
+          `DEMO-${name}`,
+          name,
+          `ru-${name}`,
+          productId === null ? null : `en-${name}`,
+        ],
       );
     }
     return orderId;
@@ -495,16 +502,23 @@ describe.skipIf(!hasDatabase)('profile hub', () => {
       product_id: withImage,
       name_uz: 'a',
       name_ru: 'ru-a',
+      name_en: 'en-a',
       image_url: 'https://img.example.com/new.webp',
     });
-    expect(Object.keys(thumbnails[0]!)).toEqual(['product_id', 'name_uz', 'name_ru', 'image_url']);
+    expect(Object.keys(thumbnails[0]!)).toEqual([
+      'product_id',
+      'name_uz',
+      'name_ru',
+      'name_en',
+      'image_url',
+    ]);
     expect(thumbnails[1]!['image_url']).toBeNull();
     expect(thumbnails[3]!['image_url']).toBeNull();
     const detail = (await (await as(app, me).get(`${ORDERS}/${big}`)).json()) as { items: Json[] };
     expect(detail.items.slice(0, 4).map((line) => line['name_uz'])).toEqual(['a', 'b', 'c', 'd']);
 
     expect(items.get(gone)!['thumbnails']).toEqual([
-      { product_id: null, name_uz: 'z', name_ru: 'ru-z', image_url: null },
+      { product_id: null, name_uz: 'z', name_ru: 'ru-z', name_en: null, image_url: null },
     ]);
     for (const item of items.values()) {
       expect((item['thumbnails'] as Json[]).length).toBeLessThanOrEqual(4);

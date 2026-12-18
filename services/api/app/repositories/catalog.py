@@ -10,9 +10,9 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
-from sqlalchemy import CTE, ColumnElement, and_, case, func, null, or_, select
+from sqlalchemy import CTE, ColumnElement, and_, case, func, null, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Category, Product
@@ -36,6 +36,7 @@ class CategoryNodeRecord:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     children: tuple["CategoryNodeRecord", ...]
@@ -47,6 +48,7 @@ class CategoryRefRecord:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +58,7 @@ class ProductSummaryRecord:
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     price_uzs: int
     old_price_uzs: int | None
@@ -105,6 +108,22 @@ class CatalogRepository(Protocol):
 # --- pure helpers -------------------------------------------------------------------------------
 
 
+# Every mark people type for the apostrophe in Uzbek Latin letters.
+APOSTROPHES: Final = "'`\u00b4\u2018\u2019\u02bb\u02bc"
+MAX_SEARCH_WORDS: Final = 8
+_DROP_APOSTROPHES = str.maketrans("", "", APOSTROPHES)
+_CYRILLIC_TO_LATIN = str.maketrans(
+    dict(zip("абвгдезийклмнопрстуфхыэўқғҳ", "abvgdeziyklmnoprstufxieoqgh", strict=True))
+    | {"ё": "yo", "ж": "j", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh"}
+    | {"ю": "yu", "я": "ya", "ъ": "", "ь": ""}
+)
+
+
+def to_latin(text: str) -> str:
+    """Cyrillic letters as Uzbek Latin without apostrophes; everything else stays."""
+    return text.lower().translate(_CYRILLIC_TO_LATIN)
+
+
 def escape_like(value: str) -> str:
     """Escape backslash, ``%`` and ``_`` so input matches literally under ``ESCAPE '\\'``."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -117,6 +136,7 @@ class CategoryRow:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
 
@@ -137,6 +157,7 @@ def build_category_tree(rows: Sequence[CategoryRow]) -> list[CategoryNodeRecord]
                 slug=row.slug,
                 name_uz=row.name_uz,
                 name_ru=row.name_ru,
+                name_en=row.name_en,
                 image_url=row.image_url,
                 sort_order=row.sort_order,
                 children=nodes(row.id),
@@ -190,6 +211,7 @@ PRODUCT_SUMMARY_COLUMNS = (
     Product.sku,
     Product.name_uz,
     Product.name_ru,
+    Product.name_en,
     Product.unit,
     Product.price_uzs,
     Product.old_price_uzs,
@@ -207,6 +229,7 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
         sku=row.sku,
         name_uz=row.name_uz,
         name_ru=row.name_ru,
+        name_en=row.name_en,
         unit=row.unit,
         price_uzs=row.price_uzs,
         old_price_uzs=row.old_price_uzs,
@@ -229,13 +252,27 @@ def _order_by(sort: ProductSort) -> list[ColumnElement[Any]]:
             return [Product.name_uz.asc(), Product.id.asc()]
 
 
+def search_filter(query: str, *columns: Any) -> ColumnElement[bool]:
+    """Every word of ``query`` appears in one of ``columns``, in any order.
+
+    The Uzbek name is also compared without apostrophes and with the word in Latin
+    letters, so any spelling finds it; that comparison cannot use the trigram index, which is fine
+    for a catalogue of a few thousand rows.
+    """
+    bare_name = func.translate(Product.name_uz, APOSTROPHES, "")
+    conditions: list[ColumnElement[bool]] = []
+    for word in query.split()[:MAX_SEARCH_WORDS]:
+        pattern = f"%{escape_like(word)}%"
+        arms = [column.ilike(pattern, escape="\\") for column in columns]
+        latin = to_latin(word).translate(_DROP_APOSTROPHES)
+        if latin:
+            arms.append(bare_name.ilike(f"%{escape_like(latin)}%", escape="\\"))
+        conditions.append(or_(*arms))
+    return and_(*conditions) if conditions else true()
+
+
 def _search_filter(query: str) -> ColumnElement[bool]:
-    pattern = f"%{escape_like(query)}%"
-    return or_(
-        Product.name_uz.ilike(pattern, escape="\\"),
-        Product.name_ru.ilike(pattern, escape="\\"),
-        Product.sku.ilike(pattern, escape="\\"),
-    )
+    return search_filter(query, Product.name_uz, Product.name_ru, Product.name_en, Product.sku)
 
 
 # --- SQLAlchemy implementation -------------------------------------------------------------------
@@ -254,6 +291,7 @@ class SqlAlchemyCatalogRepository:
                 Category.slug,
                 Category.name_uz,
                 Category.name_ru,
+                Category.name_en,
                 Category.image_url,
                 Category.sort_order,
             )
@@ -269,6 +307,7 @@ class SqlAlchemyCatalogRepository:
                     slug=row.slug,
                     name_uz=row.name_uz,
                     name_ru=row.name_ru,
+                    name_en=row.name_en,
                     image_url=row.image_url,
                     sort_order=row.sort_order,
                 )
@@ -351,6 +390,7 @@ class SqlAlchemyCatalogRepository:
                 Category.slug.label("category_slug"),
                 Category.name_uz.label("category_name_uz"),
                 Category.name_ru.label("category_name_ru"),
+                Category.name_en.label("category_name_en"),
             )
             .join(Category, Category.id == Product.category_id)
             .where(Product.slug == slug, product_is_visible(visible))
@@ -368,5 +408,6 @@ class SqlAlchemyCatalogRepository:
                 slug=row.category_slug,
                 name_uz=row.category_name_uz,
                 name_ru=row.category_name_ru,
+                name_en=row.category_name_en,
             ),
         )

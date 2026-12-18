@@ -1,24 +1,18 @@
-import { FALLBACK_CATEGORY, hsHeading, latinKey, type TargetCategory } from './yesposCatalog.ts';
+import {
+  FALLBACK_CATEGORY,
+  hsHeading,
+  latinKey,
+  type TargetCategory,
+  words,
+} from './yesposCatalog.ts';
 
 /**
  * Which storefront category a YesPOS product starts in. Only used when the sync creates a
  * product: an admin's later choice is never overwritten. Order: brand overrides, the MXIK tax
  * code's HS heading, words in the name, then "other".
- *
- * Word lists hold regular-expression fragments matched at the beginning of a word of
- * `latinKey(name)` (lower-case Latin, so Cyrillic and Latin spellings share one entry); `$`
- * at the end of a fragment means "whole word".
+ * Word lists: see `words()`.
  */
 type Rule = readonly [TargetCategory, RegExp];
-
-function words(list: string): RegExp {
-  const fragments = list
-    .split(',')
-    .map((fragment) => fragment.trim().replace(/\s+/g, ' '))
-    .filter((fragment) => fragment !== '')
-    .map((fragment) => fragment.replace(/\$$/, '\\b'));
-  return new RegExp(`\\b(?:${fragments.join('|')})`);
-}
 
 /** HS heading or chapter -> category; the longest matching prefix wins. */
 const HS_CATEGORIES: ReadonlyMap<string, TargetCategory> = new Map<string, TargetCategory>([

@@ -18,6 +18,7 @@ export interface SyncCategory {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string;
   sort_order: number;
 }
 
@@ -27,30 +28,35 @@ export const SYNC_CATEGORIES = [
     slug: 'konserva-souslar',
     name_uz: 'Konservalar va souslar',
     name_ru: 'Консервы и соусы',
+    name_en: 'Canned food and sauces',
     sort_order: 90,
   },
   {
     slug: 'gazaklar',
     name_uz: 'Gazaklar va yong‘oqlar',
     name_ru: 'Снеки и орехи',
+    name_en: 'Snacks and nuts',
     sort_order: 91,
   },
   {
     slug: 'bolalar',
     name_uz: 'Bolalar uchun',
     name_ru: 'Детские товары',
+    name_en: 'Baby and kids',
     sort_order: 92,
   },
   {
     slug: 'uy-gigiyena',
     name_uz: 'Shaxsiy gigiyena',
     name_ru: 'Личная гигиена',
+    name_en: 'Personal care',
     sort_order: 93,
   },
   {
     slug: 'boshqa',
     name_uz: 'Boshqa mahsulotlar',
     name_ru: 'Другие товары',
+    name_en: 'Other products',
     sort_order: 99,
   },
 ] as const satisfies readonly SyncCategory[];
@@ -120,10 +126,70 @@ export function latinKey(name: string): string {
     .trim();
 }
 
+/**
+ * A comma-separated word list as one pattern for `latinKey(name)`. Each entry is a regular
+ * expression fragment matched at the beginning of a word (lower-case Latin, so Cyrillic and Latin
+ * spellings share one entry); `$` in it means "end of word".
+ */
+export function words(list: string): RegExp {
+  const fragments = list
+    .split(',')
+    .map((fragment) => fragment.trim().replace(/\s+/g, ' '))
+    .filter((fragment) => fragment !== '')
+    .map((fragment) => fragment.replaceAll('$', '\\b'));
+  return new RegExp(`\\b(?:${fragments.join('|')})`);
+}
+
 /** Trimmed, single-spaced, without control characters; at most 255 characters. */
 export function cleanName(raw: string): string {
   const name = raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
   return [...name].slice(0, MAX_NAME_LENGTH).join('').trim();
+}
+
+const UNITS: ReadonlyArray<readonly [pattern: RegExp, latin: string, cyrillic: string]> = [
+  [/^(?:kg|kilo|кг)$/i, 'kg', 'кг'],
+  [/^(?:g|gr|г|гр)$/i, 'g', 'г'],
+  [/^(?:ml|мл)$/i, 'ml', 'мл'],
+  [/^(?:l|л)$/i, 'l', 'л'],
+  [/^(?:sht|шт|dona|дона)$/i, 'dona', 'шт'],
+];
+const MEASURE =
+  /(\d+)(?:[.,](\d+))?\s*(kg|kilo|gr|g|ml|l|sht|dona|кг|гр|г|мл|л|шт|дона)(?![\p{L}\p{N}])\.?/giu;
+
+/** Cyrillic letters as Uzbek Latin ("Қўзиқорин" -> "Qo‘ziqorin"); everything else stays. */
+export function toLatin(text: string): string {
+  return text.replace(/[\u0400-\u04ff]/g, (letter) => {
+    const lower = letter.toLowerCase();
+    const latin = lower === 'ў' ? 'o‘' : lower === 'ғ' ? 'g‘' : (CYRILLIC[lower] ?? '');
+    return letter === lower ? latin : latin.charAt(0).toUpperCase() + latin.slice(1);
+  });
+}
+
+/**
+ * A till name as a customer should read it: no shouting ("SHAKAR" -> "Shakar"; words of up to
+ * three letters stay, they are mostly brands: "TUC"), sizes written one way ("0.5 Л" -> "0,5 l")
+ * and no bare "KG" at the end, which is the unit, not the name. The Uzbek name is always Latin.
+ * Only for new products: names an admin has polished are never touched.
+ */
+export function displayName(name: string, locale: 'uz' | 'ru'): string {
+  const cyrillic = locale === 'ru' && /[\u0400-\u04ff]/.test(name);
+  const calm = name.replace(/\p{L}+/gu, (word) =>
+    [...word].length > 3 && word === word.toUpperCase()
+      ? word.charAt(0) + word.slice(1).toLowerCase()
+      : word,
+  );
+  const sized = calm.replace(MEASURE, asMeasure(cyrillic));
+  const tidy = (cyrillic ? sized : toLatin(sized)).replace(/(?<!\d)[\s,.-]+(?:kg|кг)$/iu, '');
+  const result = tidy.trim() === '' ? name : tidy.trim();
+  return [...(result.charAt(0).toUpperCase() + result.slice(1))].slice(0, MAX_NAME_LENGTH).join('');
+}
+
+function asMeasure(cyrillic: boolean) {
+  return (_: string, whole: string, part: string | undefined, unit: string): string => {
+    const names = UNITS.find(([pattern]) => pattern.test(unit));
+    const label = names === undefined ? unit : names[cyrillic ? 2 : 1];
+    return `${whole}${part === undefined ? '' : `,${part}`} ${label}`;
+  };
 }
 
 /** A name a customer can recognise: a bare barcode or number is not one. */

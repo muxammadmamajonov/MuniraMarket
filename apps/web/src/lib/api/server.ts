@@ -90,6 +90,23 @@ export async function fetchProducts(query: ProductQuery): Promise<ProductPage> {
 }
 
 /**
+ * A category's newest products that are in stock, for its shelf on the home page. Shared between
+ * visitors for two minutes (so without the visitor's IP, like the categories): the home page asks
+ * for several at once, and a shelf does not have to be accurate to the second. The cart checks
+ * price and stock again anyway.
+ */
+export async function fetchShelf(category: string): Promise<ProductPage> {
+  const query = productQueryString({
+    category,
+    inStock: true,
+    sort: 'newest',
+    page: 1,
+    pageSize: 48,
+  });
+  return getJson<ProductPage>(`/products${query}`, { next: { revalidate: 120 } });
+}
+
+/**
  * Product by slug, or `null` when the API answers 404 `product_not_found`. Memoized per request
  * (`cache`), so `generateMetadata` and the page body share one API call.
  */

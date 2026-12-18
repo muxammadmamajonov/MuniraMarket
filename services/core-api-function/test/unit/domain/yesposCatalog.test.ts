@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanName,
+  displayName,
   GENERIC_CLASSCODE,
   hsHeading,
   isPresentableName,
@@ -30,6 +31,19 @@ describe('names', () => {
     ['Чай', true],
   ])('%s presentable: %s', (name, expected) => {
     expect(isPresentableName(name)).toBe(expected);
+  });
+
+  it('writes till names the way a customer reads them', () => {
+    expect(displayName('COCA-COLA Zero 0.5 л', 'uz')).toBe('Coca-Cola Zero 0,5 l');
+    expect(displayName('COCA-COLA Zero 0.5 л', 'ru')).toBe('Coca-Cola Zero 0,5 л');
+    expect(displayName('ШОКОЛАД ALPEN GOLD 85ГР', 'uz')).toBe('Shokolad Alpen Gold 85 g');
+    expect(displayName('ШОКОЛАД ALPEN GOLD 85ГР', 'ru')).toBe('Шоколад Alpen Gold 85 г');
+    expect(displayName('Қўзиқорин кг', 'uz')).toBe('Qo‘ziqorin');
+    expect(displayName('SHAKAR KG', 'ru')).toBe('Shakar');
+    expect(displayName('TUC original 100GR', 'uz')).toBe('TUC original 100 g');
+    expect(displayName('choy 25 sht', 'uz')).toBe('Choy 25 dona');
+    expect(displayName('Ariel 3 кг', 'uz')).toBe('Ariel 3 kg');
+    expect(displayName('KG', 'uz')).toBe('KG');
   });
 
   it('builds slugs that are unique through the id and fit the column', () => {

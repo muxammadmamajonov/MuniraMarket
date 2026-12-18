@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 /** Navigation, words used on many screens, form validation and API error copy. */
 
@@ -67,6 +67,7 @@ export type FieldKey =
   | 'slug'
   | 'name_uz'
   | 'name_ru'
+  | 'name_en'
   | 'description_uz'
   | 'description_ru'
   | 'category_id'
@@ -258,6 +259,7 @@ const validation: Record<Locale, ValidationDict> = {
       slug: 'Kichik lotin harflari, raqamlar va defis, masalan: sut-mahsulotlari.',
       name_uz: '1 dan 255 tagacha belgi, bitta qatorda.',
       name_ru: '1 dan 255 tagacha belgi, bitta qatorda.',
+      name_en: '255 tagacha belgi, bitta qatorda yoki bo‘sh qoldiring.',
       description_uz: '5000 belgigacha.',
       description_ru: '5000 belgigacha.',
       category_id: 'Kategoriyani tanlang.',
@@ -280,6 +282,7 @@ const validation: Record<Locale, ValidationDict> = {
       slug: 'Строчные латинские буквы, цифры и дефис, например: molochnye-produkty.',
       name_uz: 'От 1 до 255 символов, в одну строку.',
       name_ru: 'От 1 до 255 символов, в одну строку.',
+      name_en: 'До 255 символов, в одну строку, или оставьте пустым.',
       description_uz: 'До 5000 символов.',
       description_ru: 'До 5000 символов.',
       category_id: 'Выберите категорию.',

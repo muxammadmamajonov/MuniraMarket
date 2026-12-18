@@ -2,11 +2,11 @@
 
 The photos are static files of the storefront Worker (``apps/web/public/products/<name>.webp`` and
 ``apps/web/public/categories/<name>.webp``, each with a 400px ``<name>-400.webp`` variant). Every
-one is an Unsplash (Unsplash License) or Pexels (Pexels License) photo; page URL, author and
-licence are recorded in the ``SOURCES.md`` next to the files. Every file is a transparent cut-out
-(the product alone; a category is a small still life of its own products' cut-outs) and the
-storefront draws the tile behind it, so one file serves light and dark mode. ``test_demo_images``
-checks that every path below has both files, an alpha channel and a manifest row.
+product photo is an Unsplash (Unsplash License) or Pexels (Pexels License) one, every category
+picture is composed from Fluent Emoji (MIT); page URL, author and licence are recorded in the
+``SOURCES.md`` next to the files. Every file is a transparent cut-out and the storefront draws the
+tile behind it, so one file serves light and dark mode. ``test_demo_images`` checks that every
+path below has both files, an alpha channel and a manifest row.
 
 A row stores the storefront path (``/products/banan.webp``): the image URL validation
 (``app.domain.image_url``) accepts exactly these paths besides public ``https`` URLs, and the
@@ -32,7 +32,7 @@ def _paths(folder: str, slugs: tuple[str, ...]) -> Mapping[str, str]:
 
 
 # Every production demo product (``production_products()``) has a photo; the dev-only
-# ``demo-arxiv-mahsulot`` deliberately has none, so development keeps exercising the monogram.
+# ``demo-arxiv-mahsulot`` deliberately has none, so development keeps exercising the placeholder.
 DEMO_PRODUCT_IMAGES: Final[Mapping[str, str]] = _paths(
     "products",
     (

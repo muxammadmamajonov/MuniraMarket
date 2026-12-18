@@ -1,4 +1,4 @@
-import { SUPPORTED_LOCALES } from '@muniramarket/contracts';
+import { ACCOUNT_LANGUAGES } from '@muniramarket/contracts';
 import { LEGAL_PAGES, isLegalApproverRole, isLegalSlug, type LegalPageContent } from './contract';
 
 /**
@@ -78,10 +78,10 @@ export function validateLegalContent(slug: string, content: unknown): LegalValid
         continue;
       }
       if (!isRecord(section)) {
-        for (const locale of SUPPORTED_LOCALES) add('missing_locale', `sections.${id}.${locale}`);
+        for (const locale of ACCOUNT_LANGUAGES) add('missing_locale', `sections.${id}.${locale}`);
         continue;
       }
-      for (const locale of SUPPORTED_LOCALES) {
+      for (const locale of ACCOUNT_LANGUAGES) {
         const text = section[locale];
         if (text === undefined) add('missing_locale', `sections.${id}.${locale}`);
         else if (typeof text !== 'string' || text.trim() === '') {
@@ -89,7 +89,7 @@ export function validateLegalContent(slug: string, content: unknown): LegalValid
         }
       }
       for (const key of Object.keys(section)) {
-        if (!(SUPPORTED_LOCALES as readonly string[]).includes(key)) {
+        if (!(ACCOUNT_LANGUAGES as readonly string[]).includes(key)) {
           add('unknown_locale', `sections.${id}.${key}`);
         }
       }

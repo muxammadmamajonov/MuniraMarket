@@ -28,6 +28,7 @@ function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
     sku: 'DEMO-0001',
     name_uz: 'Demo olma',
     name_ru: 'Демо яблоко',
+    name_en: null,
     unit: 'kg',
     price_uzs: 12000,
     old_price_uzs: null,

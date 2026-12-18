@@ -1,6 +1,5 @@
 import type {
   AdminOrderDetail,
-  Locale,
   OrderPage,
   OrderSummary,
   SessionResponse,
@@ -11,6 +10,7 @@ import { formatUZS } from '@muniramarket/ui';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
+import type { Locale } from '@/i18n/locale';
 import { AdminShell } from '@/components/admin-shell';
 import { LocaleProvider } from '@/i18n/context';
 import { SessionProvider } from '@/lib/session';
@@ -170,6 +170,7 @@ export function orderDetail(overrides: Partial<AdminOrderDetail> = {}): AdminOrd
         sku: 'TEST-APPLE',
         name_uz: 'Test olma',
         name_ru: 'Тестовое яблоко',
+        name_en: 'Test apple',
         unit: 'kg',
         quantity: 2,
         original_quantity: 2,
@@ -182,6 +183,7 @@ export function orderDetail(overrides: Partial<AdminOrderDetail> = {}): AdminOrd
         sku: 'TEST-BREAD',
         name_uz: 'Test non',
         name_ru: 'Тестовый хлеб',
+        name_en: null,
         unit: 'piece',
         quantity: 5,
         original_quantity: 5,

@@ -387,6 +387,23 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 />
               </fieldset>
             </div>
+            <TextField
+              label={copy.fields.nameEn}
+              optionalLabel={dict.common.optional}
+              error={errorFor('name_en')}
+              testId="product-name-en"
+              input={{
+                type: 'text',
+                lang: 'en',
+                maxLength: 255,
+                value: values.name_en,
+                name: 'name_en',
+                onChange: (event) => {
+                  clearServer('name_en');
+                  set('name_en', event.target.value);
+                },
+              }}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-2">
                 <SelectField

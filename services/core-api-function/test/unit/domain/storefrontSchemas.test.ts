@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeLike } from '../../../src/repositories/catalog.ts';
+import { escapeLike } from '../../../src/domain/search.ts';
 import { INVALID, model, pythonStrip } from '../../../src/schemas/storefront/fields.ts';
 import {
   addCartItemRequest,

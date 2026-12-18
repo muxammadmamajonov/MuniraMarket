@@ -1,6 +1,6 @@
-import { isLocale } from '@muniramarket/contracts';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
+import { isLocale } from '@/i18n/locale';
 import { ProductsList } from '@/components/catalog/products-list';
 
 export default async function Page({ params }: PageProps<'/[locale]/catalog/products'>) {

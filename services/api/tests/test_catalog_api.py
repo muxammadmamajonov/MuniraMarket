@@ -84,6 +84,7 @@ async def test_categories_tree_shape(
         "slug",
         "name_uz",
         "name_ru",
+        "name_en",
         "image_url",
         "sort_order",
         "children",
@@ -176,6 +177,7 @@ async def test_products_defaults_and_page_shape(
         "sku",
         "name_uz",
         "name_ru",
+        "name_en",
         "unit",
         "price_uzs",
         "old_price_uzs",
@@ -185,6 +187,7 @@ async def test_products_defaults_and_page_shape(
         "image_url",
         "category_id",
     }
+    assert first["name_en"] == "Demo product"
     assert first["unit"] == "kg"
     assert first["old_price_uzs"] == 15_000
     assert (first["stock_quantity"], first["in_stock"], first["low_stock"]) == (0, False, False)
@@ -292,7 +295,7 @@ async def test_product_detail_shape(
     assert body["description_uz"] == "Demo tavsif"
     assert body["description_ru"] == "Демо описание"
     assert body["brand"] == "Demo"
-    assert set(body["category"]) == {"id", "slug", "name_uz", "name_ru"}
+    assert set(body["category"]) == {"id", "slug", "name_uz", "name_ru", "name_en"}
     assert body["category"]["id"] == body["category_id"]
 
 

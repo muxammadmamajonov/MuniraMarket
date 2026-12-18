@@ -21,7 +21,6 @@ export const ru: Dictionary = {
     tagline: 'Свежие продукты с доставкой до двери.',
     categoriesHeading: 'Категории',
     seeAll: 'Все',
-    newestHeading: 'Новинки',
     emptyTitle: 'Каталог пока пуст',
     emptyHint: 'Товары скоро появятся. Загляните позже.',
     info: {
@@ -118,6 +117,7 @@ export const ru: Dictionary = {
     lowStock: 'Осталось всего {count}',
     priceCurrentLabel: 'Цена',
     priceOldLabel: 'Старая цена',
+    illustrativePhoto: 'Изображение для примера',
     quantity: 'Количество',
     decrease: 'Уменьшить',
     increase: 'Увеличить',
@@ -433,6 +433,10 @@ export const ru: Dictionary = {
     phoneTitle: 'Номер телефона',
     phoneText:
       'Номер один раз подтверждается в профиле через Telegram и обновляется при необходимости.',
+    photosTitle: 'О фотографиях',
+    photosText:
+      'У части товаров — фото самого товара, у остальных — пример товара того же вида. Упаковка может отличаться.',
+    photosLink: 'Авторы фотографий и лицензии',
     languageTitle: 'Язык',
     languageText: 'Язык меняется в разделе «Профиль» — бот тоже будет писать на нём.',
   },
@@ -591,7 +595,6 @@ export const ru: Dictionary = {
     label: 'Язык',
     uz: 'O‘zbekcha',
     ru: 'Русский',
-    uzShort: 'UZ',
-    ruShort: 'RU',
+    en: 'English',
   },
 };

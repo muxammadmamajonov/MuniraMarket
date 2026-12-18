@@ -28,7 +28,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final, Protocol
 
-from sqlalchemy import ColumnElement, delete, exists, func, literal, or_, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, literal, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,16 +48,25 @@ from app.domain.catalog_csv import (
 )
 from app.models.catalog import Category, Product
 from app.models.enums import Unit
-from app.repositories.catalog import escape_like
+from app.repositories.catalog import search_filter
 
 # pg_advisory_xact_lock key for "the category tree is being re-parented" (arbitrary constant).
 CATEGORY_TREE_LOCK: Final = 4_242_001
 SKU_CONSTRAINT: Final = "uq_products_sku"
 PRODUCT_SLUG_CONSTRAINT: Final = "uq_products_slug"
 CATEGORY_SLUG_CONSTRAINT: Final = "uq_categories_slug"
-CATEGORY_FIELDS: Final = ("slug", "name_uz", "name_ru", "parent_id", "image_url", "sort_order")
+CATEGORY_FIELDS: Final = (
+    "slug",
+    "name_uz",
+    "name_ru",
+    "name_en",
+    "parent_id",
+    "image_url",
+    "sort_order",
+)
 CATEGORY_AUDIT_FIELDS: Final = (*CATEGORY_FIELDS, "is_active")
-PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS)
+# ``PRODUCT_FIELDS`` are the CSV's; an import leaves ``name_en`` alone.
+PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS, "name_en")
 
 
 class ProductStatusFilter(StrEnum):
@@ -124,6 +133,7 @@ class AdminCategoryRecord:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     is_active: bool
@@ -142,6 +152,7 @@ class AdminProductRecord:
     category_id: uuid.UUID
     name_uz: str
     name_ru: str
+    name_en: str | None
     description_uz: str | None
     description_ru: str | None
     unit: Unit
@@ -254,6 +265,7 @@ def _product_record(product: Product) -> AdminProductRecord:
         category_id=product.category_id,
         name_uz=product.name_uz,
         name_ru=product.name_ru,
+        name_en=product.name_en,
         description_uz=product.description_uz,
         description_ru=product.description_ru,
         unit=product.unit,
@@ -343,6 +355,7 @@ class SqlAlchemyAdminCatalogRepository:
             slug=category.slug,
             name_uz=category.name_uz,
             name_ru=category.name_ru,
+            name_en=category.name_en,
             image_url=category.image_url,
             sort_order=category.sort_order,
             is_active=category.is_active,
@@ -519,13 +532,14 @@ class SqlAlchemyAdminCatalogRepository:
         if category_id is not None:
             conditions.append(Product.category_id == category_id)
         if query:
-            pattern = f"%{escape_like(query)}%"
             conditions.append(
-                or_(
-                    Product.name_uz.ilike(pattern, escape="\\"),
-                    Product.name_ru.ilike(pattern, escape="\\"),
-                    Product.sku.ilike(pattern, escape="\\"),
-                    Product.slug.ilike(pattern, escape="\\"),
+                search_filter(
+                    query,
+                    Product.name_uz,
+                    Product.name_ru,
+                    Product.name_en,
+                    Product.sku,
+                    Product.slug,
                 )
             )
         total = (

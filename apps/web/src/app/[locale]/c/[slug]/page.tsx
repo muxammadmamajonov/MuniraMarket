@@ -92,9 +92,9 @@ export default async function CategoryPage({
 
   return (
     <>
-      <SiteHeader locale={locale} dict={dict} title={name} parentHref={parentHref} />
+      <SiteHeader locale={locale} dict={dict} title={name} parentHref={parentHref} wide />
       <main className="flex-1">
-        <PageContainer className="flex flex-col gap-4 py-4">
+        <PageContainer wide className="flex flex-col gap-4 py-4">
           {/* Other top-level categories stay one tap away; the current branch is highlighted. */}
           <CategoryRail
             categories={tree}

@@ -5,6 +5,7 @@ const NBSP = '\u00A0';
 const CURRENCY_SUFFIX: Record<Locale, string> = {
   uz: 'so\u2018m',
   ru: 'сум',
+  en: 'UZS',
 };
 
 /**

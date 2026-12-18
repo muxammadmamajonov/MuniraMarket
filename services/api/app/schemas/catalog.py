@@ -26,6 +26,7 @@ class CategoryNode(BaseModel):
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     children: list["CategoryNode"]
@@ -37,6 +38,7 @@ class CategoryNode(BaseModel):
             slug=record.slug,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             image_url=record.image_url,
             sort_order=record.sort_order,
             children=[cls.from_record(child) for child in record.children],
@@ -52,10 +54,17 @@ class CategoryRef(BaseModel):
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
 
     @classmethod
     def from_record(cls, record: CategoryRefRecord) -> Self:
-        return cls(id=record.id, slug=record.slug, name_uz=record.name_uz, name_ru=record.name_ru)
+        return cls(
+            id=record.id,
+            slug=record.slug,
+            name_uz=record.name_uz,
+            name_ru=record.name_ru,
+            name_en=record.name_en,
+        )
 
 
 class ProductSummary(BaseModel):
@@ -64,6 +73,7 @@ class ProductSummary(BaseModel):
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     price_uzs: int
     old_price_uzs: int | None
@@ -83,6 +93,7 @@ class ProductSummary(BaseModel):
             sku=record.sku,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             unit=record.unit,
             price_uzs=record.price_uzs,
             old_price_uzs=record.old_price_uzs,

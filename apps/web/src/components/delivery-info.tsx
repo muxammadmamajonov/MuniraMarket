@@ -16,13 +16,16 @@ export function DeliveryInfo({ dict }: { dict: Dictionary }) {
     <section
       aria-label={info.paymentTitle}
       data-testid="delivery-info"
-      className="grid gap-4 rounded-3xl bg-surface px-4 py-3.5"
+      className="grid gap-4 rounded-3xl bg-surface px-4 py-3.5 max-md:order-last md:contents"
     >
       {items.map((item) => (
-        <div key={item.key} className="flex items-start gap-3">
+        <div
+          key={item.key}
+          className="flex items-start gap-3 md:items-center md:rounded-3xl md:bg-surface md:p-4"
+        >
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink"
           >
             {item.icon}
           </span>

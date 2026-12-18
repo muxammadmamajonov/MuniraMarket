@@ -7,7 +7,7 @@ import {
   PRODUCT_SORTS,
 } from './api';
 import { ORDER_STATUSES, PRODUCT_UNITS, USER_ROLES } from './enums';
-import { SUPPORTED_LOCALES } from './locale';
+import { ACCOUNT_LANGUAGES } from './locale';
 
 /**
  * Guards the hand-kept runtime lists (and the schema names `src/api.ts` aliases) against the
@@ -51,7 +51,7 @@ describe('openapi.json', () => {
   it('shared enums match the API', () => {
     expect([...USER_ROLES].sort()).toEqual([...enumOf('UserRole')].sort());
     expect([...PRODUCT_UNITS].sort()).toEqual([...enumOf('Unit')].sort());
-    expect([...SUPPORTED_LOCALES].sort()).toEqual([...enumOf('Language')].sort());
+    expect([...ACCOUNT_LANGUAGES].sort()).toEqual([...enumOf('Language')].sort());
   });
 
   it.each([

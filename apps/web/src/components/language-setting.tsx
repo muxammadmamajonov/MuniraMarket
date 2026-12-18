@@ -1,6 +1,11 @@
 'use client';
 
-import { SUPPORTED_LOCALES, type Locale, type UserPublic } from '@muniramarket/contracts';
+import {
+  SUPPORTED_LOCALES,
+  isAccountLanguage,
+  type Locale,
+  type UserPublic,
+} from '@muniramarket/contracts';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 import { useI18n } from '@/i18n/context';
@@ -13,8 +18,8 @@ import { FOCUS_RING } from './ui-classes';
 /**
  * The ONE place to change the language (the Profile › Language page): a native checkmark list. Signed in, it is saved as the account's language
  * (`PUT /me/language`, the same value the bot uses); the URL then follows it. A visitor without
- * an account only has the browser: the choice goes to the `locale` cookie. Either way the URL
- * prefix is just the visible form of the saved value.
+ * an account only has the browser: the choice goes to the `locale` cookie. So does English, which
+ * the bot does not speak. Either way the URL prefix is just the visible form of the saved value.
  */
 export function LanguageSetting() {
   const { dict, locale } = useI18n();
@@ -29,7 +34,7 @@ export function LanguageSetting() {
   async function choose(target: Locale) {
     if (target === locale || saving !== null) return;
     setFailed(false);
-    if (status === 'authenticated') {
+    if (status === 'authenticated' && isAccountLanguage(target)) {
       setSaving(target);
       try {
         const response = await apiFetch('/me/language', {

@@ -50,10 +50,10 @@ export default async function SearchPage({ params, searchParams }: PageProps<'/[
 
   return (
     <>
-      <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.search} />
+      <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.search} query={q} wide />
       <main className="flex-1">
-        <PageContainer className="flex flex-col gap-4 py-4">
-          <SearchForm locale={locale} dict={dict} defaultValue={q} />
+        <PageContainer wide className="flex flex-col gap-4 py-4">
+          <SearchForm locale={locale} dict={dict} defaultValue={q} className="md:hidden" />
 
           {results === null ? (
             <>

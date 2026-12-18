@@ -8,6 +8,7 @@ import { formatDateTime } from '@/i18n/date';
 import { formatMessage, formatPlural } from '@/i18n/format';
 import { ApiRequestError } from '@/lib/api/errors';
 import { getOrder } from '@/lib/api/orders';
+import { localizedName } from '@/lib/catalog';
 import { useSession } from '@/lib/session';
 import { CheckIcon } from '../icons';
 import { SignInPrompt } from '../sign-in-prompt';
@@ -61,7 +62,7 @@ function Fact({ label, value, testId }: { label: string; value: string | null; t
 
 function LineRow({ line }: { line: OrderLine }) {
   const { dict, locale } = useI18n();
-  const name = locale === 'ru' ? line.name_ru : line.name_uz;
+  const name = localizedName(line, locale);
   return (
     <li
       data-testid="order-line"

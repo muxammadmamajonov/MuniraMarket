@@ -29,6 +29,7 @@ pytestmark = pytest.mark.integration
 TRIGRAM_INDEXES = {
     "ix_products_name_uz_trgm": "name_uz",
     "ix_products_name_ru_trgm": "name_ru",
+    "ix_products_name_en_trgm": "name_en",
     "ix_products_sku_trgm": "sku",
 }
 
@@ -376,7 +377,7 @@ async def test_an_already_migrated_schema_on_the_search_path_is_never_touched() 
 
         await upgrade(my_engine)
         assert await _scalar(my_engine, tables_in, schema=mine) == 2
-        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0010"
+        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0012"
 
         await truncate_app_tables(my_engine)
         assert await _scalar(my_engine, count_other) == 1
@@ -1026,7 +1027,6 @@ async def test_yespos_revision_adds_a_unique_nullable_link_and_downgrades(
 
     await upgrade(empty_engine, "0010")
     assert await _scalar(empty_engine, "SELECT count(*) FROM products WHERE yespos_id IS NULL") == 3
-    assert await _model_differences(empty_engine) == []
     async with empty_engine.connect() as conn:
         await conn.execute(text("UPDATE products SET yespos_id = 7 WHERE sku = 'OLMA'"))
         with pytest.raises(IntegrityError, match="uq_products_yespos_id"):
@@ -1037,3 +1037,66 @@ async def test_yespos_revision_adds_a_unique_nullable_link_and_downgrades(
     await downgrade(empty_engine, "0009")
     assert "yespos_id" not in await _columns(empty_engine, "products")
     assert await _scalar(empty_engine, "SELECT count(*) FROM products") == 3
+
+
+# --- 0011: English names -------------------------------------------------------------------------
+
+
+async def test_english_names_revision_adds_nullable_columns_and_downgrades(
+    empty_engine: AsyncEngine,
+) -> None:
+    tables = ("products", "categories", "order_items")
+    await upgrade(empty_engine, "0010")
+    async with empty_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "WITH c AS (INSERT INTO categories (slug, name_uz, name_ru) "
+                "VALUES ('mevalar', 'Mevalar', 'Фрукты') RETURNING id) "
+                "INSERT INTO products (category_id, sku, slug, name_uz, name_ru, unit, price_uzs) "
+                "SELECT id, 'OLMA', 'olma', 'Olma', 'Яблоко', 'kg', 15000 FROM c"
+            )
+        )
+
+    await upgrade(empty_engine, "0011")
+    for table in tables:
+        assert "name_en" in await _columns(empty_engine, table)
+    assert await _scalar(empty_engine, "SELECT name_en FROM products") is None
+    assert await _scalar(empty_engine, "SELECT name_en FROM categories") is None
+
+    await downgrade(empty_engine, "0010")
+    for table in tables:
+        assert "name_en" not in await _columns(empty_engine, table)
+    assert await _scalar(empty_engine, "SELECT name_uz FROM products") == "Olma"
+
+
+# --- 0012: stock YesPOS reported --------------------------------------------------------------
+
+
+async def test_yespos_stock_revision_adds_a_non_negative_column_and_downgrades(
+    empty_engine: AsyncEngine,
+) -> None:
+    await upgrade(empty_engine, "0011")
+    async with empty_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "WITH c AS (INSERT INTO categories (slug, name_uz, name_ru) "
+                "VALUES ('mevalar', 'Mevalar', 'Фрукты') RETURNING id) "
+                "INSERT INTO products (category_id, sku, slug, name_uz, name_ru, unit, price_uzs, "
+                "stock_quantity, yespos_id) "
+                "SELECT id, 'OLMA', 'olma', 'Olma', 'Яблоко', 'kg', 15000, 4, 7 FROM c"
+            )
+        )
+
+    await upgrade(empty_engine, "0012")
+    assert await _model_differences(empty_engine) == []
+    assert await _scalar(empty_engine, "SELECT yespos_stock FROM products") is None
+    async with empty_engine.connect() as conn:
+        await conn.execute(text("UPDATE products SET yespos_stock = 0"))
+        with pytest.raises(IntegrityError, match="ck_products_yespos_stock_non_negative"):
+            async with conn.begin_nested():
+                await conn.execute(text("UPDATE products SET yespos_stock = -1"))
+        await conn.commit()
+
+    await downgrade(empty_engine, "0011")
+    assert "yespos_stock" not in await _columns(empty_engine, "products")
+    assert await _scalar(empty_engine, "SELECT stock_quantity FROM products") == 4

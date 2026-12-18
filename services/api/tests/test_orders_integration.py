@@ -234,7 +234,9 @@ async def test_empty_cart(shop: Shop) -> None:
 
 
 async def test_happy_path(shop: Shop) -> None:
-    tracked = await shop.product("tracked", price=25_000, stock=10, sku="DEMO-0100")
+    tracked = await shop.product(
+        "tracked", price=25_000, stock=10, sku="DEMO-0100", name_en="Demo tracked (en)"
+    )
     untracked = await shop.product("untracked", price=10_000, stock=None, sku="DEMO-0200")
     await shop.add(tracked, 2)
     await shop.add(untracked, 3)
@@ -275,6 +277,7 @@ async def test_happy_path(shop: Shop) -> None:
         "sku": "DEMO-0100",
         "name_uz": "Demo tracked",
         "name_ru": "Демо tracked",
+        "name_en": "Demo tracked (en)",
         "unit": "piece",
         "unit_price_uzs": 25_000,
         "quantity": 2,
@@ -283,6 +286,7 @@ async def test_happy_path(shop: Shop) -> None:
         "adjusted": False,
     }
     assert lines["DEMO-0200"]["line_total_uzs"] == 30_000
+    assert lines["DEMO-0200"]["name_en"] is None
 
     # Stock: decremented for tracked products only.
     assert await shop.stock(tracked) == 8
@@ -1005,7 +1009,7 @@ async def _group(shop: Shop) -> None:
 
 async def test_lowering_a_line_returns_stock_and_tells_everyone(shop: Shop) -> None:
     await _group(shop)
-    apple = await shop.product("apple", price=15_000, stock=5)
+    apple = await shop.product("apple", price=15_000, stock=5, name_en="Demo apple (en)")
     bread = await shop.product("bread", price=4_000, stock=None)
     await shop.add(apple, 3)
     await shop.add(bread, 2)
@@ -1023,6 +1027,7 @@ async def test_lowering_a_line_returns_stock_and_tells_everyone(shop: Shop) -> N
         "sku": "DEMO-apple",
         "name_uz": "Demo apple",
         "name_ru": "Демо apple",
+        "name_en": "Demo apple (en)",
         "unit": "piece",
         "unit_price_uzs": 15_000,
         "quantity": 1,
@@ -1038,6 +1043,7 @@ async def test_lowering_a_line_returns_stock_and_tells_everyone(shop: Shop) -> N
         "sku": "DEMO-apple",
         "name_uz": "Demo apple",
         "name_ru": "Демо apple",
+        "name_en": "Demo apple (en)",
         "unit": "piece",
         "from_quantity": 3,
         "to_quantity": 1,

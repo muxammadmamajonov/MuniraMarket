@@ -13,8 +13,8 @@ import {
 import { buildSignedInitData, type FakeTelegramUser } from './telegram-init-data';
 
 /**
- * Home page as a shopping surface: search, category rail, product grid with cart controls on the
- * cards, the bottom tab bar's cart badge (phones) and the Telegram MainButton that replaces the web "go to cart" bar
+ * Home page as a shopping surface: search, category tiles, product shelves with cart controls on
+ * the cards, the bottom tab bar's cart badge (phones) and the Telegram MainButton that replaces the web "go to cart" bar
  * inside the Mini App. Products are picked from the grid itself (first purchasable card), never by
  * seed name, so it survives catalog changes; only the price is read back from the API by slug.
  *
@@ -36,10 +36,10 @@ test('add from the home grid, step the quantity, then continue to the cart', asy
   await emptyCart(page);
   await page.goto('/uz');
 
-  // Home basics: a search field and category shortcuts above the grid.
-  const search = page.getByRole('search', { name: 'Mahsulot qidirish' });
+  // Home basics: a search field and category tiles above the shelves.
+  const search = page.getByRole('search', { name: 'Mahsulot qidirish' }).filter({ visible: true });
   await expect(search.getByRole('searchbox')).toBeVisible();
-  await expect(page.locator('section nav ul a[href*="/uz/c/"]').first()).toBeVisible();
+  await expect(page.getByTestId('catalog-category').first()).toBeVisible();
 
   // The first card that is comfortably in stock.
   const tile = page.locator(PURCHASABLE_TILE).first();
@@ -148,7 +148,7 @@ test('sold-out cards cannot be added to the cart', async ({ page }) => {
   }
 });
 
-test('the home page fits a 320px phone: no sideways scroll, two equal columns', async ({
+test('the home page fits a 320px phone: no sideways scroll, equal cards', async ({
   page,
 }) => {
   await page.route(/^https:\/\/([^/]+\.)?telegram\.org\//, (route) => route.abort());

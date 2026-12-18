@@ -21,7 +21,8 @@ const SECURITY_STATE_PROBES = [
 ];
 
 // Objects added by the most recent migrations (0007 courier delivery, 0008 profile addresses,
-// 0009 safety stock and shortages, 0010 YesPOS link), the ones a Function can run ahead of.
+// 0009 safety stock and shortages, 0010 YesPOS link, 0011 English names), the ones a Function can
+// run ahead of.
 const SCHEMA_PROBES = [
   'SELECT total_uzs, subtotal_uzs FROM orders LIMIT 0',
   'SELECT 1 FROM user_addresses LIMIT 0',
@@ -30,6 +31,9 @@ const SCHEMA_PROBES = [
   'SELECT original_quantity, adjusted_at FROM order_items LIMIT 0',
   'SELECT 1 FROM order_item_adjustments LIMIT 0',
   'SELECT yespos_id FROM products LIMIT 0',
+  'SELECT name_en FROM products LIMIT 0',
+  'SELECT name_en FROM categories LIMIT 0',
+  'SELECT name_en FROM order_items LIMIT 0',
 ];
 
 export const READINESS_PROBES: readonly string[] = [

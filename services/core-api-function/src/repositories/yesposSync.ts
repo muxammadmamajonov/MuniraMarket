@@ -3,6 +3,7 @@ import { AuditEntity, recordAudit } from '../audit.ts';
 import type { Database } from '../db.ts';
 import {
   cleanName,
+  displayName,
   FALLBACK_CATEGORY,
   isPresentableName,
   isRestricted,
@@ -12,6 +13,7 @@ import {
   wholeStock,
 } from '../domain/yesposCatalog.ts';
 import { categoryFor } from '../domain/yesposCategories.ts';
+import { kindPhotoFor } from '../domain/yesposImages.ts';
 import type { YesposCategory, YesposProductInfo } from '../integrations/yespos/client.ts';
 
 /**
@@ -25,7 +27,9 @@ import type { YesposCategory, YesposProductInfo } from '../integrations/yespos/c
  *
  * Stock: YesPOS does not know about online orders until staff ring them up, so the units of
  * every open order are subtracted from its figure; otherwise each run would hand reserved goods
- * back to the storefront.
+ * back to the storefront. YesPOS's own figure is kept in `yespos_stock` (0 when the product is
+ * missing or unpriced there): when it is below what open orders hold, `stock_quantity` is 0 and
+ * a cancelled or shortened order may give back only what YesPOS really has (see `orders.ts`).
  *
  * Safe to repeat and to overlap: one run at a time (advisory lock), only rows that differ are
  * locked or written, and a suspiciously short upstream answer changes nothing.
@@ -107,13 +111,15 @@ const CHANGED = `
     SELECT p.id,
            CASE WHEN u.price > 0 THEN u.price ELSE p.price_uzs END AS price_uzs,
            (CASE WHEN u.price > 0
-                 THEN GREATEST(u.stock - COALESCE(r.quantity, 0), 0) ELSE 0 END)::int AS stock
+                 THEN GREATEST(u.stock - COALESCE(r.quantity, 0), 0) ELSE 0 END)::int AS stock,
+           (CASE WHEN u.price > 0 THEN u.stock ELSE 0 END)::int AS yespos_stock
       FROM products p
       LEFT JOIN upstream u ON u.yespos_id = p.yespos_id
       LEFT JOIN reserved r ON r.product_id = p.id
      WHERE p.yespos_id IS NOT NULL AND p.archived_at IS NULL
   )`;
-const DIFFERS = `(p.price_uzs <> t.price_uzs OR p.stock_quantity IS DISTINCT FROM t.stock)`;
+const DIFFERS = `(p.price_uzs <> t.price_uzs OR p.stock_quantity IS DISTINCT FROM t.stock
+                  OR p.yespos_stock IS DISTINCT FROM t.yespos_stock)`;
 
 async function updateLinked(
   client: pg.PoolClient,
@@ -137,6 +143,7 @@ async function updateLinked(
      UPDATE products p
         SET price_uzs = t.price_uzs,
             stock_quantity = t.stock,
+            yespos_stock = t.yespos_stock,
             old_price_uzs = CASE WHEN p.old_price_uzs > t.price_uzs THEN p.old_price_uzs END,
             updated_at = now()
        FROM target t
@@ -158,13 +165,15 @@ async function createMissing(
   if (missing.length === 0) return 0;
 
   await client.query(
-    `INSERT INTO categories (slug, name_uz, name_ru, sort_order)
-     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::int[])
+    `INSERT INTO categories (slug, name_uz, name_ru, name_en, image_url, sort_order)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::int[])
      ON CONFLICT (slug) DO NOTHING`,
     [
       SYNC_CATEGORIES.map((category) => category.slug),
       SYNC_CATEGORIES.map((category) => category.name_uz),
       SYNC_CATEGORIES.map((category) => category.name_ru),
+      SYNC_CATEGORIES.map((category) => category.name_en),
+      SYNC_CATEGORIES.map((category) => `/categories/${category.slug}.webp`),
       SYNC_CATEGORIES.map((category) => category.sort_order),
     ],
   );
@@ -175,12 +184,12 @@ async function createMissing(
     // ON CONFLICT: the SKU may already belong to a product an admin typed in by hand.
     const { rowCount } = await client.query(
       `INSERT INTO products (yespos_id, sku, slug, name_uz, name_ru, unit, price_uzs,
-                             stock_quantity, category_id)
-       SELECT n.yespos_id, n.sku, n.slug, n.name, n.name, n.unit::unit, n.price, n.stock,
-              COALESCE(c.id, (SELECT id FROM categories WHERE slug = $9))
-         FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::bigint[],
-                     $7::int[], $8::text[])
-              AS n(yespos_id, sku, slug, name, unit, price, stock, category)
+                             stock_quantity, yespos_stock, image_url, category_id)
+       SELECT n.yespos_id, n.sku, n.slug, n.name_uz, n.name_ru, n.unit::unit, n.price, n.stock,
+              n.stock, n.image_url, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $11))
+         FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+                     $7::bigint[], $8::int[], $9::text[], $10::text[])
+              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, image_url, category)
          LEFT JOIN categories c ON c.slug = n.category
        ON CONFLICT DO NOTHING`,
       [
@@ -189,10 +198,12 @@ async function createMissing(
           item.sku === '' || item.sku.length > 64 ? `YP-${String(item.yesposId)}` : item.sku,
         ),
         batch.map((item) => slugFor(item.name, item.yesposId)),
-        batch.map((item) => item.name),
+        batch.map((item) => displayName(item.name, 'uz')),
+        batch.map((item) => displayName(item.name, 'ru')),
         batch.map((item) => unitFor(item.name, item.stock)),
         batch.map((item) => item.price),
         batch.map((item) => wholeStock(item.stock)),
+        batch.map((item) => kindPhotoFor(item.name)),
         batch.map((item) => categoryFor(item.name, item.classcode)),
         FALLBACK_CATEGORY,
       ],
@@ -215,12 +226,18 @@ export function applyYesposCatalog(
     );
     if (lock.rows[0]?.locked !== true) return { status: 'busy', upstream };
 
-    const { rows } = await client.query<{ linked: number }>(
-      `SELECT count(*) AS linked FROM products
+    // Coverage is measured on the linked products the answer names: new or unrelated rows do
+    // not make up for linked ones that are missing (those would all drop to stock 0).
+    const { rows } = await client.query<{ linked: number; answered: number }>(
+      `SELECT count(*)::int AS linked,
+              count(*) FILTER (WHERE yespos_id = ANY($1::int[]))::int AS answered
+         FROM products
         WHERE yespos_id IS NOT NULL AND archived_at IS NULL`,
+      [items.map((item) => item.yesposId)],
     );
     const linked = rows[0]?.linked ?? 0;
-    if (upstream === 0 || upstream < linked * MIN_UPSTREAM_SHARE) {
+    const answered = rows[0]?.answered ?? 0;
+    if (upstream === 0 || answered < linked * MIN_UPSTREAM_SHARE) {
       return { status: 'incomplete_upstream', upstream };
     }
 

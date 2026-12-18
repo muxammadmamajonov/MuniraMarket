@@ -63,6 +63,7 @@ interface FormState {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string;
   parent_id: string;
   sort_order: string;
   is_active: boolean;
@@ -74,6 +75,7 @@ function toForm(category: AdminCategory | null): FormState {
     slug: category?.slug ?? '',
     name_uz: category?.name_uz ?? '',
     name_ru: category?.name_ru ?? '',
+    name_en: category?.name_en ?? '',
     parent_id: category?.parent_id ?? '',
     sort_order: String(category?.sort_order ?? 0),
     is_active: category?.is_active ?? true,
@@ -128,6 +130,7 @@ function CategoryDialog({
     };
     need('name_uz');
     need('name_ru');
+    if (form.name_en.trim().length > 255) found.name_en = dict.validation.fields.name_en;
     if (form.slug.trim() === '') found.slug = dict.validation.required;
     else if (!SLUG_PATTERN.test(form.slug.trim()) || form.slug.trim().length > 128) {
       found.slug = dict.validation.fields.slug;
@@ -157,6 +160,7 @@ function CategoryDialog({
       slug: form.slug.trim(),
       name_uz: form.name_uz.trim(),
       name_ru: form.name_ru.trim(),
+      name_en: form.name_en.trim() === '' ? null : form.name_en.trim(),
       parent_id: form.parent_id === '' ? null : form.parent_id,
       sort_order: sort,
       is_active: form.is_active,
@@ -233,6 +237,19 @@ function CategoryDialog({
             maxLength: 255,
             value: form.name_ru,
             onChange: (event) => set('name_ru', event.target.value, 'name_ru'),
+          }}
+        />
+        <TextField
+          label={copy.nameEn}
+          optionalLabel={dict.common.optional}
+          error={errors.name_en ?? null}
+          testId="category-name-en"
+          input={{
+            type: 'text',
+            lang: 'en',
+            maxLength: 255,
+            value: form.name_en,
+            onChange: (event) => set('name_en', event.target.value, 'name_en'),
           }}
         />
         <TextField

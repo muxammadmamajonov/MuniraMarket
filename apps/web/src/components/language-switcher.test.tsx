@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/uz/cart',
 }));
 
-const names = { uz: 'O‘zbekcha', ru: 'Русский' };
+const names = { uz: 'O‘zbekcha', ru: 'Русский', en: 'English' };
 
 afterEach(() => {
   document.cookie = 'locale=; Path=/; Max-Age=0';
@@ -42,7 +42,7 @@ describe('LanguageSwitcher (compact)', () => {
         locale="uz"
         label="Language"
         names={names}
-        shortNames={{ uz: 'UZ', ru: 'RU' }}
+        shortNames={{ uz: 'UZ', ru: 'RU', en: 'EN' }}
       />,
     );
     const link = screen.getByRole('link', { name: names.ru });
@@ -58,7 +58,7 @@ describe('LanguageSwitcher (compact)', () => {
         locale="ru"
         label="Language"
         names={names}
-        shortNames={{ uz: 'UZ', ru: 'RU' }}
+        shortNames={{ uz: 'UZ', ru: 'RU', en: 'EN' }}
       />,
     );
     document.addEventListener('click', (event) => event.preventDefault(), { once: true });

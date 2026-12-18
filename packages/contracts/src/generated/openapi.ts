@@ -1031,6 +1031,8 @@ export interface components {
       image_url: string | null;
       /** Is Active */
       is_active: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1072,6 +1074,8 @@ export interface components {
       from_quantity: number;
       /** Marked Out Of Stock */
       marked_out_of_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1164,6 +1168,8 @@ export interface components {
       image_url: string | null;
       /** Is Active */
       is_active: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1412,6 +1418,8 @@ export interface components {
        * @default true
        */
       is_active: boolean;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1437,6 +1445,8 @@ export interface components {
       id: string;
       /** Image Url */
       image_url: string | null;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1453,6 +1463,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1474,6 +1486,8 @@ export interface components {
       image_url?: string | null;
       /** Is Active */
       is_active?: boolean | null;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru?: string | null;
       /** Name Uz */
@@ -1803,6 +1817,8 @@ export interface components {
       adjusted: boolean;
       /** Line Total Uzs */
       line_total_uzs: number;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1895,6 +1911,8 @@ export interface components {
     OrderThumbnail: {
       /** Image Url */
       image_url: string | null;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1944,6 +1962,8 @@ export interface components {
        * @default true
        */
       is_active: boolean;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1998,6 +2018,8 @@ export interface components {
       in_stock: boolean;
       /** Low Stock */
       low_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -2055,6 +2077,8 @@ export interface components {
       in_stock: boolean;
       /** Low Stock */
       low_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -2089,6 +2113,8 @@ export interface components {
       image_url?: string | null;
       /** Is Active */
       is_active?: boolean | null;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru?: string | null;
       /** Name Uz */

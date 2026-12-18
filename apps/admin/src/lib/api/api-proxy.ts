@@ -1,9 +1,5 @@
-import {
-  API_V1_PREFIX,
-  LOCALE_COOKIE,
-  negotiateLocale,
-  type TelegramOidcFailureStatus,
-} from '@muniramarket/contracts';
+import { API_V1_PREFIX, type TelegramOidcFailureStatus } from '@muniramarket/contracts';
+import { LOCALE_COOKIE, negotiateLocale } from '@/i18n/locale';
 import { getApiInternalUrl, getClientIpHeader } from '@/lib/config';
 import { clientIpFrom } from './client-ip';
 import { newRequestId, parseRequestId, REQUEST_ID_HEADER, supportCodeFor } from './request-id';

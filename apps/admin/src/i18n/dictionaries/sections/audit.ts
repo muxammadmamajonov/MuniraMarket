@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 export const AUDIT_ENTITY_TYPES = ['category', 'product', 'catalog', 'user', 'order'] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

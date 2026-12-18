@@ -51,7 +51,7 @@ export function CartBar() {
         data-testid="cart-bar"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[calc(var(--mm-nav-h)+var(--mm-inset-bottom))] pl-(--mm-inset-left) pr-(--mm-inset-right)"
       >
-        <div className="mx-auto w-full max-w-5xl px-4 pb-3 sm:px-6">
+        <div className="mx-auto w-full max-w-7xl px-4 pb-3 sm:px-6">
           <Link
             href={cartHref}
             className={`pointer-events-auto ${animateIn ? 'mm-bar-in ' : ''}flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-primary px-4 text-primary-foreground shadow-lg hover:bg-primary-hover ${PRESS} ${FOCUS_RING}`}

@@ -1,7 +1,7 @@
-import { SUPPORTED_LOCALES, isLocale } from '@muniramarket/contracts';
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
+import { SUPPORTED_LOCALES, isLocale } from '@/i18n/locale';
 import { getDictionary } from '@/i18n';
 import { LocaleProvider } from '@/i18n/context';
 import { SessionProvider } from '@/lib/session';

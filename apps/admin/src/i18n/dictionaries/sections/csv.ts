@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 /** Per-row CSV error codes (the API's `CsvRowErrorOut.code`, plus `stale_row`). Unknown codes fall back to `unknown`. */
 export type CsvRowCode =

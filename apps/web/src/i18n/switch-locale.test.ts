@@ -28,7 +28,8 @@ describe('localeFromPathname', () => {
     expect(localeFromPathname('/uz')).toBe('uz');
     expect(localeFromPathname('/ru/x')).toBe('ru');
     expect(localeFromPathname('/')).toBeNull();
-    expect(localeFromPathname('/en')).toBeNull();
+    expect(localeFromPathname('/en')).toBe('en');
+    expect(localeFromPathname('/de')).toBeNull();
     expect(localeFromPathname('/uzbek')).toBeNull();
   });
 });

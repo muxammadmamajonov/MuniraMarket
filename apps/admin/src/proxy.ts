@@ -1,5 +1,5 @@
-import { LOCALE_COOKIE, negotiateLocale } from '@muniramarket/contracts';
 import { NextResponse, type NextRequest } from 'next/server';
+import { LOCALE_COOKIE, negotiateLocale } from '@/i18n/locale';
 import { localeFromPathname } from './i18n/switch-locale';
 import { buildContentSecurityPolicy, generateNonce } from './lib/csp';
 

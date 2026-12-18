@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '@/i18n/locale';
 
 export type NavItemId =
   'dashboard' | 'orders' | 'products' | 'categories' | 'import' | 'users' | 'audit';

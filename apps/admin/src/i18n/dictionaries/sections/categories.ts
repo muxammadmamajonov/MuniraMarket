@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 export interface CategoriesDict {
   title: string;
@@ -20,6 +20,7 @@ export interface CategoriesDict {
     slug: string;
     nameUz: string;
     nameRu: string;
+    nameEn: string;
     parent: string;
     noParent: string;
     sortOrder: string;
@@ -53,6 +54,7 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       slug: 'Slug',
       nameUz: 'Nomi (o‘zbekcha)',
       nameRu: 'Nomi (ruscha)',
+      nameEn: 'Inglizcha nomi',
       parent: 'Ota-kategoriya',
       noParent: 'Yuqori daraja (ota-kategoriyasiz)',
       sortOrder: 'Saralash tartibi',
@@ -89,6 +91,7 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       slug: 'Slug',
       nameUz: 'Название (узбекский)',
       nameRu: 'Название (русский)',
+      nameEn: 'Название на английском',
       parent: 'Родительская категория',
       noParent: 'Верхний уровень (без родителя)',
       sortOrder: 'Порядок сортировки',

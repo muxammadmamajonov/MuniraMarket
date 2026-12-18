@@ -18,6 +18,7 @@ export const worstProducts: AdminProduct[] = [
     sku: LONG_SKU,
     name_uz: LONG_NAME,
     name_ru: LONG_NAME,
+    name_en: LONG_NAME,
     price_uzs: 999_999_999_999,
     old_price_uzs: 1_000_000_000_000,
     stock_quantity: 1_000_000,

@@ -8,6 +8,7 @@ export function makeProduct(overrides: Partial<ProductSummary> = {}): ProductSum
     sku: 'DEMO-0001',
     name_uz: 'Olma',
     name_ru: 'Яблоко',
+    name_en: null,
     unit: 'kg',
     price_uzs: 12500,
     old_price_uzs: null,

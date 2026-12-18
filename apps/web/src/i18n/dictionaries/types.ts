@@ -18,10 +18,10 @@ export interface PluralForms {
 }
 
 /**
- * Shape every dictionary must satisfy. `uz.ts` and `ru.ts` are both typed as `Dictionary`, so a
- * missing or extra key in either file is a compile-time error.
+ * Shape every dictionary must satisfy. `uz.ts`, `ru.ts` and `en.ts` are typed as `Dictionary`, so
+ * a missing or extra key in any of them is a compile-time error.
  *
- * Strings may contain `{name}` placeholders, filled with `formatMessage`. Both languages must use
+ * Strings may contain `{name}` placeholders, filled with `formatMessage`. All languages must use
  * the same placeholders (checked in `index.test.ts`).
  */
 export interface Dictionary {
@@ -49,7 +49,6 @@ export interface Dictionary {
     categoriesHeading: string;
     /** Link from a home section heading to the full list (the catalog). */
     seeAll: string;
-    newestHeading: string;
     /** Shown instead of the sections when the catalog has no categories and no products. */
     emptyTitle: string;
     emptyHint: string;
@@ -172,6 +171,8 @@ export interface Dictionary {
     lowStock: string;
     priceCurrentLabel: string;
     priceOldLabel: string;
+    /** On a picture that shows the kind of product, not the product itself. */
+    illustrativePhoto: string;
     quantity: string;
     decrease: string;
     increase: string;
@@ -500,6 +501,9 @@ export interface Dictionary {
     statusText: string;
     phoneTitle: string;
     phoneText: string;
+    photosTitle: string;
+    photosText: string;
+    photosLink: string;
     languageTitle: string;
     languageText: string;
   };
@@ -661,8 +665,6 @@ export interface Dictionary {
     label: string;
     uz: string;
     ru: string;
-    /** Short labels of the compact header switch. */
-    uzShort: string;
-    ruShort: string;
+    en: string;
   };
 }

@@ -71,7 +71,8 @@ describe('search page', () => {
     await renderSearch('zzzz');
     expect(screen.getByTestId('empty-panel')).toHaveTextContent('Hech narsa topilmadi');
     expect(screen.getByRole('link', { name: 'Bosh sahifaga' })).toHaveAttribute('href', '/uz');
-    expect(screen.getByRole('searchbox')).toHaveValue('zzzz');
+    // The header's field (wide screens) and the page's own (phones) both keep the query.
+    for (const box of screen.getAllByRole('searchbox')) expect(box).toHaveValue('zzzz');
     // A way to keep browsing instead of a dead end.
     expect(screen.getByRole('navigation', { name: 'Kategoriyalar' })).toBeInTheDocument();
   });

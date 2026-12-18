@@ -99,21 +99,25 @@ export function SignInPrompt({ variant = 'inline' }: SignInPromptProps) {
 
   if (variant === 'inline') {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-3xl bg-surface p-4">
-        {telegramLoginEnabled ? (
-          <>
-            <p className="font-semibold">{dict.auth.loginHeading}</p>
-            <p className="text-muted-foreground">{dict.auth.loginHint}</p>
-            <TelegramLoginButton />
-          </>
-        ) : (
-          <p role="status">{message}</p>
-        )}
-        {showRetry ? (
-          <Button variant="secondary" onClick={onRetry}>
-            {dict.auth.retry}
-          </Button>
-        ) : null}
+      <div className="@container rounded-3xl bg-surface p-4">
+        <div className="flex flex-col items-start gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-6">
+          {telegramLoginEnabled ? (
+            <>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="font-semibold">{dict.auth.loginHeading}</p>
+                <p className="text-[15px] leading-5 text-muted-foreground">{dict.auth.loginHint}</p>
+              </div>
+              <TelegramLoginButton />
+            </>
+          ) : (
+            <p role="status">{message}</p>
+          )}
+          {showRetry ? (
+            <Button variant="secondary" onClick={onRetry}>
+              {dict.auth.retry}
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }

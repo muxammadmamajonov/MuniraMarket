@@ -29,10 +29,15 @@ describe('localePath', () => {
 });
 
 describe('pageAlternates', () => {
-  it('names its own URL as canonical and lists both languages plus x-default', () => {
+  it('names its own URL as canonical and lists every language plus x-default', () => {
     expect(pageAlternates('ru', '/catalog')).toEqual({
       canonical: '/ru/catalog',
-      languages: { uz: '/uz/catalog', ru: '/ru/catalog', 'x-default': '/uz/catalog' },
+      languages: {
+        uz: '/uz/catalog',
+        ru: '/ru/catalog',
+        en: '/en/catalog',
+        'x-default': '/uz/catalog',
+      },
     });
   });
 

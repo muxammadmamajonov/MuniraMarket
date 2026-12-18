@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { AccountLanguage } from '@muniramarket/contracts';
 
 /**
  * The contract for the storefront's legal pages: which pages exist, which sections each one must
@@ -13,7 +13,7 @@ import type { Locale } from '@muniramarket/contracts';
  */
 
 /** A string in every supported language. */
-export type Localized = Readonly<Record<Locale, string>>;
+export type Localized = Readonly<Record<AccountLanguage, string>>;
 
 export const LEGAL_PAGE_SLUGS = ['privacy', 'offer', 'delivery', 'returns', 'contacts'] as const;
 export type LegalSlug = (typeof LEGAL_PAGE_SLUGS)[number];

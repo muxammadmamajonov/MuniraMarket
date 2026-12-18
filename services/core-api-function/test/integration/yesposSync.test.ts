@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppBindings, Entrance } from '../../src/http/context.ts';
+import { adjustItem, changeStatus } from '../../src/repositories/orders.ts';
 import {
   call,
   createTestApp,
@@ -99,8 +100,9 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     return rows[0];
   }
 
-  async function order(yesposId: number, quantity: number, status: string): Promise<void> {
-    await db.query(
+  /** An order holding `quantity` units of the product; the units left the stock when placed. */
+  async function order(yesposId: number, quantity: number, status: string): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
       `WITH u AS (
          INSERT INTO users (telegram_user_id, first_name)
          VALUES ((random() * 1e9)::bigint, 'T') RETURNING id
@@ -114,12 +116,27 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
            FROM u RETURNING id
        )
        INSERT INTO order_items (order_id, product_id, sku, name_uz, name_ru, unit,
-                                unit_price_uzs, quantity, line_total_uzs)
-       SELECT o.id, p.id, p.sku, p.name_uz, p.name_ru, p.unit, 0, $2::int, 0
-         FROM o, products p WHERE p.yespos_id = $1`,
+                                unit_price_uzs, quantity, line_total_uzs, stock_decremented)
+       SELECT o.id, p.id, p.sku, p.name_uz, p.name_ru, p.unit, 0, $2::int, 0, true
+         FROM o, products p WHERE p.yespos_id = $1
+       RETURNING order_id::text AS id`,
       [yesposId, quantity, status],
     );
+    return rows[0]!.id;
   }
+
+  const ADMIN = { userId: null, role: 'admin' } as const;
+  /** The product `shorten` lowers, set by the test. */
+  const PRODUCT_ID = { value: '' };
+  const cancel = (orderId: string) =>
+    changeStatus(db, orderId, 'CANCELLED', { actor: ADMIN, reason: 'x', expectedStatus: null });
+  const shorten = (orderId: string, quantity: number) =>
+    adjustItem(db, orderId, PRODUCT_ID.value, {
+      quantity,
+      reason: 'x',
+      markOutOfStock: false,
+      actor: ADMIN,
+    });
 
   it('creates visible products with a category, then changes nothing on the next run', async () => {
     expect(await sync()).toEqual({
@@ -132,14 +149,27 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await product(1)).toMatchObject({
       sku: '1',
       slug: 'coca-cola-zero-0-5-l-yp1',
-      name_uz: 'COCA-COLA Zero 0.5 л',
+      name_uz: 'Coca-Cola Zero 0,5 l',
+      name_ru: 'Coca-Cola Zero 0,5 л',
+      image_url: '/products/kola.webp',
       unit: 'piece',
       price_uzs: 9000,
       stock_quantity: 12,
       is_active: true,
     });
     // No `demo-*` category in an empty database: the product still gets a home.
-    expect(await product(2)).toMatchObject({ unit: 'kg', stock_quantity: 30, category: 'boshqa' });
+    expect(await product(2)).toMatchObject({
+      name_uz: 'Shakar',
+      unit: 'kg',
+      stock_quantity: 30,
+      category: 'boshqa',
+    });
+    const { rows: categories } = await db.query(
+      `SELECT name_en, image_url FROM categories WHERE slug = 'gazaklar'`,
+    );
+    expect(categories).toEqual([
+      { name_en: 'Snacks and nuts', image_url: '/categories/gazaklar.webp' },
+    ]);
 
     const listed = await call(app, 'GET', '/api/v1/products');
     expect(((await listed.json()) as { total: number }).total).toBe(2);
@@ -209,6 +239,35 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await product(1)).toMatchObject({ stock_quantity: 0 });
   });
 
+  it('gives back no more than YesPOS has when an order is cancelled or shortened', async () => {
+    await sync();
+    PRODUCT_ID.value = (await product(1))!.id as string;
+    const first = await order(1, 3, 'NEW');
+    const second = await order(1, 4, 'CONFIRMED');
+    items[0]!.stock = 5; // sold in the shop meanwhile: 5 left, the orders hold 7
+    await sync();
+    expect(await product(1)).toMatchObject({ stock_quantity: 0, yespos_stock: 5 });
+
+    await shorten(second, 1); // the order now holds 1 of its 4: 5 - 3 - 1 = 1 is free
+    expect(await product(1)).toMatchObject({ stock_quantity: 1 });
+    await cancel(first); // 5 - 1 = 4, not 1 + 3 + 3
+    expect(await product(1)).toMatchObject({ stock_quantity: 4 });
+
+    items[0]!.price = 0; // unpriced in YesPOS: nothing is sellable, whatever is cancelled
+    await sync();
+    await cancel(second);
+    expect(await product(1)).toMatchObject({ stock_quantity: 0, yespos_stock: 0 });
+  });
+
+  it('gives back every unit of a product the sync does not manage', async () => {
+    await sync();
+    PRODUCT_ID.value = (await product(1))!.id as string;
+    const id = await order(1, 3, 'NEW');
+    await db.query('UPDATE products SET yespos_stock = NULL, stock_quantity = 0');
+    await cancel(id);
+    expect(await product(1)).toMatchObject({ stock_quantity: 3 });
+  });
+
   it('sells out what YesPOS dropped or left without a price, keeping the last price', async () => {
     items.push({ id: 3, name: 'Choy', price: 5000, stock: 5 });
     await sync();
@@ -225,6 +284,20 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 2 });
     items = [];
     expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 0 });
+    expect(await product(5)).toMatchObject({ stock_quantity: 5 });
+  });
+
+  it('counts only linked products towards a complete answer', async () => {
+    items = [1, 2, 3, 4, 5].map((id) => ({ id, name: `Choy ${id}`, price: 5000, stock: 5 }));
+    await sync();
+    const unrelated = Array.from({ length: 50 }, (_, i) => ({
+      id: 100 + i,
+      name: `Kofe ${i}`,
+      price: 0,
+      stock: 0,
+    }));
+    items = [...items.slice(0, 2), ...unrelated];
+    expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 52 });
     expect(await product(5)).toMatchObject({ stock_quantity: 5 });
   });
 

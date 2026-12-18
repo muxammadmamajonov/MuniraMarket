@@ -1,7 +1,7 @@
 'use client';
 
-import type { Locale } from '@muniramarket/contracts';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import type { Locale } from './locale';
 import { getDictionary, type Dictionary } from './index';
 
 export interface I18nValue {

@@ -176,7 +176,7 @@ async def sign_in_with_init_data(
 
 _RETURN_TO_MAX = 512
 _STATE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
-_LOCALES = ("uz", "ru")
+_LOCALES = ("uz", "ru", "en")
 
 
 def safe_return_to(value: str | None) -> str:

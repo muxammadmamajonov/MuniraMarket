@@ -39,6 +39,7 @@ import {
   type ProductValue,
   type Unit,
 } from '../domain/catalogCsv.ts';
+import { searchCondition } from '../domain/search.ts';
 import { isoSql } from '../http/serialize.ts';
 import { sellableStockSql } from './catalog.ts';
 
@@ -51,12 +52,14 @@ const CATEGORY_AUDIT_FIELDS = [
   'slug',
   'name_uz',
   'name_ru',
+  'name_en',
   'parent_id',
   'image_url',
   'sort_order',
   'is_active',
 ] as const;
-const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS] as const;
+// `PRODUCT_FIELDS` are the CSV's; an import leaves `name_en` alone.
+const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS, 'name_en'] as const;
 
 export const PRODUCT_STATUS_FILTERS = ['active', 'inactive', 'archived', 'all'] as const;
 export type ProductStatusFilter = (typeof PRODUCT_STATUS_FILTERS)[number];
@@ -90,6 +93,7 @@ export interface AdminCategoryRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   is_active: boolean;
@@ -106,6 +110,7 @@ export interface AdminProductRecord {
   category_id: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   description_uz: string | null;
   description_ru: string | null;
   unit: Unit;
@@ -165,22 +170,17 @@ async function mapWriteErrors<T>(referenceField: string, work: () => Promise<T>)
   }
 }
 
-/** `escape_like`: backslash, `%` and `_` match literally under `ESCAPE '\'`. */
-export function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
-
 const PRODUCT_COLUMNS = `
   p.id::text AS id, p.sku, p.slug, p.category_id::text AS category_id, p.name_uz, p.name_ru,
-  p.description_uz, p.description_ru, p.unit::text AS unit, p.price_uzs, p.old_price_uzs,
-  p.stock_quantity, p.safety_stock, ${sellableStockSql('p')} AS sellable_quantity,
+  p.name_en, p.description_uz, p.description_ru, p.unit::text AS unit, p.price_uzs,
+  p.old_price_uzs, p.stock_quantity, p.safety_stock, ${sellableStockSql('p')} AS sellable_quantity,
   p.image_url, p.sort_order, p.is_active,
   ${isoSql('p.archived_at')} AS archived_at, ${isoSql('p.created_at')} AS created_at,
   ${isoSql('p.updated_at')} AS updated_at`;
 
 const CATEGORY_SELECT = `
   SELECT c.id::text AS id, c.parent_id::text AS parent_id, c.slug, c.name_uz, c.name_ru,
-         c.image_url, c.sort_order, c.is_active,
+         c.name_en, c.image_url, c.sort_order, c.is_active,
          COALESCE(pc.n, 0) AS product_count, COALESCE(cc.n, 0) AS child_count,
          ${isoSql('c.created_at')} AS created_at, ${isoSql('c.updated_at')} AS updated_at
   FROM categories c
@@ -277,13 +277,15 @@ export class AdminCatalogRepository {
           throw new ReferencedCategoryNotFoundError('parent_id');
         }
         const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, image_url, sort_order, is_active)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7) RETURNING id::text AS id`,
+          `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, name_en, image_url,
+                                   sort_order, is_active)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text AS id`,
           [
             parentId,
             values['slug'],
             values['name_uz'],
             values['name_ru'],
+            values['name_en'] ?? null,
             values['image_url'] ?? null,
             values['sort_order'],
             values['is_active'],
@@ -330,7 +332,8 @@ export class AdminCatalogRepository {
           await client.query('SELECT pg_advisory_xact_lock($1)', [CATEGORY_TREE_LOCK]);
         }
         const { rows } = await client.query<Record<string, AuditValue>>(
-          `SELECT slug, name_uz, name_ru, parent_id::text AS parent_id, image_url, sort_order, is_active
+          `SELECT slug, name_uz, name_ru, name_en, parent_id::text AS parent_id, image_url,
+                  sort_order, is_active
            FROM categories WHERE id = $1 FOR UPDATE`,
           [categoryId],
         );
@@ -410,11 +413,12 @@ export class AdminCatalogRepository {
       conditions.push(`p.category_id = $${params.length}`);
     }
     if (options.query) {
-      params.push(`%${escapeLike(options.query)}%`);
-      const n = params.length;
       conditions.push(
-        `(p.name_uz ILIKE $${n} ESCAPE '\\' OR p.name_ru ILIKE $${n} ESCAPE '\\' ` +
-          `OR p.sku ILIKE $${n} ESCAPE '\\' OR p.slug ILIKE $${n} ESCAPE '\\')`,
+        searchCondition(
+          options.query,
+          ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku', 'p.slug'],
+          (value) => `$${params.push(value)}`,
+        ),
       );
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -464,11 +468,11 @@ export class AdminCatalogRepository {
 
   private async insertProduct(client: Queryable, values: Record<string, unknown>): Promise<string> {
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO products (id, sku, slug, category_id, name_uz, name_ru, description_uz,
-                             description_ru, unit, price_uzs, old_price_uzs, stock_quantity,
-                             is_active, sort_order, image_url, safety_stock)
+      `INSERT INTO products (id, sku, slug, category_id, name_uz, name_ru, name_en,
+                             description_uz, description_ru, unit, price_uzs, old_price_uzs,
+                             stock_quantity, is_active, sort_order, image_url, safety_stock)
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-               $15)
+               $15, $16)
        RETURNING id::text AS id`,
       [
         values['sku'],
@@ -476,6 +480,7 @@ export class AdminCatalogRepository {
         values['category_id'],
         values['name_uz'],
         values['name_ru'],
+        values['name_en'] ?? null,
         values['description_uz'] ?? null,
         values['description_ru'] ?? null,
         values['unit'],
