@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 packages/contracts/openapi.json
 .claude/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/.expo/
