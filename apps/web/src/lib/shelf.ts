@@ -1,7 +1,11 @@
 import type { ProductSummary } from '@muniramarket/contracts';
 
-/** Photos taken of the product itself (matched by barcode), see `public/products/SOURCES.md`. */
-const PACKSHOT = /\/products\/yp-[0-9a-f-]+\.webp$/;
+/**
+ * Photos of the product itself, stored outside this repository (R2, `img.<domain>/products/`):
+ * `yp-<id>` are Open Food Facts packshots matched by barcode, `m-<id>` come from the
+ * manufacturer's own site.
+ */
+const PACKSHOT = /\/products\/(?:yp|m)-[0-9a-f-]+\.webp$/;
 
 /** Our own illustration of a *kind* of product ("a jar of honey"), not of the product itself. */
 const OWN_PHOTO = /\/(?:products|categories)\/[a-z0-9-]+\.webp$/;

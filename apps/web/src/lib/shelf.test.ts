@@ -9,6 +9,19 @@ describe('isIllustrative', () => {
     expect(isIllustrative('/products/shampun.webp')).toBe(true);
     expect(isIllustrative('/categories/sut.webp')).toBe(true);
     expect(isIllustrative(OWN)).toBe(false);
+    // Photos of the product itself, on the image host: a packshot and a manufacturer photo.
+    expect(
+      isIllustrative(
+        'https://img.muniramarket.uz/products/yp-0b0e6a52-4c9e-4b1c-9d57-1f5f1d0a2c11.webp',
+      ),
+    ).toBe(false);
+    expect(
+      isIllustrative(
+        'https://img.muniramarket.uz/products/m-00ad6aad-6758-49d0-97f6-177602cfe48c.webp',
+      ),
+    ).toBe(false);
+    // A drawing whose name merely starts with "m" is still a drawing.
+    expect(isIllustrative('/products/makaron-ill.webp')).toBe(true);
     expect(isIllustrative('https://cdn.example/olma.jpg')).toBe(false);
     expect(isIllustrative(null)).toBe(false);
   });
