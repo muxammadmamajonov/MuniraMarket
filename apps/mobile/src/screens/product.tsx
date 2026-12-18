@@ -60,7 +60,7 @@ function ProductView({ product }: { product: ProductDetail }) {
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
       <Stack.Screen options={{ title: '' }} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         <PhotoTile url={product.image_url} size="lg" style={styles.photo} />
         <View style={styles.info}>
           <View style={styles.priceRow}>
