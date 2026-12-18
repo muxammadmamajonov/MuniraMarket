@@ -111,6 +111,17 @@ describe('cartReducer', () => {
     expect(quantityOf(soldOut, 'p1')).toBe(1);
   });
 
+  it('adds against the newer snapshot after a restock', () => {
+    const lastUnit = product({ stock_quantity: 1 });
+    const restocked = product({ stock_quantity: 5 });
+    const capped = cartReducer(withLines([lastUnit, 1]), { type: 'increment', productId: 'p1' });
+    expect(quantityOf(capped, 'p1')).toBe(1);
+
+    const state = cartReducer(withLines([lastUnit, 1]), { type: 'add', product: restocked });
+    expect(quantityOf(state, 'p1')).toBe(2);
+    expect(state.lines[0]?.product.stock_quantity).toBe(5);
+  });
+
   it('keeps the same state when a refresh changes nothing', () => {
     const state = withLines([apple, 2]);
     expect(cartReducer(state, { type: 'refresh', product: { ...apple } })).toBe(state);

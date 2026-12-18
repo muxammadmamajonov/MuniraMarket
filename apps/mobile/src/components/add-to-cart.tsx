@@ -45,7 +45,10 @@ export function CardCartControl({ product }: { product: ProductSummary }) {
       quantity={quantity}
       max={maxQuantityFor(product)}
       height={SIZE}
-      onIncrement={() => dispatch({ type: 'increment', productId: product.id })}
+      // `add` on an existing line also replaces its snapshot with the product shown here, so the
+      // reducer clamps against the same stock as the stepper's `max` (the stored snapshot may be
+      // older, e.g. from before a restock).
+      onIncrement={() => dispatch({ type: 'add', product: toCartProduct(product) })}
       onDecrement={() => dispatch({ type: 'decrement', productId: product.id })}
     />
   );
