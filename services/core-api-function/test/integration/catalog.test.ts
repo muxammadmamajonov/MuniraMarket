@@ -226,6 +226,19 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     expect(filtered.items.map((i) => i.slug)).toEqual(['tracked', 'untracked']);
   });
 
+  it('filters on_sale to products with an old price above the current one', async () => {
+    const cat = await addCategory(db, 'cat');
+    await addProduct(db, cat, 'discounted', { price: 8_000, oldPrice: 10_000 });
+    await addProduct(db, cat, 'stale-old-price', { price: 12_000, oldPrice: 10_000 });
+    await addProduct(db, cat, 'regular', { price: 9_000 });
+    const page = (await (await get('/api/v1/products?on_sale=true&sort=name')).json()) as {
+      items: { slug: string; old_price_uzs: number | null }[];
+      total: number;
+    };
+    expect(page.items.map((i) => [i.slug, i.old_price_uzs])).toEqual([['discounted', 10_000]]);
+    expect(page.total).toBe(1);
+  });
+
   it('validates query parameters like FastAPI', async () => {
     for (const query of [
       'page=0',
@@ -234,6 +247,7 @@ describe.skipIf(!hasDatabase)('catalog', () => {
       'q=%20%20a%20',
       'sort=cheap',
       'in_stock=maybe',
+      'on_sale=maybe',
       'page=1000001',
     ]) {
       const error = await errorOf(await get(`/api/v1/products?${query}`), 422, 'validation_error');

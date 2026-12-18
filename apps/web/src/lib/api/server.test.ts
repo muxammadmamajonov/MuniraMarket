@@ -34,6 +34,11 @@ describe('productQueryString', () => {
     );
   });
 
+  it('sends on_sale only when asked for discounts', () => {
+    expect(productQueryString({ onSale: false })).toBe('');
+    expect(productQueryString({ onSale: true, inStock: true })).toBe('?in_stock=true&on_sale=true');
+  });
+
   it('encodes free text', () => {
     expect(productQueryString({ q: 'ol ma&x' })).toBe('?q=ol+ma%26x');
   });

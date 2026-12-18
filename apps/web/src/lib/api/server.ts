@@ -63,6 +63,8 @@ export interface ProductQuery {
   q?: string | undefined;
   /** Only products that can be added to the cart now. */
   inStock?: boolean | undefined;
+  /** Only products whose old price is above today's. */
+  onSale?: boolean | undefined;
   sort?: ProductSort | undefined;
   page?: number | undefined;
   pageSize?: number | undefined;
@@ -74,6 +76,7 @@ export function productQueryString(query: ProductQuery): string {
   if (query.category) params.set('category', query.category);
   if (query.q) params.set('q', query.q);
   if (query.inStock === true) params.set('in_stock', 'true');
+  if (query.onSale === true) params.set('on_sale', 'true');
   if (query.sort) params.set('sort', query.sort);
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.pageSize !== undefined) params.set('page_size', String(query.pageSize));
@@ -102,6 +105,21 @@ export async function fetchShelf(category: string): Promise<ProductPage> {
     sort: 'newest',
     page: 1,
     pageSize: 48,
+  });
+  return getJson<ProductPage>(`/products${query}`, { next: { revalidate: 120 } });
+}
+
+/**
+ * In-stock products with a real discount (old price above today's), newest first, for the home
+ * page's deals shelf. Shared between visitors for two minutes, like the category shelves.
+ */
+export async function fetchDeals(): Promise<ProductPage> {
+  const query = productQueryString({
+    onSale: true,
+    inStock: true,
+    sort: 'newest',
+    page: 1,
+    pageSize: 24,
   });
   return getJson<ProductPage>(`/products${query}`, { next: { revalidate: 120 } });
 }

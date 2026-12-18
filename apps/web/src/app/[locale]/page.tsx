@@ -9,12 +9,13 @@ import { DeliveryInfo } from '@/components/delivery-info';
 import { EmptyPanel } from '@/components/empty-panel';
 import { BasketIcon } from '@/components/icons';
 import { PageContainer } from '@/components/page-container';
+import { ScrollTopButton } from '@/components/scroll-top-button';
 import { ProductShelf } from '@/components/product-shelf';
 import { SearchForm } from '@/components/search-form';
 import { SessionNotice } from '@/components/session-notice';
 import { SiteHeader } from '@/components/site-header';
 import { getDictionary } from '@/i18n';
-import { fetchCategories, fetchShelf } from '@/lib/api/server';
+import { fetchCategories, fetchDeals, fetchShelf } from '@/lib/api/server';
 import { localizedName } from '@/lib/catalog';
 import { pickShelf } from '@/lib/shelf';
 import { pageAlternates } from '@/lib/site';
@@ -41,6 +42,15 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>): Prom
   return { alternates: pageAlternates(locale, '/') };
 }
 
+/** Discounted products; none (or a failing call) simply means no deals shelf. */
+async function loadDeals() {
+  try {
+    return (await fetchDeals()).items;
+  } catch {
+    return [];
+  }
+}
+
 /** One category's shelf; a category that fails to load is left out, never the whole page. */
 async function loadShelf(category: CategoryNode) {
   try {
@@ -56,7 +66,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
 
-  const categories = await fetchCategories();
+  const [categories, deals] = await Promise.all([fetchCategories(), loadDeals()]);
   const loaded = await Promise.all(categories.slice(0, SHELF_COUNT).map(loadShelf));
   const shelves = loaded.filter((shelf) => shelf.products.length >= SHELF_MIN);
 
@@ -104,6 +114,18 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
             </section>
           )}
 
+          {/* Real discounts only (an old price set in admin above today's); without any, no shelf. */}
+          {deals.length > 0 ? (
+            <ProductShelf
+              id="shelf-deals"
+              title={dict.home.deals.title}
+              href={`/${locale}/deals`}
+              seeAll={dict.home.seeAll}
+              products={deals}
+              accent
+            />
+          ) : null}
+
           {shelves.map(({ category, products }, index) => (
             <Fragment key={category.id}>
               <ProductShelf
@@ -120,6 +142,7 @@ export default async function HomePage({ params }: PageProps<'/[locale]'>) {
           {shelves.length === 0 ? <SessionNotice /> : null}
 
           <CartBar />
+          <ScrollTopButton />
         </PageContainer>
       </main>
     </>

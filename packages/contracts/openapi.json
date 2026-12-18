@@ -8185,6 +8185,18 @@
             }
           },
           {
+            "description": "Only products with a crossed-out old price above the current price.",
+            "in": "query",
+            "name": "on_sale",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only products with a crossed-out old price above the current price.",
+              "title": "On Sale",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "sort",
             "required": false,

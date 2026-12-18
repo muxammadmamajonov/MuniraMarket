@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
 const api = vi.hoisted(() => ({
   fetchCategories: vi.fn(),
   fetchShelf: vi.fn(),
+  fetchDeals: vi.fn(),
 }));
 vi.mock('@/lib/api/server', () => api);
 
@@ -73,6 +74,8 @@ beforeEach(() => {
   session.apiFetch.mockResolvedValue(Response.json(makeCart()));
   api.fetchCategories.mockReset();
   api.fetchShelf.mockReset();
+  api.fetchDeals.mockReset();
+  api.fetchDeals.mockResolvedValue(page([]));
   window.localStorage.clear();
   resetDeliveryAddressMemory();
 });
@@ -116,6 +119,34 @@ describe('home page', () => {
       '/uz/c/meva',
     );
     expect(api.fetchShelf.mock.calls).toEqual([['meva'], ['sabzavot']]);
+  });
+
+  it('puts a deals shelf first only when there are real discounts', async () => {
+    api.fetchCategories.mockResolvedValue([category('c1', 'meva', 'Meva')]);
+    api.fetchShelf.mockResolvedValue(page(goods(4)));
+    api.fetchDeals.mockResolvedValue(
+      page([makeProduct({ id: 'd1', slug: 'arzon', price_uzs: 8_000, old_price_uzs: 10_000 })]),
+    );
+    const { unmount } = await renderHome();
+
+    const shelves = screen.getAllByTestId('product-shelf');
+    expect(shelves[0]).toHaveAttribute('data-accent');
+    expect(within(shelves[0] as HTMLElement).getByRole('heading')).toHaveTextContent('Chegirmalar');
+    expect(screen.getByRole('link', { name: 'Hammasi: Chegirmalar' })).toHaveAttribute(
+      'href',
+      '/uz/deals',
+    );
+    unmount();
+
+    // No discounts, or the call fails: no deals shelf at all, the rest of the page is unchanged.
+    api.fetchDeals.mockResolvedValue(page([]));
+    const second = await renderHome();
+    expect(screen.queryByRole('heading', { name: 'Chegirmalar' })).not.toBeInTheDocument();
+    second.unmount();
+    api.fetchDeals.mockRejectedValue(new Error('down'));
+    await renderHome();
+    expect(screen.queryByRole('heading', { name: 'Chegirmalar' })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Meva' })).toBeInTheDocument();
   });
 
   it('asks for at most eight shelves, however many categories there are', async () => {

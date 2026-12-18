@@ -5705,6 +5705,8 @@ export interface operations {
         q?: string | null;
         /** @description Only products that can be added to the cart now (`in_stock` true). */
         in_stock?: boolean;
+        /** @description Only products with a crossed-out old price above the current price. */
+        on_sale?: boolean;
         sort?: components['schemas']['ProductSort'];
         page?: number;
         page_size?: number;

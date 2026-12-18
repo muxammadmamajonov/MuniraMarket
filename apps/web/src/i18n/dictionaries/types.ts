@@ -60,6 +60,18 @@ export interface Dictionary {
       courierTitle: string;
       courierText: string;
     };
+    /**
+     * Products whose old price is above today's (set in admin). The shelf, its link and the
+     * page only appear while at least one exists: no offers are invented.
+     */
+    deals: {
+      title: string;
+      /** Shown on the deals page when the last discount ended. */
+      emptyTitle: string;
+      emptyHint: string;
+    };
+    /** Floating button that scrolls a long page back to the top. */
+    scrollTop: string;
   };
   /** The delivery address card at the top of the storefront (opens the map picker). */
   address: {
@@ -645,6 +657,7 @@ export interface Dictionary {
    */
   pageTitles: {
     catalog: string;
+    deals: string;
     search: string;
     cart: string;
     checkout: string;

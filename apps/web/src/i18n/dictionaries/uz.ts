@@ -29,6 +29,12 @@ export const uz: Dictionary = {
       courierTitle: 'Yandex kuryeri olib keladi',
       courierText: 'Yetkazish narxini buyurtmani qabul qilganingizda kuryerga to‘laysiz.',
     },
+    deals: {
+      title: 'Chegirmalar',
+      emptyTitle: 'Hozircha chegirma yo‘q',
+      emptyHint: 'Chegirmali mahsulotlar paydo bo‘lganda shu yerda ko‘rinadi.',
+    },
+    scrollTop: 'Yuqoriga',
   },
   address: {
     heading: 'Yetkazish manzili',
@@ -577,6 +583,7 @@ export const uz: Dictionary = {
   },
   pageTitles: {
     catalog: 'Katalog',
+    deals: 'Chegirmalar',
     search: 'Qidiruv',
     cart: 'Savat',
     checkout: 'Buyurtma',

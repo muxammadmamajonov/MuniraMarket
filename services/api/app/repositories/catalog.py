@@ -91,6 +91,7 @@ class CatalogRepository(Protocol):
         category_slug: str | None,
         query: str | None,
         in_stock_only: bool = False,
+        on_sale_only: bool = False,
         sort: ProductSort,
         page: int,
         page_size: int,
@@ -99,6 +100,7 @@ class CatalogRepository(Protocol):
 
         ``in_stock_only`` keeps untracked products (``stock_quantity IS NULL``) and tracked ones
         with sellable stock left (above the safety stock), the same rule as ``is_in_stock``.
+        ``on_sale_only`` keeps products whose old price is above the current one (a discount).
         """
         ...
 
@@ -321,6 +323,7 @@ class SqlAlchemyCatalogRepository:
         category_slug: str | None,
         query: str | None,
         in_stock_only: bool = False,
+        on_sale_only: bool = False,
         sort: ProductSort,
         page: int,
         page_size: int,
@@ -358,6 +361,8 @@ class SqlAlchemyCatalogRepository:
                     Product.stock_quantity > Product.safety_stock,
                 )
             )
+        if on_sale_only:
+            conditions.append(Product.old_price_uzs > Product.price_uzs)
 
         total = (
             await self._session.execute(

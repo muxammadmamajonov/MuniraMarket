@@ -1,6 +1,6 @@
 import type { ProductSummary } from '@muniramarket/contracts';
 import Link from 'next/link';
-import { ChevronRightIcon } from './icons';
+import { ChevronRightIcon, TagIcon } from './icons';
 import { ProductTile } from './product-tile';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
@@ -11,6 +11,8 @@ export interface ProductShelfProps {
   href: string;
   seeAll: string;
   products: ProductSummary[];
+  /** The deals shelf: a tag before the title and a soft brand-tinted band behind the row. */
+  accent?: boolean;
 }
 
 /**
@@ -18,15 +20,25 @@ export interface ProductShelfProps {
  * phones and tablets the row is swiped (the cut-off card shows there is more); from `lg` it is a
  * plain grid row of five or six cards, since a mouse cannot swipe.
  */
-export function ProductShelf({ id, title, href, seeAll, products }: ProductShelfProps) {
+export function ProductShelf({ id, title, href, seeAll, products, accent }: ProductShelfProps) {
   return (
-    <section aria-labelledby={id} data-testid="product-shelf" className="flex flex-col gap-1.5">
+    <section
+      aria-labelledby={id}
+      data-testid="product-shelf"
+      data-accent={accent === true ? '' : undefined}
+      className={
+        accent === true
+          ? '-mx-4 flex flex-col gap-1.5 bg-brand-soft px-4 py-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-3xl lg:px-5'
+          : 'flex flex-col gap-1.5'
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <h2
           id={id}
           data-user-text
-          className="min-w-0 text-[20px] leading-6 font-bold tracking-[-0.015em] md:text-2xl"
+          className={`flex min-w-0 items-center gap-2 text-[20px] leading-6 font-bold tracking-[-0.015em] md:text-2xl${accent === true ? ' text-brand-ink' : ''}`}
         >
+          {accent === true ? <TagIcon aria-hidden="true" className="shrink-0" /> : null}
           {title}
         </h2>
         <Link

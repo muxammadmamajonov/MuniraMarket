@@ -29,6 +29,12 @@ export const ru: Dictionary = {
       courierTitle: 'Привезёт курьер Яндекса',
       courierText: 'Доставку оплачиваете курьеру, когда получаете заказ.',
     },
+    deals: {
+      title: 'Скидки',
+      emptyTitle: 'Сейчас скидок нет',
+      emptyHint: 'Товары со скидкой появятся здесь.',
+    },
+    scrollTop: 'Наверх',
   },
   address: {
     heading: 'Адрес доставки',
@@ -575,6 +581,7 @@ export const ru: Dictionary = {
   },
   pageTitles: {
     catalog: 'Каталог',
+    deals: 'Скидки',
     search: 'Поиск',
     cart: 'Корзина',
     checkout: 'Оформление',

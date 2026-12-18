@@ -29,6 +29,12 @@ export const en: Dictionary = {
       courierTitle: 'Delivered by Yandex courier',
       courierText: 'You pay the courier for delivery when you receive the order.',
     },
+    deals: {
+      title: 'Deals',
+      emptyTitle: 'No deals right now',
+      emptyHint: 'Discounted products will show up here.',
+    },
+    scrollTop: 'Back to top',
   },
   address: {
     heading: 'Delivery address',
@@ -577,6 +583,7 @@ export const en: Dictionary = {
   },
   pageTitles: {
     catalog: 'Catalogue',
+    deals: 'Deals',
     search: 'Search',
     cart: 'Cart',
     checkout: 'Checkout',

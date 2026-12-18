@@ -207,6 +207,8 @@ export interface ListProductsOptions {
   categorySlug: string | null;
   query: string | null;
   inStockOnly: boolean;
+  /** Only products whose old price is above the current one (a discount). */
+  onSaleOnly?: boolean;
   sort: ProductSort;
   page: number;
   pageSize: number;
@@ -258,6 +260,7 @@ export async function listProducts(
   if (options.inStockOnly) {
     conditions.push('(p.stock_quantity IS NULL OR p.stock_quantity > p.safety_stock)');
   }
+  if (options.onSaleOnly === true) conditions.push('p.old_price_uzs > p.price_uzs');
 
   const where = conditions.join(' AND ');
   const counted = await db.query<{ total: number }>(
