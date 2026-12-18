@@ -8,9 +8,13 @@ import {
 import { formatMessage } from '@/i18n/format';
 import type { Dictionary } from '@/i18n';
 
-/** Name in the page language (`name_uz` / `name_ru`). */
-export function localizedName(item: { name_uz: string; name_ru: string }, locale: Locale): string {
-  return locale === 'ru' ? item.name_ru : item.name_uz;
+/** Name in the page language. English is optional in the catalogue: without it, the Uzbek name. */
+export function localizedName(
+  item: { name_uz: string; name_ru: string; name_en?: string | null },
+  locale: Locale,
+): string {
+  if (locale === 'ru') return item.name_ru;
+  return locale === 'en' ? (item.name_en ?? item.name_uz) : item.name_uz;
 }
 
 export function localizedDescription(

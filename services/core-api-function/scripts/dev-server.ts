@@ -15,6 +15,7 @@ import { loadSettings } from '../src/config.ts';
 import { createPool, Database } from '../src/db.ts';
 import { systemClock } from '../src/http/context.ts';
 import { GATEWAY_SECRET_HEADER } from '../src/http/gatewaySecret.ts';
+import { readYesposConfig } from '../src/integrations/yespos/config.ts';
 import { createLogger } from '../src/logging.ts';
 
 const appEnv = process.env['APP_ENV'];
@@ -33,6 +34,7 @@ const app = createApp({
   clock: systemClock,
   logger: createLogger({ level: settings.logLevel, env: settings.appEnv }),
   fetch: (input, init) => fetch(input, init),
+  yespos: readYesposConfig(env),
 });
 
 async function toRequest(req: IncomingMessage, port: number): Promise<Request> {

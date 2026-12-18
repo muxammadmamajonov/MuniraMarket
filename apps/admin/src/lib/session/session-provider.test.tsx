@@ -63,9 +63,15 @@ describe('SessionProvider', () => {
     unmount();
 
     installFakeApi(() => apiError(403, 'account_blocked'));
-    renderProbe();
+    const second = renderProbe();
     await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('error'));
     expect(session().error?.code).toBe('account_blocked');
+    second.unmount();
+
+    // A bare 401 (wrong gateway secret after a rotation) is an outage, not "please sign in".
+    installFakeApi(() => apiError(401, 'unauthorized'));
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('error'));
   });
 
   it('sends the in-memory CSRF token on unsafe methods only', async () => {

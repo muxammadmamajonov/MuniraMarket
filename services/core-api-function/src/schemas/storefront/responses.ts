@@ -35,6 +35,7 @@ export interface CategoryNode {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   children: CategoryNode[];
@@ -46,6 +47,7 @@ export function categoryNode(record: CategoryNodeRecord): CategoryNode {
     slug: record.slug,
     name_uz: record.name_uz,
     name_ru: record.name_ru,
+    name_en: record.name_en,
     image_url: record.image_url,
     sort_order: record.sort_order,
     children: record.children.map(categoryNode),
@@ -58,6 +60,7 @@ export interface ProductSummary {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
   price_uzs: number;
   old_price_uzs: number | null;
@@ -77,6 +80,7 @@ export function productSummary(record: ProductSummaryRecord): ProductSummary {
     sku: record.sku,
     name_uz: record.name_uz,
     name_ru: record.name_ru,
+    name_en: record.name_en,
     unit: record.unit,
     price_uzs: record.price_uzs,
     old_price_uzs: record.old_price_uzs,
@@ -99,6 +103,7 @@ export function productDetail(record: ProductDetailRecord) {
       slug: record.category.slug,
       name_uz: record.category.name_uz,
       name_ru: record.category.name_ru,
+      name_en: record.category.name_en,
     },
   };
 }
@@ -224,6 +229,7 @@ export function orderDetail(record: OrderRecord) {
       sku: item.sku,
       name_uz: item.name_uz,
       name_ru: item.name_ru,
+      name_en: item.name_en,
       unit: item.unit,
       unit_price_uzs: item.unit_price_uzs,
       quantity: item.quantity,
@@ -257,6 +263,7 @@ export function adminOrderDetail(record: OrderRecord) {
       sku: adjustment.sku,
       name_uz: adjustment.name_uz,
       name_ru: adjustment.name_ru,
+      name_en: adjustment.name_en,
       unit: adjustment.unit,
       from_quantity: adjustment.from_quantity,
       to_quantity: adjustment.to_quantity,
@@ -281,6 +288,7 @@ export function orderPage(record: OrderPageRecord, page: number, pageSize: numbe
         product_id: thumbnail.product_id,
         name_uz: thumbnail.name_uz,
         name_ru: thumbnail.name_ru,
+        name_en: thumbnail.name_en,
         image_url: thumbnail.image_url,
       })),
     })),

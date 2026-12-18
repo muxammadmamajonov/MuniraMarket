@@ -21,7 +21,6 @@ export const uz: Dictionary = {
     tagline: 'Yangi oziq-ovqat mahsulotlari eshigingizgacha.',
     categoriesHeading: 'Kategoriyalar',
     seeAll: 'Hammasi',
-    newestHeading: 'Yangi mahsulotlar',
     emptyTitle: 'Katalog hozircha bo‘sh',
     emptyHint: 'Mahsulotlar tez orada qo‘shiladi. Keyinroq qaytib ko‘ring.',
     info: {
@@ -30,6 +29,12 @@ export const uz: Dictionary = {
       courierTitle: 'Yandex kuryeri olib keladi',
       courierText: 'Yetkazish narxini buyurtmani qabul qilganingizda kuryerga to‘laysiz.',
     },
+    deals: {
+      title: 'Chegirmalar',
+      emptyTitle: 'Hozircha chegirma yo‘q',
+      emptyHint: 'Chegirmali mahsulotlar paydo bo‘lganda shu yerda ko‘rinadi.',
+    },
+    scrollTop: 'Yuqoriga',
   },
   address: {
     heading: 'Yetkazish manzili',
@@ -118,6 +123,7 @@ export const uz: Dictionary = {
     lowStock: 'Faqat {count} ta qoldi',
     priceCurrentLabel: 'Narxi',
     priceOldLabel: 'Eski narxi',
+    illustrativePhoto: 'Rasm namunaviy',
     quantity: 'Miqdor',
     decrease: 'Kamaytirish',
     increase: 'Ko‘paytirish',
@@ -435,6 +441,10 @@ export const uz: Dictionary = {
     statusText: 'Holat o‘zgarganda Telegram’da xabar olasiz. Barcha buyurtmalar “Buyurtmalarim”da.',
     phoneTitle: 'Telefon raqami',
     phoneText: 'Raqam profilda Telegram orqali bir marta tasdiqlanadi va kerak bo‘lsa yangilanadi.',
+    photosTitle: 'Suratlar haqida',
+    photosText:
+      'Ba’zi mahsulotlarda mahsulotning o‘z surati, ba’zilarida esa shu turdagi mahsulotning namunaviy rasmi turadi. Qadoq ko‘rinishi farq qilishi mumkin.',
+    photosLink: 'Surat mualliflari va litsenziyalar',
     languageTitle: 'Til',
     languageText: 'Tilni Profil bo‘limida o‘zgartiring — bot ham shu tilda yozadi.',
   },
@@ -573,6 +583,7 @@ export const uz: Dictionary = {
   },
   pageTitles: {
     catalog: 'Katalog',
+    deals: 'Chegirmalar',
     search: 'Qidiruv',
     cart: 'Savat',
     checkout: 'Buyurtma',
@@ -593,7 +604,6 @@ export const uz: Dictionary = {
     label: 'Til',
     uz: 'O‘zbekcha',
     ru: 'Русский',
-    uzShort: 'UZ',
-    ruShort: 'RU',
+    en: 'English',
   },
 };

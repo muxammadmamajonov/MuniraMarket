@@ -3,11 +3,12 @@
 import { useCallback, useState } from 'react';
 import { cx } from '@muniramarket/ui';
 import { isCutout, photoSrcSet } from '@/lib/photo';
-import { initialOf, toneFor } from '@/lib/placeholder';
+import { toneFor } from '@/lib/placeholder';
+import { BasketIcon } from './icons';
 
 export interface ProductImageProps {
   src: string | null;
-  /** Localized product (or category) name: the accessible name and the monogram's letter. */
+  /** Localized product (or category) name: the accessible name. */
   name: string;
   /** Picks the tint: products of one category share a family. */
   toneKey: string;
@@ -17,7 +18,7 @@ export interface ProductImageProps {
   sizes?: string;
   /**
    * No tile: a cut-out sits straight on the parent's own surface (the category mosaic's tinted
-   * tile) with just its contact shadow. Other photos and the monogram keep their box.
+   * tile) with just its contact shadow. Other photos and the placeholder keep their box.
    */
   bare?: boolean;
   /** Above the fold (the product page photo): load it eagerly. */
@@ -39,7 +40,7 @@ type Shown = { src: string; how: 'pending' | 'fade' | 'instant' } | null;
  * product, so the catalog reads as one set in both themes. Any other photo fills the box and, in
  * light mode, a white studio background blends into the tile. The photo fades in once decoded
  * (opacity only; the global reduced-motion rule makes it instant). Without a photo, or when it
- * fails to load, the box shows a soft tinted tile with the name's initial instead.
+ * fails to load, the box shows a quiet tinted tile with a basket instead.
  */
 export function ProductImage({
   src,
@@ -118,23 +119,22 @@ export function ProductImage({
         />
       ) : (
         <div role="img" aria-label={name} data-testid="image-placeholder" className="h-full w-full">
-          <Monogram letter={initialOf(name)} tone={toneFor(toneKey)} />
+          <NoPhoto tone={toneFor(toneKey)} />
         </div>
       )}
     </div>
   );
 }
 
-export function Monogram({ letter, tone }: { letter: string; tone: number }) {
+export function NoPhoto({ tone }: { tone: number }) {
   return (
     <div
       aria-hidden="true"
-      data-testid="monogram"
+      data-testid="no-photo"
       data-tone={tone}
-      className={`mm-tone-${String(tone)} @container relative flex h-full w-full items-center justify-center overflow-hidden bg-(--tone-bg) text-(--tone-fg)`}
+      className={`mm-tone-${String(tone)} flex h-full w-full items-center justify-center bg-(--tone-bg) text-(--tone-fg)`}
     >
-      <span className="absolute -right-[18%] -bottom-[18%] h-3/4 w-3/4 rounded-full bg-(--tone-fg) opacity-[0.08]" />
-      <span className="relative text-[42cqw] leading-none font-semibold select-none">{letter}</span>
+      <BasketIcon strokeWidth={1.4} className="h-auto w-[34%] opacity-45" />
     </div>
   );
 }

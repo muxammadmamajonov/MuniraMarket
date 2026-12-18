@@ -208,6 +208,7 @@ describe('ProductFormView: create', () => {
 
     type('product-name-uz', 'Sut');
     type('product-name-ru', 'Молоко');
+    type('product-name-en', 'Milk');
     chooseOption('product-category', IDS.subcategory);
     type('price-input', '12500');
     fireEvent.click(screen.getByTestId('save-button'));
@@ -219,6 +220,7 @@ describe('ProductFormView: create', () => {
       slug: 'my-milk',
       name_uz: 'Sut',
       name_ru: 'Молоко',
+      name_en: 'Milk',
       category_id: IDS.subcategory,
       unit: 'piece',
       price_uzs: 12500,

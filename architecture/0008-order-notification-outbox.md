@@ -3,7 +3,7 @@
 - Status: accepted
 - Supersedes: [0005](0005-order-notifications-delivery.md)
 
-> **Trigger decided** in [ADR 0015](0015-staff-group-and-notification-drain.md): a Cloudflare Cron Trigger runs `drainOrderNotifications()` every minute; staff group alerts use the same outbox.
+> **Trigger decided** in [ADR 0015](0015-staff-group-and-notification-drain.md): a Cloudflare Cron Trigger runs `drainOrderNotifications()` (every minute originally; since 2026-11-26 every 30 minutes as a fallback, with an immediate drain after each order write); staff group alerts use the same outbox.
 
 ## Context
 

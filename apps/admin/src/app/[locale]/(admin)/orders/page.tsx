@@ -1,6 +1,6 @@
-import { isLocale } from '@muniramarket/contracts';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
+import { isLocale } from '@/i18n/locale';
 import { OrdersList } from '@/components/orders-list';
 
 /** Orders list (operators and admins), mounted by `<AdminShell>` only for a signed-in operator/admin. */

@@ -116,7 +116,11 @@ describe.skipIf(!hasDatabase)('stock shortages (ADR 0018)', () => {
 
   it('lowers a line, returns stock and tells the customer and the staff group', async () => {
     await connectStaffChat(db, -100_900);
-    const apple = await addProduct(db, category, 'apple', { price: 15_000, stock: 5 });
+    const apple = await addProduct(db, category, 'apple', {
+      price: 15_000,
+      stock: 5,
+      nameEn: 'Demo apple (en)',
+    });
     const bread = await addProduct(db, category, 'bread', { price: 4_000, stock: null });
     await addToCart(app, me, apple, 3);
     await addToCart(app, me, bread, 2);
@@ -139,6 +143,7 @@ describe.skipIf(!hasDatabase)('stock shortages (ADR 0018)', () => {
         sku: expect.any(String),
         name_uz: 'Demo apple',
         name_ru: 'Демо apple',
+        name_en: 'Demo apple (en)',
         unit: 'piece',
         from_quantity: 3,
         to_quantity: 1,

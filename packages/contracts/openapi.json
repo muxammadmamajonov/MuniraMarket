@@ -54,6 +54,17 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -98,6 +109,7 @@
           "slug",
           "name_uz",
           "name_ru",
+          "name_en",
           "image_url",
           "sort_order",
           "is_active",
@@ -145,6 +157,17 @@
             "title": "Marked Out Of Stock",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -186,6 +209,7 @@
           "sku",
           "name_uz",
           "name_ru",
+          "name_en",
           "unit",
           "from_quantity",
           "to_quantity",
@@ -405,6 +429,17 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -482,6 +517,7 @@
           "category_id",
           "name_uz",
           "name_ru",
+          "name_en",
           "description_uz",
           "description_ru",
           "unit",
@@ -1046,6 +1082,19 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "maxLength": 255,
             "minLength": 1,
@@ -1118,6 +1167,17 @@
             ],
             "title": "Image Url"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -1140,6 +1200,7 @@
           "slug",
           "name_uz",
           "name_ru",
+          "name_en",
           "image_url",
           "sort_order",
           "children"
@@ -1153,6 +1214,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
           },
           "name_ru": {
             "title": "Name Ru",
@@ -1171,7 +1243,8 @@
           "id",
           "slug",
           "name_uz",
-          "name_ru"
+          "name_ru",
+          "name_en"
         ],
         "title": "CategoryRef",
         "type": "object"
@@ -1218,6 +1291,19 @@
               }
             ],
             "title": "Is Active"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
           },
           "name_ru": {
             "anyOf": [
@@ -2068,6 +2154,17 @@
             "title": "Line Total Uzs",
             "type": "integer"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -2113,6 +2210,7 @@
           "sku",
           "name_uz",
           "name_ru",
+          "name_en",
           "unit",
           "unit_price_uzs",
           "quantity",
@@ -2293,6 +2391,17 @@
             ],
             "title": "Image Url"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -2318,6 +2427,7 @@
           "product_id",
           "name_uz",
           "name_ru",
+          "name_en",
           "image_url"
         ],
         "title": "OrderThumbnail",
@@ -2410,6 +2520,19 @@
             "default": true,
             "title": "Is Active",
             "type": "boolean"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
           },
           "name_ru": {
             "maxLength": 255,
@@ -2572,6 +2695,17 @@
             "title": "Low Stock",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -2624,6 +2758,7 @@
           "sku",
           "name_uz",
           "name_ru",
+          "name_en",
           "unit",
           "price_uzs",
           "old_price_uzs",
@@ -2731,6 +2866,17 @@
             "title": "Low Stock",
             "type": "boolean"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
           "name_ru": {
             "title": "Name Ru",
             "type": "string"
@@ -2783,6 +2929,7 @@
           "sku",
           "name_uz",
           "name_ru",
+          "name_en",
           "unit",
           "price_uzs",
           "old_price_uzs",
@@ -2858,6 +3005,19 @@
               }
             ],
             "title": "Is Active"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
           },
           "name_ru": {
             "anyOf": [
@@ -8021,6 +8181,18 @@
               "default": false,
               "description": "Only products that can be added to the cart now (`in_stock` true).",
               "title": "In Stock",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only products with a crossed-out old price above the current price.",
+            "in": "query",
+            "name": "on_sale",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only products with a crossed-out old price above the current price.",
+              "title": "On Sale",
               "type": "boolean"
             }
           },

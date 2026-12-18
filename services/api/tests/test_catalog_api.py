@@ -37,6 +37,7 @@ class FakeCatalogRepository:
         category_slug: str | None,
         query: str | None,
         in_stock_only: bool = False,
+        on_sale_only: bool = False,
         sort: ProductSort,
         page: int,
         page_size: int,
@@ -46,6 +47,7 @@ class FakeCatalogRepository:
                 "category_slug": category_slug,
                 "query": query,
                 "in_stock_only": in_stock_only,
+                "on_sale_only": on_sale_only,
                 "sort": sort,
                 "page": page,
                 "page_size": page_size,
@@ -84,6 +86,7 @@ async def test_categories_tree_shape(
         "slug",
         "name_uz",
         "name_ru",
+        "name_en",
         "image_url",
         "sort_order",
         "children",
@@ -162,6 +165,7 @@ async def test_products_defaults_and_page_shape(
             "category_slug": None,
             "query": None,
             "in_stock_only": False,
+            "on_sale_only": False,
             "sort": ProductSort.NEWEST,
             "page": 1,
             "page_size": 24,
@@ -176,6 +180,7 @@ async def test_products_defaults_and_page_shape(
         "sku",
         "name_uz",
         "name_ru",
+        "name_en",
         "unit",
         "price_uzs",
         "old_price_uzs",
@@ -185,6 +190,7 @@ async def test_products_defaults_and_page_shape(
         "image_url",
         "category_id",
     }
+    assert first["name_en"] == "Demo product"
     assert first["unit"] == "kg"
     assert first["old_price_uzs"] == 15_000
     assert (first["stock_quantity"], first["in_stock"], first["low_stock"]) == (0, False, False)
@@ -201,6 +207,7 @@ async def test_products_passes_filters_to_repository(
             "category": "demo-fruit",
             "q": "  olma  ",
             "in_stock": "true",
+            "on_sale": "true",
             "sort": "price_desc",
             "page": 3,
             "page_size": 48,
@@ -212,6 +219,7 @@ async def test_products_passes_filters_to_repository(
             "category_slug": "demo-fruit",
             "query": "olma",  # trimmed
             "in_stock_only": True,
+            "on_sale_only": True,
             "sort": ProductSort.PRICE_DESC,
             "page": 3,
             "page_size": 48,
@@ -292,7 +300,7 @@ async def test_product_detail_shape(
     assert body["description_uz"] == "Demo tavsif"
     assert body["description_ru"] == "Демо описание"
     assert body["brand"] == "Demo"
-    assert set(body["category"]) == {"id", "slug", "name_uz", "name_ru"}
+    assert set(body["category"]) == {"id", "slug", "name_uz", "name_ru", "name_en"}
     assert body["category"]["id"] == body["category_id"]
 
 

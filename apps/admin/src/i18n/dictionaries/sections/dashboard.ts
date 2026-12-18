@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 export interface DashboardDict {
   title: string;

@@ -26,7 +26,16 @@ MAX_TEXT_LENGTH: Final = 200
 # Field names that may appear in ``changes``, per entity type. Anything else is dropped.
 ALLOWED_FIELDS: Final[Mapping[str, frozenset[str]]] = {
     "category": frozenset(
-        {"slug", "name_uz", "name_ru", "parent_id", "sort_order", "is_active", "image_url"}
+        {
+            "slug",
+            "name_uz",
+            "name_ru",
+            "name_en",
+            "parent_id",
+            "sort_order",
+            "is_active",
+            "image_url",
+        }
     ),
     "product": frozenset(
         {
@@ -34,6 +43,7 @@ ALLOWED_FIELDS: Final[Mapping[str, frozenset[str]]] = {
             "slug",
             "name_uz",
             "name_ru",
+            "name_en",
             "category_id",
             "unit",
             "price_uzs",

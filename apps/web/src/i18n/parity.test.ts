@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { en } from './dictionaries/en';
 import { ru } from './dictionaries/ru';
 import { uz } from './dictionaries/uz';
 
 /**
- * uz/ru parity beyond what the compiler checks (`Dictionary` already forbids missing or extra keys
+ * uz/ru/en parity beyond what the compiler checks (`Dictionary` already forbids missing or extra keys
  * at compile time). This walks both trees and compares, path by path: the kind of every node, the
  * length of every list, the `{placeholders}` of every string, the forms of every plural object and
  * the presence (and arity) of every function. Nothing is exempt from the "no empty string" rule.
@@ -37,6 +38,12 @@ function walk(node: unknown, path: string, out: Map<string, Entry>): Map<string,
 
 const uzTree = walk(uz, '', new Map());
 const ruTree = walk(ru, '', new Map());
+const enTree = walk(en, '', new Map());
+const trees = [
+  ['uz', uzTree],
+  ['ru', ruTree],
+  ['en', enTree],
+] as const;
 
 const placeholders = (text: string): string[] =>
   [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? '').sort();
@@ -70,14 +77,17 @@ function pluralPaths(tree: Map<string, Entry>): string[] {
   return paths;
 }
 
-describe('uz and ru dictionaries: parity', () => {
+describe.each([
+  ['ru', ruTree],
+  ['en', enTree],
+] as const)('uz and %s dictionaries: parity', (language, otherTree) => {
   it('have identical key trees (every path, including list items)', () => {
-    expect([...uzTree.keys()].sort()).toEqual([...ruTree.keys()].sort());
+    expect([...uzTree.keys()].sort()).toEqual([...otherTree.keys()].sort());
   });
 
   it('use the same kind of value at every path (string / list / object / function)', () => {
     for (const [path, entry] of uzTree) {
-      expect(ruTree.get(path)?.kind, path).toBe(entry.kind);
+      expect(otherTree.get(path)?.kind, path).toBe(entry.kind);
     }
   });
 
@@ -86,35 +96,29 @@ describe('uz and ru dictionaries: parity', () => {
     for (const [path, entry] of uzTree) {
       if (entry.kind !== 'array') continue;
       lists += 1;
-      const other = ruTree.get(path);
+      const other = otherTree.get(path);
       expect(other?.kind === 'array' ? other.length : -1, path).toBe(entry.length);
     }
     expect(lists).toBeGreaterThan(0);
   });
 
-  it('have no empty or whitespace-only strings in either language', () => {
-    for (const [name, tree] of [
-      ['uz', uzTree],
-      ['ru', ruTree],
-    ] as const) {
+  it('have no empty or whitespace-only strings in any language', () => {
+    for (const [name, tree] of trees) {
       for (const [path, entry] of tree) {
         if (entry.kind === 'string') expect(entry.value.trim(), `${name}.${path}`).not.toBe('');
       }
     }
   });
 
-  it('use the same {placeholders} for every key, in both languages', () => {
+  it('use the same {placeholders} for every key, in every language', () => {
     for (const [path, entry] of uzTree) {
       if (entry.kind !== 'string') continue;
-      expect(placeholders(text(ruTree, path)), path).toEqual(placeholders(entry.value));
+      expect(placeholders(text(otherTree, path)), path).toEqual(placeholders(entry.value));
     }
   });
 
   it('have no unbalanced braces (a stray "{" would never be filled in)', () => {
-    for (const [name, tree] of [
-      ['uz', uzTree],
-      ['ru', ruTree],
-    ] as const) {
+    for (const [name, tree] of trees) {
       for (const [path, entry] of tree) {
         if (entry.kind !== 'string') continue;
         const stripped = entry.value.replace(/\{\w+\}/g, '');
@@ -126,15 +130,16 @@ describe('uz and ru dictionaries: parity', () => {
   it('have plural objects in the same places with all four forms, each filling {count}', () => {
     const uzPlurals = pluralPaths(uzTree);
     expect(uzPlurals.length).toBeGreaterThan(0);
-    expect(pluralPaths(ruTree)).toEqual(uzPlurals);
+    expect(pluralPaths(otherTree)).toEqual(uzPlurals);
     for (const path of uzPlurals) {
       for (const form of PLURAL_FORMS) {
         expect(placeholders(text(uzTree, `${path}.${form}`)), `uz.${path}.${form}`).toEqual([
           'count',
         ]);
-        expect(placeholders(text(ruTree, `${path}.${form}`)), `ru.${path}.${form}`).toEqual([
-          'count',
-        ]);
+        expect(
+          placeholders(text(otherTree, `${path}.${form}`)),
+          `${language}.${path}.${form}`,
+        ).toEqual(['count']);
       }
     }
   });
@@ -146,17 +151,17 @@ describe('uz and ru dictionaries: parity', () => {
     }
   });
 
-  it('have the same functions (with the same arity) in both languages, if there are any', () => {
+  it('have the same functions (with the same arity) in every language, if there are any', () => {
     const functions = (tree: Map<string, Entry>) =>
       [...tree].filter(([, entry]) => entry.kind === 'function');
-    expect(functions(uzTree)).toEqual(functions(ruTree));
+    expect(functions(uzTree)).toEqual(functions(otherTree));
   });
 
-  it('keep Cyrillic out of uz (Latin), except the name of the Russian language', () => {
-    for (const [path, entry] of uzTree) {
+  it('keep Cyrillic out of uz and en, except the name of the Russian language', () => {
+    for (const [path, entry] of [...uzTree, ...enTree]) {
       if (entry.kind !== 'string') continue;
       if (/(^|\.)(ru|languageRu)$/.test(path)) continue;
-      expect(/[А-Яа-яЁё]/.test(entry.value), `uz.${path}: "${entry.value}"`).toBe(false);
+      expect(/[А-Яа-яЁё]/.test(entry.value), `${path}: "${entry.value}"`).toBe(false);
     }
   });
 });

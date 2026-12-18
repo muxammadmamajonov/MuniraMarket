@@ -238,6 +238,7 @@ export const productQuery = {
   // Trimmed before validation, so "  a " is too short and "  milk  " searches for "milk".
   q: nullable(str({ strip: true, min: 2, max: 100 })),
   in_stock: withDefault(bool(), false),
+  on_sale: withDefault(bool(), false),
   sort: withDefault(oneOf(PRODUCT_SORTS), 'newest'),
   page: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE }), 1),
   page_size: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE_SIZE }), CATALOG_DEFAULT_PAGE_SIZE),

@@ -87,6 +87,10 @@ async def list_products(
         bool,
         Query(description="Only products that can be added to the cart now (`in_stock` true)."),
     ] = False,
+    on_sale: Annotated[
+        bool,
+        Query(description="Only products with a crossed-out old price above the current price."),
+    ] = False,
     sort: Annotated[ProductSort, Query()] = ProductSort.NEWEST,
     page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,
     page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
@@ -97,6 +101,7 @@ async def list_products(
             category_slug=category,
             query=q,
             in_stock_only=in_stock,
+            on_sale_only=on_sale,
             sort=sort,
             page=page,
             page_size=page_size,

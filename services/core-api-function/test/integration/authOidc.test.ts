@@ -223,6 +223,8 @@ describe.skipIf(!hasDatabase)('Telegram OIDC sign-in and back-office sessions', 
   it('maps cancelled, failed and malformed callbacks', async () => {
     const cancelled = await callback(await start('storefront', '/ru/cart'), { code: null });
     expect(cancelled.headers.get('location')).toBe('/ru/auth/telegram?status=cancelled');
+    const english = await callback(await start('storefront', '/en/cart'), { code: null });
+    expect(english.headers.get('location')).toBe('/en/auth/telegram?status=cancelled');
     fake.fail = true;
     expect((await callback(await start())).headers.get('location')).toBe(
       '/uz/auth/telegram?status=failed',

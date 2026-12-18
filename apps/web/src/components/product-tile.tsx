@@ -25,7 +25,7 @@ export interface ProductTileProps {
 }
 
 /**
- * Grid card in the large-grocery pattern: the photo (or tinted monogram) carries the card, the
+ * Grid card in the large-grocery pattern: the photo (or a tinted placeholder) carries the card, the
  * price comes first and largest under it, then the two-line name. No border or box: the image
  * tile is the shape. The cart control sits on the photo's bottom-right corner: a round "+" until
  * the product is in the cart, then a red - qty + pill across the photo (going down from 1

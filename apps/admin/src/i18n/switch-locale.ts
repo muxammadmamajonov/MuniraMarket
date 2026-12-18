@@ -1,4 +1,4 @@
-import { LOCALE_COOKIE, isLocale, type Locale } from '@muniramarket/contracts';
+import { LOCALE_COOKIE, isLocale, type Locale } from './locale';
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 

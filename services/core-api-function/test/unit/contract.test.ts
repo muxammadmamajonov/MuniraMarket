@@ -7,8 +7,8 @@ import { createTestApp } from '../helpers/harness.ts';
 /**
  * API parity with the contract: packages/contracts/openapi.json is generated from the FastAPI
  * reference (CI regenerates it and fails on drift), and the TypeScript client types are generated
- * from it. The Function must serve exactly those operations, plus the one Function-only internal
- * route the Cloudflare cron calls (never reachable from a browser or the public hostname).
+ * from it. The Function must serve exactly those operations, plus the Function-only internal
+ * routes the Cloudflare cron calls (never reachable from a browser or the public hostname).
  */
 
 interface OpenApi {
@@ -20,7 +20,10 @@ const openapi = JSON.parse(
   readFileSync(new URL('../../../../packages/contracts/openapi.json', import.meta.url), 'utf8'),
 ) as OpenApi;
 
-const FUNCTION_ONLY = new Set(['POST /api/v1/internal/scheduler/notifications/drain']);
+const FUNCTION_ONLY = new Set([
+  'POST /api/v1/internal/scheduler/notifications/drain',
+  'POST /api/v1/internal/scheduler/yespos/sync',
+]);
 
 function contractOperations(): string[] {
   const ops: string[] = [];

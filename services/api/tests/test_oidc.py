@@ -504,6 +504,8 @@ async def test_callback_on_the_other_origin_fails(
 async def test_cancelled_and_failed_exchanges(api: httpx.AsyncClient, fake: FakeProvider) -> None:
     cancelled = await callback(api, await start(api, return_to="/ru/cart"), fake, code=None)
     assert cancelled.headers["location"] == "/ru/auth/telegram?status=cancelled"
+    english = await callback(api, await start(api, return_to="/en/cart"), fake, code=None)
+    assert english.headers["location"] == "/en/auth/telegram?status=cancelled"
     fake.fail = True
     failed = await callback(api, await start(api), fake)
     assert failed.headers["location"] == "/uz/auth/telegram?status=failed"

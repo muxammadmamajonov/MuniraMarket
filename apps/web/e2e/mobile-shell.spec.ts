@@ -243,7 +243,7 @@ test.describe('bottom navigation', () => {
     await expectNoHorizontalScroll(page);
     await shot(page, 'p9-desktop-home');
     await page.goto('/uz/catalog');
-    // No tab bar on wide screens: inner pages keep a small mark linking home next to the title.
+    // No tab bar on wide screens: the wordmark in the header links home, the title is under it.
     await expect(headerTitle(page)).toHaveText('Katalog');
     await expect(page.getByTestId('header-home').filter({ visible: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
@@ -306,7 +306,7 @@ test.describe('break-ui: worst realistic data', () => {
     // `interactive-widget=resizes-content`: the keyboard shrinks the layout viewport to this.
     await page.setViewportSize({ width: 390, height: 360 });
     await page.goto('/uz/catalog');
-    const field = page.getByRole('search').getByRole('searchbox');
+    const field = page.getByRole('search').filter({ visible: true }).getByRole('searchbox');
     await field.focus();
     await field.fill('Qaymoqlishokoladlimuzqaymoqlar');
     const fieldBox = await field.boundingBox();

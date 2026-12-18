@@ -186,6 +186,18 @@ async def test_database_level_errors_write_nothing(shop: Shop) -> None:
     assert await shop.audit_count() == audit_before
 
 
+async def test_an_import_keeps_the_english_name(shop: Shop) -> None:
+    await add_product(shop.factory, shop.fruit, "olma", sku="DEMO-OLMA", name_en="Gala apple")
+    raw = to_csv([csv_row(sku="DEMO-OLMA", slug="olma", price_uzs="13000"), csv_row()])
+    assert (await shop.upload(raw)).json()["applied"] is True
+    async with shop.factory() as session:
+        rows = await session.execute(select(Product.sku, Product.price_uzs, Product.name_en))
+        assert {tuple(row) for row in rows} == {
+            ("DEMO-OLMA", 13_000, "Gala apple"),
+            ("DEMO-NEW", 15_000, None),
+        }
+
+
 async def test_dry_run_never_writes(shop: Shop) -> None:
     await seed(shop)
     before = await shop.products()

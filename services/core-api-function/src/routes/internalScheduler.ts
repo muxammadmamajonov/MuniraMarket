@@ -1,5 +1,7 @@
 import { ApiError, notFound } from '../errors.ts';
 import { deps } from '../http/context.ts';
+import { createYesposClient, YesposError } from '../integrations/yespos/client.ts';
+import { applyYesposCatalog, joinUpstream } from '../repositories/yesposSync.ts';
 import { drainOutbox } from '../scheduler/drain.ts';
 import { requireServiceWithoutActor } from '../security/serviceAuth.ts';
 import { errorFields } from '../logging.ts';
@@ -15,7 +17,15 @@ import type { Router } from './index.ts';
  * (`FOR UPDATE SKIP LOCKED` + 60 s lease), a stale worker cannot overwrite an outcome (`attempt`
  * fencing), and undelivered messages become claimable again once the lease expires. The answer
  * carries counts only: never ids, chat ids or order data.
+ *
+ * `POST /internal/scheduler/yespos/sync` copies prices and stock from the shop's YesPOS account
+ * and adds its new products (src/repositories/yesposSync.ts). Answers `{"status": "disabled"}`
+ * without a YesPOS key. A YesPOS failure is a 503 and changes nothing; the next tick tries again.
  */
+
+/** A cold YesPOS answer takes 10-14 s; the gateway waits 60 s for the whole request. */
+const YESPOS_SYNC_TIMEOUT_MS = 40_000;
+
 export function register(router: Router): void {
   router.post('/internal/scheduler/notifications/drain', async (c) => {
     // Only the gateway's scheduler entrance reaches this route; anywhere else it does not exist.
@@ -42,5 +52,34 @@ export function register(router: Router): void {
     }
     if (counts.claimed > 0) logger.info('Outbox drained', { event: 'outbox_drain', ...counts });
     return c.json(counts);
+  });
+
+  router.post('/internal/scheduler/yespos/sync', async (c) => {
+    if (c.get('entrance') !== 'scheduler') throw notFound();
+    await requireServiceWithoutActor(c);
+    const { db, fetch, logger, yespos } = deps(c);
+    if (yespos === null) return c.json({ status: 'disabled' });
+    const client = createYesposClient({
+      config: yespos,
+      fetch,
+      timeoutMs: YESPOS_SYNC_TIMEOUT_MS,
+    });
+    let items;
+    try {
+      // Before the transaction, so no lock or connection is held while YesPOS is answering.
+      const [categories, info] = await Promise.all([client.listCatalog(), client.productsInfo()]);
+      items = joinUpstream(categories, info.items);
+    } catch (error) {
+      if (!(error instanceof YesposError)) throw error;
+      logger.error('YesPOS sync failed', { kind: error.kind, status: error.status });
+      throw new ApiError(503, 'service_unavailable', 'Service temporarily unavailable');
+    }
+    const outcome = await applyYesposCatalog(db, items);
+    if (outcome.status === 'incomplete_upstream') {
+      logger.error('YesPOS sync skipped: the answer has too few products', outcome);
+    } else if (outcome.status === 'ok' && outcome.created + outcome.updated > 0) {
+      logger.info('YesPOS sync applied', { event: 'yespos_sync', ...outcome });
+    }
+    return c.json(outcome);
   });
 }

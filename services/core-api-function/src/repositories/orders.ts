@@ -128,6 +128,7 @@ export interface OrderItemRecord {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
   unit_price_uzs: number;
   quantity: number;
@@ -142,6 +143,7 @@ export interface AdjustmentRecord {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
   from_quantity: number;
   to_quantity: number;
@@ -187,6 +189,7 @@ export interface OrderThumbnailRecord {
   product_id: string | null;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   /** The product's CURRENT image (as in the catalog); null when gone or without an image. */
   image_url: string | null;
 }
@@ -614,11 +617,7 @@ async function releaseStock(
     });
   } else if (line.stock_decremented) {
     // Only what this order actually took goes back (as when cancelling).
-    await db.query(
-      `UPDATE products SET stock_quantity = stock_quantity + $2, updated_at = now()
-        WHERE id = $1 AND stock_quantity IS NOT NULL`,
-      [line.product_id, difference],
-    );
+    await returnStock(db, line.product_id, difference, order.id, line.quantity - difference);
   }
 }
 
@@ -750,15 +749,17 @@ async function insertOrder(
     }
     for (const line of lines) {
       await client.query(
-        `INSERT INTO order_items (id, order_id, product_id, sku, name_uz, name_ru, unit,
-                                  unit_price_uzs, quantity, line_total_uzs, stock_decremented)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        `INSERT INTO order_items (id, order_id, product_id, sku, name_uz, name_ru, name_en,
+                                  unit, unit_price_uzs, quantity, line_total_uzs,
+                                  stock_decremented)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           orderId,
           line.product.id,
           line.product.sku,
           line.product.name_uz,
           line.product.name_ru,
+          line.product.name_en,
           line.product.unit,
           line.product.price_uzs,
           line.quantity,
@@ -846,12 +847,39 @@ async function restock(db: Queryable, orderId: string): Promise<void> {
     rows.map((row) => row.product_id),
   );
   for (const row of rows) {
-    await db.query(
-      `UPDATE products SET stock_quantity = stock_quantity + $2, updated_at = now()
-        WHERE id = $1 AND stock_quantity IS NOT NULL`,
-      [row.product_id, row.quantity],
-    );
+    await returnStock(db, row.product_id, row.quantity, orderId, 0);
   }
+}
+
+/**
+ * Give `units` back to a tracked product (already locked). A YesPOS-linked product gets back at
+ * most what YesPOS last reported (`yespos_stock`) less what open orders still hold: the other
+ * orders, plus `kept` units of this one. When YesPOS had fewer units than the orders reserved,
+ * the sync stored 0, and a plain `+ units` would make goods sellable that the shop does not have.
+ * Returning never lowers the stock.
+ */
+async function returnStock(
+  db: Queryable,
+  productId: string,
+  units: number,
+  orderId: string,
+  kept: number,
+): Promise<void> {
+  await db.query(
+    `UPDATE products p
+        SET stock_quantity = CASE
+              WHEN p.yespos_stock IS NULL THEN p.stock_quantity + $2::int4
+              ELSE GREATEST(p.stock_quantity, LEAST(p.stock_quantity + $2::int4, p.yespos_stock
+                     - $4::int4 - COALESCE((
+                         SELECT sum(i.quantity)::int4
+                           FROM order_items i JOIN orders o ON o.id = i.order_id
+                          WHERE i.product_id = p.id AND o.id <> $3::uuid
+                            AND o.status NOT IN ('DELIVERED', 'CANCELLED')), 0)))
+            END,
+            updated_at = now()
+      WHERE p.id = $1 AND p.stock_quantity IS NOT NULL`,
+    [productId, units, orderId, kept],
+  );
 }
 
 async function recordChange(
@@ -1028,9 +1056,11 @@ async function orderPage(
             ${isoSql('created_at')} AS created_at,
             (SELECT coalesce(json_agg(json_build_object(
                       'product_id', first_lines.product_id, 'name_uz', first_lines.name_uz,
-                      'name_ru', first_lines.name_ru, 'image_url', first_lines.image_url)
+                      'name_ru', first_lines.name_ru, 'name_en', first_lines.name_en,
+                      'image_url', first_lines.image_url)
                     ORDER BY first_lines.name_uz, first_lines.id), '[]'::json)
-               FROM (SELECT oi.id, oi.product_id, oi.name_uz, oi.name_ru, p.image_url
+               FROM (SELECT oi.id, oi.product_id, oi.name_uz, oi.name_ru, oi.name_en,
+                            p.image_url
                        FROM order_items oi LEFT OUTER JOIN products p ON p.id = oi.product_id
                       WHERE oi.order_id = orders.id
                       ORDER BY oi.name_uz, oi.id
@@ -1055,8 +1085,8 @@ export async function loadOrder(db: Queryable, orderId: string): Promise<OrderRe
   const order = found.rows[0];
   if (order === undefined) throw new Error('order not found');
   const items = await db.query<OrderItemRecord>(
-    `SELECT product_id::text AS product_id, sku, name_uz, name_ru, unit::text AS unit,
-            unit_price_uzs, quantity, line_total_uzs, original_quantity
+    `SELECT product_id::text AS product_id, sku, name_uz, name_ru, name_en,
+            unit::text AS unit, unit_price_uzs, quantity, line_total_uzs, original_quantity
        FROM order_items WHERE order_id = $1
       ORDER BY name_uz, id`,
     [orderId],
@@ -1069,8 +1099,8 @@ export async function loadOrder(db: Queryable, orderId: string): Promise<OrderRe
     [orderId],
   );
   const adjustments = await db.query<AdjustmentRecord>(
-    `SELECT a.product_id::text AS product_id, i.sku, i.name_uz, i.name_ru, i.unit::text AS unit,
-            a.from_quantity, a.to_quantity, a.reason, a.marked_out_of_stock,
+    `SELECT a.product_id::text AS product_id, i.sku, i.name_uz, i.name_ru, i.name_en,
+            i.unit::text AS unit, a.from_quantity, a.to_quantity, a.reason, a.marked_out_of_stock,
             a.actor_role::text AS actor_role, ${isoSql('a.created_at')} AS created_at
        FROM order_item_adjustments a JOIN order_items i ON i.id = a.order_item_id
       WHERE a.order_id = $1

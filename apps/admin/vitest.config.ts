@@ -9,6 +9,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Worker threads start faster than the default forked processes; files stay isolated. (`vmThreads`
+    // is faster still but lacks Node globals such as `ReadableStream`, which the proxy tests need.)
+    pool: 'threads',
     setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
   },

@@ -1,8 +1,8 @@
 'use client';
 
-import { SUPPORTED_LOCALES, type Locale } from '@muniramarket/contracts';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { SUPPORTED_LOCALES, type Locale } from '@/i18n/locale';
 import { persistLocale, switchLocalePath } from '@/i18n/switch-locale';
 
 export interface LanguageSwitcherProps {

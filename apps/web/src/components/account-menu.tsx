@@ -22,7 +22,7 @@ export function AccountMenu() {
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="hidden text-muted-foreground sm:inline">
+      <span className="max-w-40 truncate text-primary-foreground/85 max-xl:hidden">
         {formatMessage(dict.auth.signedInAs, { name: user.first_name })}
       </span>
       <Button

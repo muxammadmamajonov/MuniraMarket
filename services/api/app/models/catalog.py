@@ -29,6 +29,7 @@ class Category(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     name_uz: Mapped[str] = mapped_column(String(255), nullable=False)
     name_ru: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255))
     image_url: Mapped[str | None] = mapped_column(String(2048))
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
@@ -52,6 +53,7 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
     name_uz: Mapped[str] = mapped_column(String(255), nullable=False)
     name_ru: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255))
     description_uz: Mapped[str | None] = mapped_column(Text)
     description_ru: Mapped[str | None] = mapped_column(Text)
     brand: Mapped[str | None] = mapped_column(String(128))
@@ -66,6 +68,11 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     safety_stock: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    # The YesPOS product this row is kept in step with (price and stock); NULL: managed by hand.
+    yespos_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Whole stock YesPOS reported at the last sync (0: missing or unpriced there); NULL when the
+    # sync does not manage the product. Caps what a cancelled order gives back (migration 0012).
+    yespos_stock: Mapped[int | None] = mapped_column(Integer)
     image_url: Mapped[str | None] = mapped_column(String(2048))
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
@@ -85,6 +92,9 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         CheckConstraint("stock_quantity IS NULL OR stock_quantity >= 0", name="stock_non_negative"),
         CheckConstraint("safety_stock >= 0", name="safety_stock_non_negative"),
+        CheckConstraint(
+            "yespos_stock IS NULL OR yespos_stock >= 0", name="yespos_stock_non_negative"
+        ),
         Index("ix_products_category_id", "category_id"),
         # Catalog listing: active products, filtered by category.
         Index("ix_products_is_active_category_id", "is_active", "category_id"),
@@ -100,6 +110,12 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "name_ru",
             postgresql_using="gin",
             postgresql_ops={"name_ru": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_products_name_en_trgm",
+            "name_en",
+            postgresql_using="gin",
+            postgresql_ops={"name_en": "gin_trgm_ops"},
         ),
         Index(
             "ix_products_sku_trgm",

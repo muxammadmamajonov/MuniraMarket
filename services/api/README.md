@@ -235,8 +235,8 @@ responses carry `Cache-Control: public, max-age=60`; `429` (`catalog_ip`, 300/mi
 - `category` is a slug and includes all visible descendant categories (recursive CTE); an unknown
   or hidden slug is 404 `category_not_found`.
 - `q` is trimmed and must be 2-100 characters (else 422). It is an `ILIKE '%q%'` over `name_uz`,
-  `name_ru` and `sku`; `%`, `_` and `\` are escaped so they match literally. Migration `0002`
-  adds `pg_trgm` GIN indexes on those columns. Case-insensitivity for Cyrillic depends on the
+  `name_ru`, `name_en` and `sku`; `%`, `_` and `\` are escaped so they match literally. Migrations
+  `0002` and `0011` add `pg_trgm` GIN indexes on those columns. Case-insensitivity for Cyrillic depends on the
   database's `LC_CTYPE` (UTF-8 locales fold case; the `C` locale does not).
 - The 2-character minimum is deliberate: Uzbek and Russian have meaningful two-letter words
   (e.g. "un", "ош"). Known limitation: `pg_trgm` cannot use its GIN index for a pattern with fewer than
@@ -369,7 +369,8 @@ a reason from any non-final status); `expected_status` is required and turns a l
 - **CSV** (`app/domain/catalog_csv.py`): columns `sku,slug,category_slug,name_uz,name_ru,
   description_uz,description_ru,unit,price_uzs,old_price_uzs,stock_quantity,is_active,sort_order,
   image_url,updated_at`, upsert by SKU. UTF-8 only (BOM optional), strict quoting, exact column set
-  (`updated_at` is optional on import, so older files still work). Every row is validated
+  (`updated_at` is optional on import, so older files still work). The optional English name
+  (`name_en`) is not a column: an import leaves it as it is. Every row is validated
   (`duplicate_sku`, `invalid_money`, `invalid_stock`, `category_not_found`, `invalid_text` for
   control characters/invisible or text-direction characters/U+FFFD/mojibake,
   `formula_not_allowed`, `invalid_updated_at`, `stale_row`, ...), errors are returned per row and

@@ -143,6 +143,7 @@ class OrderItemRecord:
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     unit_price_uzs: int
     quantity: int
@@ -159,6 +160,7 @@ class AdjustmentRecord:
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     from_quantity: int
     to_quantity: int
@@ -210,6 +212,7 @@ class OrderThumbnailRecord:
     product_id: uuid.UUID | None
     name_uz: str
     name_ru: str
+    name_en: str | None
     # The product's CURRENT image (as in the catalog); ``None`` when gone or without an image.
     image_url: str | None
 
@@ -309,6 +312,7 @@ def _thumbnail(item: dict[str, Any]) -> OrderThumbnailRecord:
         product_id=uuid.UUID(product_id) if product_id is not None else None,
         name_uz=item["name_uz"],
         name_ru=item["name_ru"],
+        name_en=item["name_en"],
         image_url=item["image_url"],
     )
 
@@ -837,6 +841,7 @@ class SqlAlchemyOrderRepository:
                         sku=line.product.sku,
                         name_uz=line.product.name_uz,
                         name_ru=line.product.name_ru,
+                        name_en=line.product.name_en,
                         unit=line.product.unit,
                         unit_price_uzs=line.product.price_uzs,
                         quantity=line.quantity,
@@ -1044,6 +1049,7 @@ class SqlAlchemyOrderRepository:
                 OrderItem.product_id,
                 OrderItem.name_uz,
                 OrderItem.name_ru,
+                OrderItem.name_en,
                 Product.image_url,
             )
             .select_from(OrderItem)
@@ -1066,6 +1072,8 @@ class SqlAlchemyOrderRepository:
                                 first_lines.c.name_uz,
                                 "name_ru",
                                 first_lines.c.name_ru,
+                                "name_en",
+                                first_lines.c.name_en,
                                 "image_url",
                                 first_lines.c.image_url,
                             ),
@@ -1139,6 +1147,7 @@ class SqlAlchemyOrderRepository:
                     OrderItem.sku,
                     OrderItem.name_uz,
                     OrderItem.name_ru,
+                    OrderItem.name_en,
                     OrderItem.unit,
                 )
                 .join(OrderItem, OrderItem.id == OrderItemAdjustment.order_item_id)
@@ -1168,6 +1177,7 @@ class SqlAlchemyOrderRepository:
                     sku=item.sku,
                     name_uz=item.name_uz,
                     name_ru=item.name_ru,
+                    name_en=item.name_en,
                     unit=item.unit,
                     unit_price_uzs=item.unit_price_uzs,
                     quantity=item.quantity,
@@ -1192,6 +1202,7 @@ class SqlAlchemyOrderRepository:
                     sku=sku,
                     name_uz=name_uz,
                     name_ru=name_ru,
+                    name_en=name_en,
                     unit=unit,
                     from_quantity=adjustment.from_quantity,
                     to_quantity=adjustment.to_quantity,
@@ -1200,6 +1211,6 @@ class SqlAlchemyOrderRepository:
                     actor_role=adjustment.actor_role,
                     created_at=adjustment.created_at,
                 )
-                for adjustment, sku, name_uz, name_ru, unit in adjustments
+                for adjustment, sku, name_uz, name_ru, name_en, unit in adjustments
             ),
         )

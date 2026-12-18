@@ -55,6 +55,7 @@ async function listProductsRoute(c: Ctx): Promise<Response> {
       categorySlug: query.category,
       query: query.q,
       inStockOnly: query.in_stock,
+      onSaleOnly: query.on_sale,
       sort: query.sort,
       page: query.page,
       pageSize: query.page_size,

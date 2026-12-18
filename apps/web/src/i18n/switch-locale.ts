@@ -41,3 +41,8 @@ export function serializeLocaleCookie(locale: Locale, secure: boolean): string {
 export function persistLocale(locale: Locale): void {
   document.cookie = serializeLocaleCookie(locale, window.location.protocol === 'https:');
 }
+
+/** Whether this browser's saved choice is English. */
+export function englishChosen(): boolean {
+  return document.cookie.split('; ').includes(`${LOCALE_COOKIE}=en`);
+}

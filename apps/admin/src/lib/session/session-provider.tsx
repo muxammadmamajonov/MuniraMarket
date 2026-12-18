@@ -103,14 +103,20 @@ async function readOutcome(response: Response): Promise<Outcome> {
   return { kind: 'error', error: await ApiRequestError.fromResponse(response) };
 }
 
-/** `GET /auth/session`: 200 -> signed in, 401 -> anonymous, anything else -> an error. */
+/**
+ * `GET /auth/session`: 200 -> signed in, 401 `session_required` -> anonymous, anything else (a bare
+ * 401 from a wrong gateway secret included) -> an error, so a misconfiguration is not shown as
+ * "please sign in".
+ */
 async function establishSession(): Promise<Outcome> {
   try {
     const response = await sameOriginFetch('/auth/session', {
       method: 'GET',
       headers: { accept: 'application/json' },
     });
-    if (response.status === 401) return { kind: 'anonymous' };
+    if (response.status === 401 && (await hasErrorCode(response, 'session_required'))) {
+      return { kind: 'anonymous' };
+    }
     return await readOutcome(response);
   } catch (error) {
     return {
@@ -120,13 +126,17 @@ async function establishSession(): Promise<Outcome> {
   }
 }
 
-async function isCsrfFailure(response: Response): Promise<boolean> {
+async function hasErrorCode(response: Response, code: string): Promise<boolean> {
   try {
     const body: unknown = await response.clone().json();
-    return (body as { error?: { code?: unknown } } | null)?.error?.code === 'csrf_failed';
+    return (body as { error?: { code?: unknown } } | null)?.error?.code === code;
   } catch {
     return false;
   }
+}
+
+function isCsrfFailure(response: Response): Promise<boolean> {
+  return hasErrorCode(response, 'csrf_failed');
 }
 
 /**
@@ -190,8 +200,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (outcome.kind === 'ok') response = await send();
       }
 
-      if (response.status === 401 && !path.startsWith('/auth/')) {
-        // The session ended (expired, logged out elsewhere): back to sign-in.
+      if (
+        response.status === 401 &&
+        !path.startsWith('/auth/') &&
+        (await hasErrorCode(response, 'session_required'))
+      ) {
+        // The session ended (expired, logged out elsewhere): back to sign-in. Other 401s (a bare
+        // one means the gateway secret is wrong) stay errors on the current page.
         epoch.current += 1;
         apply({ kind: 'anonymous' });
       }

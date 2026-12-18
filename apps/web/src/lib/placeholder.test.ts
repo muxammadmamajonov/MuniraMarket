@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TONE_COUNT, initialOf, toneFor } from './placeholder';
+import { TONE_COUNT, categoryTint, toneFor } from './placeholder';
 
 describe('toneFor', () => {
   it('is deterministic and always inside the palette', () => {
@@ -19,15 +19,16 @@ describe('toneFor', () => {
   });
 });
 
-describe('initialOf', () => {
-  it('upper-cases the first letter, Latin or Cyrillic', () => {
-    expect(initialOf('olma')).toBe('O');
-    expect(initialOf('  яблоко')).toBe('Я');
+describe('categoryTint', () => {
+  it('gives each aisle its own tint, with or without the demo prefix', () => {
+    expect(categoryTint('demo-mevalar-sabzavotlar')).toBe('mm-tint-leaf');
+    expect(categoryTint('sut')).toBe('mm-tint-sky');
+    expect(categoryTint('uy-gigiyena')).toBe('mm-tint-lilac');
+    expect(categoryTint('demo-uy-rozgor')).toBe('mm-tint-mint');
   });
 
-  it('skips leading punctuation and falls back to a dot', () => {
-    expect(initialOf('“Qizil” olma')).toBe('Q');
-    expect(initialOf('…')).toBe('·');
-    expect(initialOf('')).toBe('·');
+  it('falls back to the neutral tint for a category it does not know', () => {
+    expect(categoryTint('boshqa')).toBe('mm-tint-sand');
+    expect(categoryTint('')).toBe('mm-tint-sand');
   });
 });

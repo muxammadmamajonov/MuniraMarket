@@ -89,6 +89,7 @@ class OrderItem(UUIDPrimaryKeyMixin, Base):
     sku: Mapped[str] = mapped_column(String(64), nullable=False)
     name_uz: Mapped[str] = mapped_column(String(255), nullable=False)
     name_ru: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255))
     unit: Mapped[Unit] = mapped_column(pg_enum(Unit, "unit"), nullable=False)
     unit_price_uzs: Mapped[int] = mapped_column(BigInteger, nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)

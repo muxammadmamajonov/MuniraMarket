@@ -61,11 +61,9 @@ describe('ProductTile', () => {
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('renders the same square tinted monogram placeholder for a product without a photo', () => {
+  it('renders the same square tinted placeholder for a product without a photo', () => {
     renderTile({ name_uz: 'Sabzi' });
-    const monogram = screen.getByTestId('monogram');
-    expect(monogram).toHaveTextContent('S');
-    expect(monogram.className).toMatch(/mm-tone-\d/);
+    expect(screen.getByTestId('no-photo').className).toMatch(/mm-tone-\d/);
     expect(screen.getByTestId('image-placeholder')).toHaveAccessibleName('Sabzi');
     expect(screen.getByTestId('image-placeholder').parentElement).toHaveClass('aspect-square');
   });

@@ -1,7 +1,7 @@
 import type { Locale } from '@muniramarket/contracts';
 import type { Dictionary } from '@/i18n';
 import { SearchField } from './search-field';
-import { FOCUS_RING, PRESS } from './ui-classes';
+import { FOCUS_RING, FOCUS_RING_ON_BRAND, PRESS } from './ui-classes';
 
 export interface SearchFormProps {
   locale: Locale;
@@ -9,6 +9,8 @@ export interface SearchFormProps {
   /** Current query, to prefill on the search page. */
   defaultValue?: string;
   className?: string;
+  /** In the header bar: the button is a quiet part of the field instead of a block of its own. */
+  compact?: boolean;
 }
 
 /**
@@ -16,7 +18,13 @@ export interface SearchFormProps {
  * global rule that stops iOS Safari from zooming on focus), a plain text field (no browser cancel
  * "x"; see `SearchField` for the custom clear button) with a search key on the on-screen keyboard.
  */
-export function SearchForm({ locale, dict, defaultValue = '', className }: SearchFormProps) {
+export function SearchForm({
+  locale,
+  dict,
+  defaultValue = '',
+  className,
+  compact = false,
+}: SearchFormProps) {
   return (
     <form
       action={`/${locale}/search`}
@@ -35,7 +43,7 @@ export function SearchForm({ locale, dict, defaultValue = '', className }: Searc
           button is for wider screens, where a mouse user expects one. */}
       <button
         type="submit"
-        className={`hidden min-h-12 items-center justify-center rounded-2xl bg-foreground px-5 font-semibold text-background hover:opacity-90 sm:inline-flex ${PRESS} ${FOCUS_RING}`}
+        className={`hidden min-h-12 items-center justify-center rounded-2xl px-5 font-semibold sm:inline-flex ${compact ? `bg-(--mm-brand-charcoal) text-white hover:bg-(--mm-brand-near-black) max-lg:hidden ${FOCUS_RING_ON_BRAND}` : `bg-foreground text-background hover:opacity-90 ${FOCUS_RING}`} ${PRESS}`}
       >
         {dict.search.submit}
       </button>

@@ -7,7 +7,10 @@ import {
   DRAIN_PATH,
   type LogFn,
   SCHEDULER_BASE_URL,
+  YESPOS_SYNC_PATH,
   isCleanupTick,
+  queuesNotifications,
+  runOutboxDrain,
   runScheduledTick,
   selectSigningKey,
   summaryCounts,
@@ -105,8 +108,11 @@ describe('summaryCounts', () => {
 });
 
 describe('runScheduledTick', () => {
-  it('signs one empty-actor POST to the drain route and nothing else on a normal minute', async () => {
-    const { calls, forward } = fakeForward({ [DRAIN_PATH]: () => json({ claimed: 0 }) });
+  it('signs empty-actor POSTs to the drain and YesPOS routes only on a normal minute', async () => {
+    const { calls, forward } = fakeForward({
+      [DRAIN_PATH]: () => json({ claimed: 0 }),
+      [YESPOS_SYNC_PATH]: () => json({ status: 'disabled' }),
+    });
     const { log } = recorder();
     const result = await runScheduledTick({
       env: { SCHEDULER_SERVICE_SECRET: SECRET },
@@ -115,9 +121,13 @@ describe('runScheduledTick', () => {
       log,
       now: () => T0,
     });
-    expect(result).toEqual({ drain: 'ok', cleanup: 'not_due' });
-    expect(calls).toHaveLength(1);
-    const [{ request, body }] = calls as [{ request: Request; body: string }];
+    expect(result).toEqual({ drain: 'ok', cleanup: 'not_due', yespos: 'ok' });
+    expect(calls.map((c) => new URL(c.request.url).pathname)).toEqual([
+      DRAIN_PATH,
+      YESPOS_SYNC_PATH,
+    ]);
+    for (const call of calls) expectValidSignature(call.request, call.body);
+    const { request, body } = calls[0]!;
     expect(request.url).toBe(`${SCHEDULER_BASE_URL}${DRAIN_PATH}`);
     expect(request.method).toBe('POST');
     expect(request.headers.get('x-mm-key-id')).toBe('scheduler');
@@ -125,10 +135,12 @@ describe('runScheduledTick', () => {
     expectValidSignature(request, body);
   });
 
-  it('drains then cleans up on a 15-minute tick, logging counts only', async () => {
+  it('drains, cleans up, then syncs YesPOS on a 15-minute tick, logging counts only', async () => {
     const { calls, forward } = fakeForward({
       [DRAIN_PATH]: () => json({ claimed: 3, delivered: 3, chat_ids: [1, 2] }),
       [CLEANUP_PATH]: () => json({ status: 'ok' }),
+      [YESPOS_SYNC_PATH]: () =>
+        json({ status: 'ok', upstream: 9, created: 1, updated: 2, unchanged: 3, names: ['x'] }),
     });
     const { lines, log } = recorder();
     const result = await runScheduledTick({
@@ -138,8 +150,18 @@ describe('runScheduledTick', () => {
       log,
       now: () => T15,
     });
-    expect(result).toEqual({ drain: 'ok', cleanup: 'ok' });
-    expect(calls.map((c) => new URL(c.request.url).pathname)).toEqual([DRAIN_PATH, CLEANUP_PATH]);
+    expect(result).toEqual({ drain: 'ok', cleanup: 'ok', yespos: 'ok' });
+    expect(calls.map((c) => new URL(c.request.url).pathname)).toEqual([
+      DRAIN_PATH,
+      CLEANUP_PATH,
+      YESPOS_SYNC_PATH,
+    ]);
+    expect(lines.find((l) => l.message.includes('yespos synced'))?.fields).toEqual({
+      upstream: 9,
+      created: 1,
+      updated: 2,
+      unchanged: 3,
+    });
     for (const call of calls) expectValidSignature(call.request, call.body);
     expect(JSON.stringify(lines)).not.toContain('chat_ids');
     expect(lines.find((l) => l.message.includes('drained'))?.fields).toEqual({
@@ -152,6 +174,7 @@ describe('runScheduledTick', () => {
     const { calls, forward } = fakeForward({
       [DRAIN_PATH]: () => json({}),
       [CLEANUP_PATH]: () => json({}),
+      [YESPOS_SYNC_PATH]: () => json({}),
     });
     await runScheduledTick({
       env: { SCHEDULER_SERVICE_SECRET: SECRET },
@@ -160,13 +183,14 @@ describe('runScheduledTick', () => {
       log: recorder().log,
     });
     const nonces = calls.map((c) => c.request.headers.get('x-mm-nonce'));
-    expect(new Set(nonces).size).toBe(2);
+    expect(new Set(nonces).size).toBe(3);
   });
 
   it('still runs the cleanup when the drain fails, and logs status/code only', async () => {
     const { forward } = fakeForward({
       [DRAIN_PATH]: () => json({ error: { code: 'service_unavailable', message: 'x' } }, 503),
       [CLEANUP_PATH]: () => json({}),
+      [YESPOS_SYNC_PATH]: () => json({}),
     });
     const { lines, log } = recorder();
     const result = await runScheduledTick({
@@ -175,7 +199,7 @@ describe('runScheduledTick', () => {
       forward,
       log,
     });
-    expect(result).toEqual({ drain: 'failed', cleanup: 'ok' });
+    expect(result).toEqual({ drain: 'failed', cleanup: 'ok', yespos: 'ok' });
     const failure = lines.find((l) => l.message.includes('drain failed'));
     expect(failure?.fields).toMatchObject({ error: 'CoreApiError', status: 503 });
     expect(JSON.stringify(lines)).not.toContain(SECRET);
@@ -191,7 +215,7 @@ describe('runScheduledTick', () => {
       forward,
       log: recorder().log,
     });
-    expect(result).toEqual({ drain: 'failed', cleanup: 'failed' });
+    expect(result).toEqual({ drain: 'failed', cleanup: 'failed', yespos: 'failed' });
   });
 
   it('skips the whole tick without a usable signing key (no request at all)', async () => {
@@ -203,8 +227,62 @@ describe('runScheduledTick', () => {
       forward,
       log,
     });
-    expect(result).toEqual({ drain: 'skipped', cleanup: 'skipped' });
+    expect(result).toEqual({ drain: 'skipped', cleanup: 'skipped', yespos: 'skipped' });
     expect(calls).toHaveLength(0);
     expect(lines[0]?.fields).toEqual({ reason: 'secret_missing' });
+  });
+});
+
+describe('queuesNotifications', () => {
+  it.each([
+    ['POST', '/api/v1/orders', 201],
+    ['POST', '/api/v1/orders/0b8f/cancel', 200],
+    ['PATCH', '/api/v1/admin/orders/0b8f/status', 200],
+    ['PATCH', '/api/v1/admin/orders/0b8f/items/p1', 200],
+  ])('drains after a successful %s %s', (method, path, status) => {
+    expect(queuesNotifications(method, path, status)).toBe(true);
+  });
+
+  it.each([
+    ['GET', '/api/v1/orders', 200],
+    ['GET', '/api/v1/admin/orders', 200],
+    ['POST', '/api/v1/orders', 409],
+    ['POST', '/api/v1/orders', 503],
+    ['POST', '/api/v1/cart/items', 200],
+    ['POST', '/api/v1/ordersx', 200],
+    ['PATCH', '/api/v1/admin/products/p1', 200],
+  ])('does not drain after %s %s -> %i', (method, path, status) => {
+    expect(queuesNotifications(method, path, status)).toBe(false);
+  });
+});
+
+describe('runOutboxDrain', () => {
+  it('signs exactly one drain POST and never runs the cleanup', async () => {
+    const { calls, forward } = fakeForward({ [DRAIN_PATH]: () => json({ claimed: 1 }) });
+    const { log } = recorder();
+    const result = await runOutboxDrain({
+      env: { SCHEDULER_SERVICE_SECRET: SECRET },
+      forward,
+      log,
+      now: () => T15,
+    });
+    expect(result).toBe('ok');
+    expect(calls).toHaveLength(1);
+    const [{ request, body }] = calls as [{ request: Request; body: string }];
+    expect(new URL(request.url).pathname).toBe(DRAIN_PATH);
+    expectValidSignature(request, body);
+  });
+
+  it('is skipped without a signing key and reports failures without rejecting', async () => {
+    const { log } = recorder();
+    const never = async (): Promise<Response> => {
+      throw new Error('must not be called');
+    };
+    expect(await runOutboxDrain({ env: {}, forward: never, log })).toBe('skipped');
+
+    const { forward } = fakeForward({ [DRAIN_PATH]: () => json({}, 503) });
+    expect(await runOutboxDrain({ env: { SCHEDULER_SERVICE_SECRET: SECRET }, forward, log })).toBe(
+      'failed',
+    );
   });
 });

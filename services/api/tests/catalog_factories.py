@@ -36,6 +36,7 @@ def make_product(**overrides: Any) -> ProductSummaryRecord:
         "sku": "DEMO-0001",
         "name_uz": "Demo mahsulot",
         "name_ru": "Демо товар",
+        "name_en": "Demo product",
         "unit": Unit.KG,
         "price_uzs": 12_000,
         "old_price_uzs": None,
@@ -66,7 +67,11 @@ def make_detail(summary: ProductSummaryRecord | None = None) -> ProductDetailRec
         description_ru="Демо описание",
         brand="Demo",
         category=CategoryRefRecord(
-            id=summary.category_id, slug="demo-category", name_uz="Demo", name_ru="Демо"
+            id=summary.category_id,
+            slug="demo-category",
+            name_uz="Demo",
+            name_ru="Демо",
+            name_en=None,
         ),
     )
 
@@ -79,6 +84,7 @@ def make_category(
         slug=slug,
         name_uz=f"Demo {slug}",
         name_ru=f"Демо {slug}",
+        name_en=None,
         image_url=None,
         sort_order=sort_order,
         children=children,

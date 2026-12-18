@@ -1,5 +1,17 @@
-/** Languages the storefront and admin are translated into. */
-export const SUPPORTED_LOCALES = ['uz', 'ru'] as const;
+/** Languages the storefront is translated into. */
+export const SUPPORTED_LOCALES = ['uz', 'ru', 'en'] as const;
+
+/**
+ * Languages an account can be saved in (the API's `Language`): the ones the Telegram bot writes in
+ * and the back office is translated into. English is a storefront view only, kept in the cookie.
+ */
+export const ACCOUNT_LANGUAGES = ['uz', 'ru'] as const;
+
+export type AccountLanguage = (typeof ACCOUNT_LANGUAGES)[number];
+
+export function isAccountLanguage(value: unknown): value is AccountLanguage {
+  return typeof value === 'string' && (ACCOUNT_LANGUAGES as readonly string[]).includes(value);
+}
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -22,7 +34,9 @@ export interface NegotiateLocaleInput {
 /**
  * Picks the locale for a visitor: a valid `locale` cookie wins, then the best supported
  * `Accept-Language` entry (highest q-value, primary subtag only, so `ru-RU` -> `ru`), then
- * {@link DEFAULT_LOCALE}. Pure and runtime-agnostic, so it is safe in proxy/middleware.
+ * {@link DEFAULT_LOCALE}. English is only ever a choice (the cookie): many phones here are set to
+ * English by people who shop in Uzbek or Russian. Pure and runtime-agnostic, so it is safe in
+ * proxy/middleware.
  */
 export function negotiateLocale(input: NegotiateLocaleInput): Locale {
   if (isLocale(input.cookie)) return input.cookie;
@@ -34,7 +48,7 @@ export function negotiateLocale(input: NegotiateLocaleInput): Locale {
   header.split(',').forEach((part, order) => {
     const [tag = '', ...params] = part.trim().split(';');
     const primary = tag.trim().toLowerCase().split('-')[0] ?? '';
-    if (!isLocale(primary)) return;
+    if (!isAccountLanguage(primary)) return;
 
     let q = 1;
     for (const param of params) {

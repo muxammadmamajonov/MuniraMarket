@@ -16,7 +16,7 @@
  * Placeholder tiles for products without a photo: eight warm neutral tints (off-white, sand,
  * stone, a whisper of brand red), picked deterministically from the product's category (see
  * `lib/placeholder.ts`), so a category reads as one family. Foreground is only a large decorative
- * monogram, never body text. No green: the storefront palette is red, charcoal and neutrals.
+ * icon, never body text. No green: the storefront palette is red, charcoal and neutrals.
  */
 .mm-tone-0 {
   --tone-bg: #f4efe8;
@@ -83,6 +83,104 @@
   .mm-tone-7 {
     --tone-bg: #251d1e;
     --tone-fg: #e0b1b3;
+  }
+}
+
+/*
+ * Category tiles: one soft hue per aisle (see `categoryTint()` in `lib/placeholder.ts`). The
+ * pictures carry the colour; the tints only separate the aisles and stay pale enough for the
+ * near-black name on top (over 14:1 on every one).
+ */
+.mm-tint-leaf {
+  --tone-bg: #e1efd9;
+  --tone-fg: #3c6a2c;
+}
+.mm-tint-wheat {
+  --tone-bg: #f8e9cb;
+  --tone-fg: #7d5512;
+}
+.mm-tint-sky {
+  --tone-bg: #dbeaf6;
+  --tone-fg: #28597f;
+}
+.mm-tint-rose {
+  --tone-bg: #fadfdb;
+  --tone-fg: #9e1620;
+}
+.mm-tint-amber {
+  --tone-bg: #fde3bd;
+  --tone-fg: #8a4b00;
+}
+.mm-tint-mint {
+  --tone-bg: #d6eee7;
+  --tone-fg: #1d6655;
+}
+.mm-tint-lilac {
+  --tone-bg: #e8e1f5;
+  --tone-fg: #5a4190;
+}
+.mm-tint-sand {
+  --tone-bg: #e9e4da;
+  --tone-fg: #5b5140;
+}
+
+@media (prefers-color-scheme: dark) {
+  .mm-tint-leaf {
+    --tone-bg: #1f2b1a;
+    --tone-fg: #a9d494;
+  }
+  .mm-tint-wheat {
+    --tone-bg: #2e2615;
+    --tone-fg: #e2c08a;
+  }
+  .mm-tint-sky {
+    --tone-bg: #182733;
+    --tone-fg: #9cc9ec;
+  }
+  .mm-tint-rose {
+    --tone-bg: #331b1b;
+    --tone-fg: #ff9ea2;
+  }
+  .mm-tint-amber {
+    --tone-bg: #332412;
+    --tone-fg: #f5b04a;
+  }
+  .mm-tint-mint {
+    --tone-bg: #162b26;
+    --tone-fg: #8ad3bf;
+  }
+  .mm-tint-lilac {
+    --tone-bg: #251f35;
+    --tone-fg: #c3afee;
+  }
+  .mm-tint-sand {
+    --tone-bg: #262420;
+    --tone-fg: #cfc6b4;
+  }
+}
+
+/*
+ * The home page's red band on phones ends like the awning over a market stall: a row of shallow
+ * scallops hanging over the page. Drawn with a repeating radial gradient in the band's own
+ * colour, below its box, so it takes no layout space and needs no image.
+ */
+@media (width < 48rem) {
+  .mm-awning {
+    position: relative;
+  }
+  .mm-awning::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 10px;
+    margin-top: -1px;
+    background: radial-gradient(
+        ellipse 50% 100% at 50% 0,
+        var(--mm-color-primary) 97%,
+        transparent 100%
+      )
+      50% 0 / calc(100% / 12) 100% repeat-x;
+    pointer-events: none;
   }
 }
 

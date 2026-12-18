@@ -1,5 +1,5 @@
-import { isLocale } from '@muniramarket/contracts';
 import { notFound } from 'next/navigation';
+import { isLocale } from '@/i18n/locale';
 import { DashboardView } from '@/components/dashboard';
 
 /*

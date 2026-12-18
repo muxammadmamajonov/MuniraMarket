@@ -205,6 +205,7 @@ class OrderLine(BaseModel):
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     unit_price_uzs: int
     quantity: int
@@ -291,6 +292,7 @@ class OrderDetail(BaseModel):
                     sku=item.sku,
                     name_uz=item.name_uz,
                     name_ru=item.name_ru,
+                    name_en=item.name_en,
                     unit=item.unit,
                     unit_price_uzs=item.unit_price_uzs,
                     quantity=item.quantity,
@@ -317,6 +319,7 @@ class OrderThumbnail(BaseModel):
     product_id: uuid.UUID | None
     name_uz: str
     name_ru: str
+    name_en: str | None
     # The product's current image (as in the catalog); ``null`` when gone or without an image.
     image_url: str | None
 
@@ -345,6 +348,7 @@ class OrderSummary(BaseModel):
                     product_id=thumbnail.product_id,
                     name_uz=thumbnail.name_uz,
                     name_ru=thumbnail.name_ru,
+                    name_en=thumbnail.name_en,
                     image_url=thumbnail.image_url,
                 )
                 for thumbnail in record.thumbnails
@@ -389,6 +393,7 @@ class AdminOrderAdjustment(BaseModel):
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     from_quantity: int
     to_quantity: int
@@ -433,6 +438,7 @@ class AdminOrderDetail(OrderDetail):
                     sku=adjustment.sku,
                     name_uz=adjustment.name_uz,
                     name_ru=adjustment.name_ru,
+                    name_en=adjustment.name_en,
                     unit=adjustment.unit,
                     from_quantity=adjustment.from_quantity,
                     to_quantity=adjustment.to_quantity,

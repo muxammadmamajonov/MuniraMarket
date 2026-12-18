@@ -59,18 +59,25 @@ export default async function CategoryPage({
   const page = parsePage(query['page']);
   const inStock = parseInStock(query['stock']);
 
-  const tree = await fetchCategories();
+  // In parallel, not one after the other: the products call itself answers 404
+  // `category_not_found` for an unknown slug.
+  const [tree, productsResult] = await Promise.all([
+    fetchCategories(),
+    fetchProducts({ category: slug, sort, page, inStock }).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
   const path = findCategoryPath(tree, slug);
   const category = path?.at(-1);
   if (path === null || category === undefined) notFound();
 
-  let products;
-  try {
-    products = await fetchProducts({ category: slug, sort, page, inStock });
-  } catch (error) {
+  if (!productsResult.ok) {
+    const { error } = productsResult;
     if (error instanceof ApiRequestError && error.code === 'category_not_found') notFound();
     throw error;
   }
+  const products = productsResult.value;
 
   const parent = path.length > 1 ? path.at(-2) : undefined;
   const chips = category.children.length > 0 ? category.children : (parent?.children ?? []);
@@ -85,9 +92,9 @@ export default async function CategoryPage({
 
   return (
     <>
-      <SiteHeader locale={locale} dict={dict} title={name} parentHref={parentHref} />
+      <SiteHeader locale={locale} dict={dict} title={name} parentHref={parentHref} wide />
       <main className="flex-1">
-        <PageContainer className="flex flex-col gap-4 py-4">
+        <PageContainer wide className="flex flex-col gap-4 py-4">
           {/* Other top-level categories stay one tap away; the current branch is highlighted. */}
           <CategoryRail
             categories={tree}

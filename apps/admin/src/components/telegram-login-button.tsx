@@ -62,7 +62,7 @@ export function TelegramLoginButton({ label }: { label?: string }) {
     setBusy(true);
     setError(null);
     try {
-      const url = await startTelegramLogin(`/${locale}`);
+      const url = await startTelegramLogin(returnPath(locale));
       // Stay busy: the page is about to be replaced by Telegram's.
       navigateTo(url);
     } catch (cause) {
@@ -136,4 +136,18 @@ function AlertIcon() {
       <path d="M12 7.5v5.5M12 16.5h.01" />
     </svg>
   );
+}
+
+/**
+ * Where to land after sign-in: the page the operator was opening (e.g. `/uz/orders/<id>` from a
+ * staff Telegram alert), not always the dashboard. Only same-locale paths outside `/auth` and
+ * within the API's 512-character limit; anything else falls back to the locale home. The Core API
+ * and the gateway re-check the path (`safeReturnTo`, `isSafeRelativeLocation`).
+ */
+export function returnPath(locale: string, current: Location = window.location): string {
+  const home = `/${locale}`;
+  const path = `${current.pathname}${current.search}`;
+  if (!path.startsWith(`${home}/`) || path.startsWith(`${home}/auth`)) return home;
+  if (path.startsWith('//') || path.includes('\\') || path.length > 512) return home;
+  return path;
 }

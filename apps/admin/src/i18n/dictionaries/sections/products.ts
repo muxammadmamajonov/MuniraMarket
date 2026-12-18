@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 export type ProductStatusChoice = 'default' | 'active' | 'inactive' | 'archived' | 'all';
 
@@ -42,6 +42,7 @@ export interface ProductsDict {
       slugHint: string;
       nameUz: string;
       nameRu: string;
+      nameEn: string;
       descriptionUz: string;
       descriptionRu: string;
       category: string;
@@ -124,6 +125,7 @@ export const productsDict: Record<Locale, ProductsDict> = {
         slugHint: 'Artikuldan avtomatik taklif qilinadi; o‘zgartirsangiz, shunday qoladi.',
         nameUz: 'Nomi (o‘zbekcha)',
         nameRu: 'Nomi (ruscha)',
+        nameEn: 'Inglizcha nomi',
         descriptionUz: 'Tavsif (o‘zbekcha)',
         descriptionRu: 'Tavsif (ruscha)',
         category: 'Kategoriya',
@@ -218,6 +220,7 @@ export const productsDict: Record<Locale, ProductsDict> = {
         slugHint: 'Подставляется из артикула; если изменить вручную, останется как есть.',
         nameUz: 'Название (узбекский)',
         nameRu: 'Название (русский)',
+        nameEn: 'Название на английском',
         descriptionUz: 'Описание (узбекский)',
         descriptionRu: 'Описание (русский)',
         category: 'Категория',

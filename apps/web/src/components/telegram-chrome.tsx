@@ -14,6 +14,9 @@ import {
   useTelegramTheme,
 } from '@/lib/telegram';
 
+/** `--mm-brand-red` (packages/ui tokens); Telegram takes a literal colour. */
+const BRAND_RED = '#a8121b';
+
 /**
  * Mounts Telegram's native chrome for the current page. Renders nothing.
  *
@@ -60,6 +63,13 @@ export function TelegramChrome() {
     const requested = requestFullscreenOnce(webApp);
     return requested ? undefined : armFullscreenOnFirstGesture(webApp);
   }, [webApp]);
+
+  // The home page's header is brand red up to the status bar; telling Telegram so makes it pick
+  // light status-bar icons there (and colours its own header outside fullscreen).
+  const home = pathname.split('/').filter(Boolean).length <= 1;
+  useEffect(() => {
+    webApp?.setHeaderColor?.(home ? BRAND_RED : 'bg_color');
+  }, [webApp, home]);
 
   // A MainButton left visible by a previous page of the same webview must not leak onto pages
   // that do not use it.

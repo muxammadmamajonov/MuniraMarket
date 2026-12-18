@@ -1,4 +1,5 @@
-import { isOrderStatus, type Locale, type OrderStatus } from '@muniramarket/contracts';
+import { isOrderStatus, type OrderStatus } from '@muniramarket/contracts';
+import type { Locale } from '@/i18n/locale';
 
 /** Orders per list page. The API allows more; 20 keeps the table scannable. */
 export const ORDERS_PAGE_SIZE = 20;

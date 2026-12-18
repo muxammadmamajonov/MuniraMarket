@@ -132,7 +132,7 @@ async function signIn(
 
 const RETURN_TO_MAX = 512;
 const STATE_RE = /^[A-Za-z0-9_-]{43}$/;
-const LOCALES = ['uz', 'ru'] as const;
+const LOCALES = ['uz', 'ru', 'en'] as const;
 
 /** A same-origin absolute path, or `/`. Never a scheme-relative or backslash path. */
 export function safeReturnTo(value: string | null | undefined): string {

@@ -105,6 +105,7 @@ describe('api contract', () => {
       product_id: null,
       name_uz: 'Non',
       name_ru: 'Хлеб',
+      name_en: null,
       image_url: null,
     };
     const group: OrderStatusGroup = 'delivering';

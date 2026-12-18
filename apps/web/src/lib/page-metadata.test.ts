@@ -26,7 +26,12 @@ describe('titledMetadata', () => {
     );
     expect(meta.alternates).toEqual({
       canonical: '/ru/catalog',
-      languages: { uz: '/uz/catalog', ru: '/ru/catalog', 'x-default': '/uz/catalog' },
+      languages: {
+        uz: '/uz/catalog',
+        ru: '/ru/catalog',
+        en: '/en/catalog',
+        'x-default': '/uz/catalog',
+      },
     });
     expect(meta.robots).toBeUndefined();
   });

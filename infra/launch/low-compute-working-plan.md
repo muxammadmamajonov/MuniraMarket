@@ -4,6 +4,18 @@ The Claude Code / host compute allowance (reported as 93.6 % used) is a property
 the account. Nothing in this repository or in a session can raise, reset or change it. This file
 only records how to spend what is left.
 
+## Shortcut: `pnpm check:changed`
+
+`pnpm check:changed` (script: `scripts/check-changed.mjs`) does rule 2 below for you. It reads
+`git status`, picks the packages with uncommitted changes (a change in `packages/contracts` or
+`packages/ui` also selects the packages that import it), runs `lint`, `typecheck` and `test` for
+each one **sequentially**, then `prettier --check` on the changed files. It needs no database,
+secret or network.
+
+- `pnpm check:changed --dry-run` prints the plan and runs nothing.
+- `pnpm check:changed --skip-tests` skips the tests.
+- `pnpm check:changed apps/admin` checks the named package directory only.
+
 ## Rules for the next runs
 
 1. **One job at a time.** No parallel agents, no parallel test runs (`pnpm -r` already runs

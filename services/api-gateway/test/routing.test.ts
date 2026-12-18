@@ -77,6 +77,7 @@ describe('isAllowed', () => {
   it('never exposes the maintenance routes publicly or to the apps', () => {
     for (const entrance of ['public', 'storefront', 'admin'] as const) {
       expect(isAllowed(entrance, 'POST', '/api/v1/internal/maintenance/cleanup')).toBe(false);
+      expect(isAllowed(entrance, 'POST', '/api/v1/internal/scheduler/yespos/sync')).toBe(false);
     }
   });
 
@@ -109,6 +110,7 @@ describe('isAllowed: scheduler entrance', () => {
       true,
     );
     expect(isAllowed('scheduler', 'POST', '/api/v1/internal/maintenance/cleanup')).toBe(true);
+    expect(isAllowed('scheduler', 'POST', '/api/v1/internal/scheduler/yespos/sync')).toBe(true);
     expect(isAllowed('scheduler', 'GET', '/api/v1/internal/scheduler/notifications/drain')).toBe(
       false,
     );

@@ -91,6 +91,7 @@ def make_order(status: OrderStatus = OrderStatus.NEW, **overrides: Any) -> Order
                 sku="DEMO-0001",
                 name_uz="Demo mahsulot",
                 name_ru="Демо товар",
+                name_en="Demo product",
                 unit=Unit.PIECE,
                 unit_price_uzs=25_000,
                 quantity=2,

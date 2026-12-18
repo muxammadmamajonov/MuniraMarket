@@ -210,6 +210,7 @@ const CategoryCreate = model({
   slug: required(Slug),
   name_uz: required(Name),
   name_ru: required(Name),
+  name_en: optional(nullable(Name)),
   parent_id: optional(nullable(uuid)),
   image_url: optional(ImageUrl),
   sort_order: optional(SortOrder, 0),
@@ -221,12 +222,13 @@ const CategoryUpdate = model(
     slug: optional(nullable(Slug)),
     name_uz: optional(nullable(Name)),
     name_ru: optional(nullable(Name)),
+    name_en: optional(nullable(Name)),
     parent_id: optional(nullable(uuid)),
     image_url: optional(ImageUrl),
     sort_order: optional(nullable(SortOrder)),
     is_active: optional(nullable(bool)),
   },
-  patchCheck(new Set(['parent_id', 'image_url'])),
+  patchCheck(new Set(['name_en', 'parent_id', 'image_url'])),
 );
 
 const ProductCreate = model(
@@ -236,6 +238,7 @@ const ProductCreate = model(
     category_id: required(uuid),
     name_uz: required(Name),
     name_ru: required(Name),
+    name_en: optional(nullable(Name)),
     description_uz: optional(Description),
     description_ru: optional(Description),
     unit: required(Unit),
@@ -263,6 +266,7 @@ const ProductUpdate = model(
     category_id: optional(nullable(uuid)),
     name_uz: optional(nullable(Name)),
     name_ru: optional(nullable(Name)),
+    name_en: optional(nullable(Name)),
     description_uz: optional(Description),
     description_ru: optional(Description),
     unit: optional(nullable(Unit)),
@@ -275,7 +279,14 @@ const ProductUpdate = model(
     is_active: optional(nullable(bool)),
   },
   patchCheck(
-    new Set(['description_uz', 'description_ru', 'old_price_uzs', 'stock_quantity', 'image_url']),
+    new Set([
+      'name_en',
+      'description_uz',
+      'description_ru',
+      'old_price_uzs',
+      'stock_quantity',
+      'image_url',
+    ]),
   ),
 );
 

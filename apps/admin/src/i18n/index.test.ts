@@ -1,5 +1,5 @@
-import { SUPPORTED_LOCALES } from '@muniramarket/contracts';
 import { describe, expect, it } from 'vitest';
+import { SUPPORTED_LOCALES } from './locale';
 import { formatMessage } from './format';
 import { getDictionary } from './index';
 

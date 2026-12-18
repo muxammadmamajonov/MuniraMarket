@@ -47,6 +47,26 @@ BEGIN
     problems := problems || 'mm_app has a column-level UPDATE grant on audit_log';
   END IF;
 
+  -- Order history: never deleted; the history tables are append-only (10-runtime-grants.sql).
+  IF has_table_privilege('mm_app', 'public.orders', 'DELETE')
+     OR has_table_privilege('mm_app', 'public.order_items', 'DELETE')
+     OR has_table_privilege('mm_app', 'public.order_status_history', 'DELETE')
+     OR has_table_privilege('mm_app', 'public.order_item_adjustments', 'DELETE') THEN
+    problems := problems || 'mm_app may DELETE order history';
+  END IF;
+  IF has_table_privilege('mm_app', 'public.order_status_history', 'UPDATE')
+     OR has_table_privilege('mm_app', 'public.order_item_adjustments', 'UPDATE') THEN
+    problems := problems || 'mm_app may UPDATE an append-only history table';
+  END IF;
+
+  -- The Neon Data API roles hold nothing on application tables (04-cleanup-authenticated-grants).
+  IF EXISTS (
+    SELECT FROM information_schema.role_table_grants
+    WHERE table_schema = 'public' AND grantee IN ('anonymous', 'authenticated')
+  ) THEN
+    problems := problems || 'anonymous/authenticated hold grants on public tables';
+  END IF;
+
   -- Default privileges for future tables stay at SELECT, INSERT.
   IF EXISTS (
     SELECT FROM pg_default_acl d

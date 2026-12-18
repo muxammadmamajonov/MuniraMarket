@@ -20,6 +20,7 @@ function node(slug: string, children: CategoryNode[] = []): CategoryNode {
     slug,
     name_uz: slug,
     name_ru: slug,
+    name_en: null,
     image_url: null,
     sort_order: 0,
     children,

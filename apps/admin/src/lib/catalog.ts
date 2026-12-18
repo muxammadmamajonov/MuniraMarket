@@ -1,12 +1,12 @@
 import type {
   AdminCategory,
   AdminProduct,
-  Locale,
   ProductCreateRequest,
   ProductUnit,
   ProductUpdateRequest,
 } from '@muniramarket/contracts';
 import { PRODUCT_UNITS } from '@muniramarket/contracts';
+import type { Locale } from '@/i18n/locale';
 import type { FieldKey } from '@/i18n/dictionaries/sections/shared';
 import { parseIntegerField } from './numbers';
 import { SKU_PATTERN, SLUG_PATTERN } from './slug';
@@ -113,6 +113,7 @@ export interface ProductFormValues {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string;
   description_uz: string;
   description_ru: string;
   category_id: string;
@@ -135,6 +136,7 @@ export function emptyProductForm(): ProductFormValues {
     slug: '',
     name_uz: '',
     name_ru: '',
+    name_en: '',
     description_uz: '',
     description_ru: '',
     category_id: '',
@@ -155,6 +157,7 @@ export function productToForm(product: AdminProduct): ProductFormValues {
     slug: product.slug,
     name_uz: product.name_uz,
     name_ru: product.name_ru,
+    name_en: product.name_en ?? '',
     description_uz: product.description_uz ?? '',
     description_ru: product.description_ru ?? '',
     category_id: product.category_id,
@@ -181,6 +184,8 @@ export function validateProductForm(values: ProductFormValues): FormProblems {
   };
   name('name_uz');
   name('name_ru');
+  const nameEn = values.name_en.trim();
+  if (nameEn.length > 255 || !singleLine(nameEn)) problems.name_en = 'invalid';
 
   if (values.sku.trim() === '') problems.sku = 'required';
   else if (!SKU_PATTERN.test(values.sku.trim())) problems.sku = 'invalid';
@@ -235,6 +240,7 @@ export function buildCreateRequest(values: ProductFormValues): ProductCreateRequ
     slug: values.slug.trim(),
     name_uz: values.name_uz.trim(),
     name_ru: values.name_ru.trim(),
+    name_en: orNull(values.name_en),
     description_uz: orNull(values.description_uz),
     description_ru: orNull(values.description_ru),
     category_id: values.category_id,

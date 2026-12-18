@@ -6,6 +6,7 @@
  * therefore hides its whole subtree and all products in it.
  */
 import type { Queryable } from '../db.ts';
+import { searchCondition } from '../domain/search.ts';
 
 export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
@@ -26,6 +27,7 @@ export interface CategoryNodeRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   children: CategoryNodeRecord[];
@@ -36,6 +38,7 @@ export interface CategoryRefRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
 }
 
 export interface ProductSummaryRecord {
@@ -44,6 +47,7 @@ export interface ProductSummaryRecord {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
   price_uzs: number;
   old_price_uzs: number | null;
@@ -67,17 +71,13 @@ export interface ProductPageRecord {
 
 // --- pure helpers --------------------------------------------------------------------------------
 
-/** Escape backslash, `%` and `_` so input matches literally under `ESCAPE '\'`. */
-export function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
-
 export interface CategoryRow {
   id: string;
   parent_id: string | null;
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
 }
@@ -99,6 +99,7 @@ export function buildCategoryTree(rows: readonly CategoryRow[]): CategoryNodeRec
       slug: row.slug,
       name_uz: row.name_uz,
       name_ru: row.name_ru,
+      name_en: row.name_en,
       image_url: row.image_url,
       sort_order: row.sort_order,
       children: nodes(row.id),
@@ -153,6 +154,7 @@ export function productSummaryColumns(alias = 'p'): string {
     `${alias}.sku`,
     `${alias}.name_uz`,
     `${alias}.name_ru`,
+    `${alias}.name_en`,
     `${alias}.unit::text AS unit`,
     `${alias}.price_uzs`,
     `${alias}.old_price_uzs`,
@@ -170,6 +172,7 @@ export function summaryFromRow(row: Record<string, unknown>): ProductSummaryReco
     sku: row['sku'] as string,
     name_uz: row['name_uz'] as string,
     name_ru: row['name_ru'] as string,
+    name_en: row['name_en'] as string | null,
     unit: row['unit'] as Unit,
     price_uzs: row['price_uzs'] as number,
     old_price_uzs: row['old_price_uzs'] as number | null,
@@ -193,7 +196,7 @@ export async function listCategoryTree(db: Queryable): Promise<CategoryNodeRecor
   const { rows } = await db.query<CategoryRow>(
     `WITH RECURSIVE ${VISIBLE_CATEGORY_CTE}
      SELECT c.id::text AS id, c.parent_id::text AS parent_id, c.slug, c.name_uz, c.name_ru,
-            c.image_url, c.sort_order
+            c.name_en, c.image_url, c.sort_order
        FROM categories c JOIN visible_category v ON v.id = c.id
       ORDER BY c.sort_order, c.name_uz, c.id`,
   );
@@ -204,6 +207,8 @@ export interface ListProductsOptions {
   categorySlug: string | null;
   query: string | null;
   inStockOnly: boolean;
+  /** Only products whose old price is above the current one (a discount). */
+  onSaleOnly?: boolean;
   sort: ProductSort;
   page: number;
   pageSize: number;
@@ -244,16 +249,18 @@ export async function listProducts(
   }
 
   if (options.query !== null) {
-    params.push(`%${escapeLike(options.query)}%`);
-    const n = params.length;
     conditions.push(
-      `(p.name_uz ILIKE $${n} ESCAPE '\\' OR p.name_ru ILIKE $${n} ESCAPE '\\' ` +
-        `OR p.sku ILIKE $${n} ESCAPE '\\')`,
+      searchCondition(
+        options.query,
+        ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku'],
+        (value) => `$${params.push(value)}`,
+      ),
     );
   }
   if (options.inStockOnly) {
     conditions.push('(p.stock_quantity IS NULL OR p.stock_quantity > p.safety_stock)');
   }
+  if (options.onSaleOnly === true) conditions.push('p.old_price_uzs > p.price_uzs');
 
   const where = conditions.join(' AND ');
   const counted = await db.query<{ total: number }>(
@@ -283,7 +290,8 @@ export async function getProductBySlug(
   const { rows } = await db.query(
     `WITH RECURSIVE ${VISIBLE_CATEGORY_CTE}
      SELECT ${productSummaryColumns()}, p.description_uz, p.description_ru, p.brand,
-            c.slug AS category_slug, c.name_uz AS category_name_uz, c.name_ru AS category_name_ru
+            c.slug AS category_slug, c.name_uz AS category_name_uz, c.name_ru AS category_name_ru,
+            c.name_en AS category_name_en
        FROM products p JOIN categories c ON c.id = p.category_id
       WHERE p.slug = $1 AND ${productIsVisible()}
       LIMIT 1`,
@@ -302,6 +310,7 @@ export async function getProductBySlug(
       slug: row['category_slug'] as string,
       name_uz: row['category_name_uz'] as string,
       name_ru: row['category_name_ru'] as string,
+      name_en: row['category_name_en'] as string | null,
     },
   };
 }

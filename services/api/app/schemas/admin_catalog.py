@@ -142,6 +142,7 @@ class CategoryCreateRequest(BaseModel):
     slug: Slug
     name_uz: Name
     name_ru: Name
+    name_en: Name | None = None
     parent_id: uuid.UUID | None = None
     image_url: ImageUrl = None
     sort_order: SortOrder = 0
@@ -149,11 +150,12 @@ class CategoryCreateRequest(BaseModel):
 
 
 class CategoryUpdateRequest(_PatchModel):
-    NULLABLE: ClassVar[frozenset[str]] = frozenset({"parent_id", "image_url"})
+    NULLABLE: ClassVar[frozenset[str]] = frozenset({"name_en", "parent_id", "image_url"})
 
     slug: Slug | None = None
     name_uz: Name | None = None
     name_ru: Name | None = None
+    name_en: Name | None = None
     # ``null`` moves the category to the top level.
     parent_id: uuid.UUID | None = None
     image_url: ImageUrl = None
@@ -167,6 +169,7 @@ class AdminCategory(BaseModel):
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     is_active: bool
@@ -184,6 +187,7 @@ class AdminCategory(BaseModel):
             slug=record.slug,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             image_url=record.image_url,
             sort_order=record.sort_order,
             is_active=record.is_active,
@@ -215,6 +219,7 @@ class ProductCreateRequest(BaseModel):
     category_id: uuid.UUID
     name_uz: Name
     name_ru: Name
+    name_en: Name | None = None
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit
@@ -241,7 +246,14 @@ class ProductUpdateRequest(_PatchModel):
     """``is_active`` cannot be set on an archived product: restore it first."""
 
     NULLABLE: ClassVar[frozenset[str]] = frozenset(
-        {"description_uz", "description_ru", "old_price_uzs", "stock_quantity", "image_url"}
+        {
+            "name_en",
+            "description_uz",
+            "description_ru",
+            "old_price_uzs",
+            "stock_quantity",
+            "image_url",
+        }
     )
 
     sku: Sku | None = None
@@ -249,6 +261,7 @@ class ProductUpdateRequest(_PatchModel):
     category_id: uuid.UUID | None = None
     name_uz: Name | None = None
     name_ru: Name | None = None
+    name_en: Name | None = None
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit | None = None
@@ -268,6 +281,7 @@ class AdminProduct(BaseModel):
     category_id: uuid.UUID
     name_uz: str
     name_ru: str
+    name_en: str | None
     description_uz: str | None
     description_ru: str | None
     unit: Unit
@@ -297,6 +311,7 @@ class AdminProduct(BaseModel):
             category_id=record.category_id,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             description_uz=record.description_uz,
             description_ru=record.description_ru,
             unit=record.unit,

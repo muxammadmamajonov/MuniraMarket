@@ -30,7 +30,20 @@ export enum SwapResult {
 }
 
 export type StoredRecord =
-  { kind: 'session'; data: SessionData } | { kind: 'tombstone'; rotatedTo: string };
+  | {
+      kind: 'session';
+      data: SessionData;
+      /** epoch seconds, when the store knows it */ expiresAt?: number;
+    }
+  | { kind: 'tombstone'; rotatedTo: string };
+
+/**
+ * The idle expiry is pushed forward at most this often per session (and never by less than a
+ * tenth of the idle TTL). Sliding on every request was one extra write transaction per API call;
+ * this keeps it to about one an hour while a session is in use. The idle window can therefore end
+ * up to this much earlier than "idle TTL after the last request", never later.
+ */
+export const SLIDE_MIN_INTERVAL_SECONDS = 3600;
 
 export const newToken = (): string => tokenUrlsafe(32);
 export const hashToken = (token: string): string => sha256Hex(token);
@@ -115,14 +128,20 @@ export class PostgresSessionStore {
   async get(tokenHash: string): Promise<StoredRecord | null> {
     const now = this.clock();
     const raw = await this.db.storeTx(async (client) => {
-      const { rows } = await client.query<{ record: unknown }>(
-        'SELECT record FROM auth_sessions WHERE token_hash = $1 AND expires_at > to_timestamp($2::float8)',
+      const { rows } = await client.query<{ record: unknown; expires_epoch: number | string }>(
+        `SELECT record, extract(epoch FROM expires_at)::float8 AS expires_epoch
+         FROM auth_sessions WHERE token_hash = $1 AND expires_at > to_timestamp($2::float8)`,
         [tokenHash, now],
       );
-      return rows[0]?.record ?? null;
+      const row = rows[0];
+      return row === undefined ? null : row;
     });
     if (raw === null) return null;
-    const record = decodeRecord(raw);
+    const record = decodeRecord(raw.record);
+    const expiresAt = Number(raw.expires_epoch);
+    if (record !== null && record.kind === 'session' && Number.isFinite(expiresAt)) {
+      record.expiresAt = expiresAt;
+    }
     if (record === null) {
       this.logger.warning('Discarding malformed session record');
       await this.delete(tokenHash);
@@ -234,6 +253,8 @@ interface Resolved {
   data: SessionData;
   liveHash: string;
   hashes: string[];
+  /** Current expiry of the live record (epoch seconds), if the store reported it. */
+  liveExpiresAt: number | null;
 }
 
 export interface SessionPolicy {
@@ -293,9 +314,15 @@ export class SessionManager {
         data: successor.data,
         liveHash: record.rotatedTo,
         hashes: [tokenHash, record.rotatedTo],
+        liveExpiresAt: successor.expiresAt ?? null,
       };
     }
-    return { data: record.data, liveHash: tokenHash, hashes: [tokenHash] };
+    return {
+      data: record.data,
+      liveHash: tokenHash,
+      hashes: [tokenHash],
+      liveExpiresAt: record.expiresAt ?? null,
+    };
   }
 
   /** Look the session up and slide its idle expiry. `null` if unknown or expired. */
@@ -308,7 +335,9 @@ export class SessionManager {
       return null;
     }
     const ttl = Math.min(this.policy.idleTtlSeconds, remaining);
-    if (!(await this.store.expire(resolved.liveHash, ttl))) return null; // deleted concurrently
+    if (shouldSlide(resolved.liveExpiresAt, this.now() + ttl, this.policy.idleTtlSeconds)) {
+      if (!(await this.store.expire(resolved.liveHash, ttl))) return null; // deleted concurrently
+    }
     return {
       token,
       data: resolved.data,
@@ -361,4 +390,15 @@ export class SessionManager {
   async revokeUser(userId: string): Promise<void> {
     await this.store.revokeUser(userId);
   }
+}
+
+/** Whether moving the expiry from `current` to `target` is worth a write (see SLIDE_MIN_INTERVAL_SECONDS). */
+export function shouldSlide(
+  current: number | null,
+  target: number,
+  idleTtlSeconds: number,
+): boolean {
+  if (current === null) return true;
+  const step = Math.min(SLIDE_MIN_INTERVAL_SECONDS, Math.max(1, Math.floor(idleTtlSeconds / 10)));
+  return target - current >= step;
 }
