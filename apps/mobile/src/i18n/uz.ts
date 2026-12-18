@@ -9,7 +9,7 @@ export const uz = {
     searchPlaceholder: 'Mahsulotlarni qidirish',
     categories: 'Kategoriyalar',
     seeAll: 'Hammasi',
-    delivery: 'Toshkent bo‘ylab yetkazib berish',
+    delivery: 'Yandex kuryeri olib keladi',
   },
   catalog: {
     title: 'Katalog',

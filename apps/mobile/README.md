@@ -4,9 +4,8 @@ The shopper app for MuniraMarket, built with Expo (SDK 58), Expo Router and Type
 is a fast, native-feeling catalog with a cart on the device. Orders are still placed on the
 website.
 
-Screenshots of Home, Catalog, Product and Cart go in `docs/screenshots/` once the app has been
-run in a simulator (the first build could not finish on the development machine; see the pull
-request notes).
+Checked in the iOS Simulator (iPhone 17, iOS 27.2) against production data: home, category,
+product, cart and the language switch. Android has not been run yet.
 
 ## What phase 1 covers
 
@@ -79,6 +78,8 @@ pnpm start     # Metro only, for an already installed development build
 
 `ios/` and `android/` are generated (Continuous Native Generation) and git-ignored; configure
 native settings in `app.config.ts`, never by editing those folders.
+
+Run `pnpm ios` without `CI=1`: in CI mode Metro does not watch files, so edits never reload.
 
 If `pod install` fails with `Unicode Normalization not appropriate for ASCII-8BIT`, run it with a
 UTF-8 locale: `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`.

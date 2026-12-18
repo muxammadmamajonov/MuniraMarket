@@ -11,7 +11,7 @@ export const ru: Dictionary = {
     searchPlaceholder: 'Поиск товаров',
     categories: 'Категории',
     seeAll: 'Все',
-    delivery: 'Доставка по Ташкенту',
+    delivery: 'Привезёт курьер Яндекса',
   },
   catalog: {
     title: 'Каталог',

@@ -11,7 +11,7 @@ export const en: Dictionary = {
     searchPlaceholder: 'Search products',
     categories: 'Categories',
     seeAll: 'See all',
-    delivery: 'Delivery across Tashkent',
+    delivery: 'Delivered by Yandex courier',
   },
   catalog: {
     title: 'Catalog',
@@ -50,7 +50,7 @@ export const en: Dictionary = {
     emptyHint: 'Add products from the catalog',
     goToCatalog: 'Go to catalog',
     total: 'Total',
-    items: '{count} items',
+    items: 'Items: {count}',
     order: 'Place order',
     orderNote:
       'Orders are placed on muniramarket.uz. The app cart is not transferred to the website yet.',

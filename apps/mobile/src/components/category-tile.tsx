@@ -1,5 +1,5 @@
 import type { CategoryNode } from '@muniramarket/contracts';
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
@@ -12,19 +12,20 @@ export function CategoryTile({ category, width }: { category: CategoryNode; widt
   const palette = usePalette();
   const { name } = useFormat();
   const title = name(category);
+  const router = useRouter();
+  // A plain Pressable, not `Link asChild`: the Slot drops a style function, and with it the width.
   return (
-    <Link href={{ pathname: '/category/[slug]', params: { slug: category.slug } }} asChild>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={title}
-        style={({ pressed }) => [styles.tile, { width, opacity: pressed ? 0.8 : 1 }]}
-      >
-        <PhotoTile url={category.image_url} size="sm" />
-        <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
-          {title}
-        </Text>
-      </Pressable>
-    </Link>
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={title}
+      onPress={() => router.push({ pathname: '/category/[slug]', params: { slug: category.slug } })}
+      style={({ pressed }) => [styles.tile, { width, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <PhotoTile url={category.image_url} size="sm" />
+      <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
+        {title}
+      </Text>
+    </Pressable>
   );
 }
 

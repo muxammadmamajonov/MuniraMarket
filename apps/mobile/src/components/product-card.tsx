@@ -1,5 +1,5 @@
 import type { ProductSummary } from '@muniramarket/contracts';
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
@@ -22,6 +22,7 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
   const old = previousPrice(product);
   const stock = stockState(product);
   const title = name(product);
+  const router = useRouter();
 
   const stockLine =
     stock.kind === 'out'
@@ -32,49 +33,50 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
 
   return (
     <View style={[styles.card, width === undefined ? styles.flex : { width }]}>
-      <Link href={{ pathname: '/product/[slug]', params: { slug: product.slug } }} asChild>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={`${title}, ${price(product.price_uzs)}`}
-          style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-        >
-          <PhotoTile url={product.image_url} style={!product.in_stock && styles.dimmed} />
-          <View style={styles.body}>
-            <View style={styles.priceRow}>
-              <Text
-                style={[styles.price, { color: old !== null ? palette.brandText : palette.text }]}
-                numberOfLines={1}
-              >
-                {price(product.price_uzs)}
-              </Text>
-              {old !== null && (
-                <Text style={[styles.old, { color: palette.textMuted }]} numberOfLines={1}>
-                  {price(old)}
-                </Text>
-              )}
-            </View>
-            <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
-              {title}
-            </Text>
+      {/* A plain Pressable, not `Link asChild`: the Slot drops a style function, so the pressed
+          feedback (and any size set there) would be lost. */}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${title}, ${price(product.price_uzs)}`}
+        onPress={() => router.push({ pathname: '/product/[slug]', params: { slug: product.slug } })}
+        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+      >
+        <PhotoTile url={product.image_url} style={!product.in_stock && styles.dimmed} />
+        <View style={styles.body}>
+          <View style={styles.priceRow}>
             <Text
-              style={[
-                styles.meta,
-                {
-                  color:
-                    stock.kind === 'out'
-                      ? palette.danger
-                      : stock.kind === 'low'
-                        ? palette.warning
-                        : palette.textMuted,
-                },
-              ]}
+              style={[styles.price, { color: old !== null ? palette.brandText : palette.text }]}
               numberOfLines={1}
             >
-              {stockLine}
+              {price(product.price_uzs)}
             </Text>
+            {old !== null && (
+              <Text style={[styles.old, { color: palette.textMuted }]} numberOfLines={1}>
+                {price(old)}
+              </Text>
+            )}
           </View>
-        </Pressable>
-      </Link>
+          <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
+            {title}
+          </Text>
+          <Text
+            style={[
+              styles.meta,
+              {
+                color:
+                  stock.kind === 'out'
+                    ? palette.danger
+                    : stock.kind === 'low'
+                      ? palette.warning
+                      : palette.textMuted,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {stockLine}
+          </Text>
+        </View>
+      </Pressable>
       {/* Outside the link so pressing it never opens the product. */}
       <View style={styles.control}>
         <CardCartControl product={product} />
