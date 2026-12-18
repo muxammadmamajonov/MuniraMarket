@@ -148,9 +148,7 @@ test('sold-out cards cannot be added to the cart', async ({ page }) => {
   }
 });
 
-test('the home page fits a 320px phone: no sideways scroll, equal cards', async ({
-  page,
-}) => {
+test('the home page fits a 320px phone: no sideways scroll, equal cards', async ({ page }) => {
   await page.route(/^https:\/\/([^/]+\.)?telegram\.org\//, (route) => route.abort());
   // Signed out without spending the API's shared session-read budget.
   await page.route('**/api/v1/auth/session', (route) =>
