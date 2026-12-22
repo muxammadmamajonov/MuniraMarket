@@ -4,6 +4,11 @@ export const uz: Dictionary = {
   meta: {
     title: 'MuniraMarket',
     description: 'Toshkentda oziq-ovqat mahsulotlarini yetkazib berish.',
+    homeTitle: 'Toshkentda oziq-ovqat yetkazib berish · MuniraMarket',
+    productDescription:
+      '{name}: {price}. {category}. Toshkent bo‘ylab yetkazib beramiz, to‘lov mahsulotni olganda.',
+    categoryDescription:
+      '{name}: narxlar va mavjud mahsulotlar. Toshkent bo‘ylab yetkazib beramiz.',
   },
   nav: {
     home: 'Bosh sahifa',
@@ -15,13 +20,13 @@ export const uz: Dictionary = {
     profile: 'Profil',
     tabBar: 'Bo‘limlar',
     cartWithCount: 'Savat: {count} ta mahsulot',
+    skipToContent: 'Asosiy qismga o‘tish',
   },
   home: {
     title: 'MuniraMarket',
     tagline: 'Yangi oziq-ovqat mahsulotlari eshigingizgacha.',
     categoriesHeading: 'Kategoriyalar',
     seeAll: 'Hammasi',
-    newestHeading: 'Yangi mahsulotlar',
     emptyTitle: 'Katalog hozircha bo‘sh',
     emptyHint: 'Mahsulotlar tez orada qo‘shiladi. Keyinroq qaytib ko‘ring.',
     info: {
@@ -30,6 +35,12 @@ export const uz: Dictionary = {
       courierTitle: 'Yandex kuryeri olib keladi',
       courierText: 'Yetkazish narxini buyurtmani qabul qilganingizda kuryerga to‘laysiz.',
     },
+    deals: {
+      title: 'Chegirmalar',
+      emptyTitle: 'Hozircha chegirma yo‘q',
+      emptyHint: 'Chegirmali mahsulotlar paydo bo‘lganda shu yerda ko‘rinadi.',
+    },
+    scrollTop: 'Yuqoriga',
   },
   address: {
     heading: 'Yetkazish manzili',
@@ -90,6 +101,7 @@ export const uz: Dictionary = {
       price_asc: 'Avval arzonlari',
       price_desc: 'Avval qimmatlari',
       name: 'Nomi bo‘yicha',
+      relevance: 'Eng mosi',
     },
     productsCount: 'Mahsulotlar: {count}',
     emptyCategory: 'Bu kategoriyada hozircha mahsulot yo‘q.',
@@ -116,8 +128,10 @@ export const uz: Dictionary = {
     inStock: 'Mavjud',
     outOfStock: 'Tugagan',
     lowStock: 'Faqat {count} ta qoldi',
+    lowStockWeight: 'Faqat {weight} qoldi',
     priceCurrentLabel: 'Narxi',
     priceOldLabel: 'Eski narxi',
+    illustrativePhoto: 'Rasm namunaviy',
     quantity: 'Miqdor',
     decrease: 'Kamaytirish',
     increase: 'Ko‘paytirish',
@@ -127,6 +141,8 @@ export const uz: Dictionary = {
     added: 'Savatga qo‘shildi',
     viewCart: 'Savatni ochish',
     maxPerOrder: 'Bir buyurtmada ko‘pi bilan {count} ta.',
+    maxPerOrderWeight: 'Bir buyurtmada ko‘pi bilan {weight}.',
+    chooseWeight: 'Og‘irlikni tanlang',
     errors: {
       productInactive: 'Bu mahsulot hozir sotuvda yo‘q.',
       insufficientStock: 'Omborda yetarli emas. Mavjud: {available}.',
@@ -289,7 +305,7 @@ export const uz: Dictionary = {
       street: 'Ko‘cha',
       house: 'Uy',
       apartment: 'Xonadon',
-      entrance: 'Kirish',
+      entrance: 'Podyezd',
       floor: 'Qavat',
       landmark: 'Mo‘ljal',
       recipientHeading: 'Qabul qiluvchi',
@@ -300,7 +316,7 @@ export const uz: Dictionary = {
       cancelReasonHeading: 'Bekor qilish sababi',
       cancelledNotice: 'Bu buyurtma bekor qilingan.',
       productRemoved: 'Mahsulot katalogdan olingan',
-      lineAdjusted: 'Do‘konda yetmadi: {original} {unit} edi',
+      lineAdjusted: 'Do‘konda yetmadi: {original} edi',
     },
     cancel: {
       button: 'Buyurtmani bekor qilish',
@@ -435,6 +451,10 @@ export const uz: Dictionary = {
     statusText: 'Holat o‘zgarganda Telegram’da xabar olasiz. Barcha buyurtmalar “Buyurtmalarim”da.',
     phoneTitle: 'Telefon raqami',
     phoneText: 'Raqam profilda Telegram orqali bir marta tasdiqlanadi va kerak bo‘lsa yangilanadi.',
+    photosTitle: 'Suratlar haqida',
+    photosText:
+      'Ba’zi mahsulotlarda mahsulotning o‘z surati, ba’zilarida esa shu turdagi mahsulotning namunaviy rasmi turadi. Qadoq ko‘rinishi farq qilishi mumkin.',
+    photosLink: 'Surat mualliflari va litsenziyalar',
     languageTitle: 'Til',
     languageText: 'Tilni Profil bo‘limida o‘zgartiring — bot ham shu tilda yozadi.',
   },
@@ -573,6 +593,7 @@ export const uz: Dictionary = {
   },
   pageTitles: {
     catalog: 'Katalog',
+    deals: 'Chegirmalar',
     search: 'Qidiruv',
     cart: 'Savat',
     checkout: 'Buyurtma',
@@ -593,7 +614,6 @@ export const uz: Dictionary = {
     label: 'Til',
     uz: 'O‘zbekcha',
     ru: 'Русский',
-    uzShort: 'UZ',
-    ruShort: 'RU',
+    en: 'English',
   },
 };

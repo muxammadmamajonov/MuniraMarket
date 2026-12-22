@@ -92,6 +92,8 @@ Name = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME_LENGTH),
     AfterValidator(_single_line),
 ]
+# Grams per step of goods sold by weight (ADR 0020).
+WeightStep = Annotated[int, Field(ge=10, le=1000)]
 Description = Annotated[
     Annotated[
         str,
@@ -142,6 +144,7 @@ class CategoryCreateRequest(BaseModel):
     slug: Slug
     name_uz: Name
     name_ru: Name
+    name_en: Name | None = None
     parent_id: uuid.UUID | None = None
     image_url: ImageUrl = None
     sort_order: SortOrder = 0
@@ -149,11 +152,12 @@ class CategoryCreateRequest(BaseModel):
 
 
 class CategoryUpdateRequest(_PatchModel):
-    NULLABLE: ClassVar[frozenset[str]] = frozenset({"parent_id", "image_url"})
+    NULLABLE: ClassVar[frozenset[str]] = frozenset({"name_en", "parent_id", "image_url"})
 
     slug: Slug | None = None
     name_uz: Name | None = None
     name_ru: Name | None = None
+    name_en: Name | None = None
     # ``null`` moves the category to the top level.
     parent_id: uuid.UUID | None = None
     image_url: ImageUrl = None
@@ -167,6 +171,7 @@ class AdminCategory(BaseModel):
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     is_active: bool
@@ -184,6 +189,7 @@ class AdminCategory(BaseModel):
             slug=record.slug,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             image_url=record.image_url,
             sort_order=record.sort_order,
             is_active=record.is_active,
@@ -215,9 +221,12 @@ class ProductCreateRequest(BaseModel):
     category_id: uuid.UUID
     name_uz: Name
     name_ru: Name
+    name_en: Name | None = None
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit
+    # Sold by weight in steps of this many grams (stock is then grams); null: by the piece.
+    weight_step_g: WeightStep | None = None
     price_uzs: Price
     old_price_uzs: Price | None = Field(default=None, description="null, or above price_uzs")
     stock_quantity: Stock | None = None
@@ -234,6 +243,8 @@ class ProductCreateRequest(BaseModel):
     def _old_price_above_price(self) -> Self:
         if self.old_price_uzs is not None and self.old_price_uzs <= self.price_uzs:
             raise ValueError("old_price_uzs must be above price_uzs")
+        if self.weight_step_g is not None and self.unit is not Unit.KG:
+            raise ValueError("weight_step_g needs unit kg")
         return self
 
 
@@ -241,7 +252,15 @@ class ProductUpdateRequest(_PatchModel):
     """``is_active`` cannot be set on an archived product: restore it first."""
 
     NULLABLE: ClassVar[frozenset[str]] = frozenset(
-        {"description_uz", "description_ru", "old_price_uzs", "stock_quantity", "image_url"}
+        {
+            "name_en",
+            "description_uz",
+            "description_ru",
+            "old_price_uzs",
+            "weight_step_g",
+            "stock_quantity",
+            "image_url",
+        }
     )
 
     sku: Sku | None = None
@@ -249,9 +268,11 @@ class ProductUpdateRequest(_PatchModel):
     category_id: uuid.UUID | None = None
     name_uz: Name | None = None
     name_ru: Name | None = None
+    name_en: Name | None = None
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit | None = None
+    weight_step_g: WeightStep | None = None
     price_uzs: Price | None = None
     old_price_uzs: Price | None = None
     stock_quantity: Stock | None = None
@@ -268,9 +289,12 @@ class AdminProduct(BaseModel):
     category_id: uuid.UUID
     name_uz: str
     name_ru: str
+    name_en: str | None
     description_uz: str | None
     description_ru: str | None
     unit: Unit
+    # Grams per step when sold by weight (stock is then grams); null: by the piece.
+    weight_step_g: int | None
     price_uzs: int
     old_price_uzs: int | None
     # Physical stock; null = stock is not tracked for this product.
@@ -297,14 +321,18 @@ class AdminProduct(BaseModel):
             category_id=record.category_id,
             name_uz=record.name_uz,
             name_ru=record.name_ru,
+            name_en=record.name_en,
             description_uz=record.description_uz,
             description_ru=record.description_ru,
             unit=record.unit,
+            weight_step_g=record.weight_step_g,
             price_uzs=record.price_uzs,
             old_price_uzs=record.old_price_uzs,
             stock_quantity=record.stock_quantity,
             safety_stock=record.safety_stock,
-            sellable_quantity=sellable_quantity(record.stock_quantity, record.safety_stock),
+            sellable_quantity=sellable_quantity(
+                record.stock_quantity, record.safety_stock, record.weight_step_g
+            ),
             image_url=record.image_url,
             sort_order=record.sort_order,
             is_active=record.is_active,

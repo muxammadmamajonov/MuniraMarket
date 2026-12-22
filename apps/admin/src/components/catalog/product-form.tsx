@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminCategoryList, AdminProduct, ProductUnit } from '@muniramarket/contracts';
-import { PRODUCT_UNITS } from '@muniramarket/contracts';
+import { PRODUCT_UNITS, formatWeight } from '@muniramarket/contracts';
 import {
   Button,
   EmptyState,
@@ -21,6 +21,7 @@ import { FORM_LEVEL, fieldErrorsFrom } from '@/lib/api/field-errors';
 import { jsonInit, request } from '@/lib/api/request';
 import { isImagePreviewEnabled } from '@/lib/config';
 import {
+  WEIGHT_STEPS,
   buildCreateRequest,
   buildUpdateRequest,
   categoryTree,
@@ -30,6 +31,7 @@ import {
   localName,
   productToForm,
   validateProductForm,
+  withSale,
   type ProductFormValues,
 } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
@@ -105,6 +107,12 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
     setNotice(null);
   };
 
+  const setSale = (change: Parameters<typeof withSale>[1]) => {
+    setValues((previous) => withSale(previous, change));
+    setNotice(null);
+  };
+  const byWeight = values.weight_step !== '';
+
   const errorFor = (key: FieldKey): string | null => {
     const problem = problems[key];
     if (problem === 'required' && key !== 'category_id' && key !== 'unit') {
@@ -133,9 +141,11 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
   // What the storefront may sell: physical stock minus the units kept for walk-in shoppers.
   const stockNow = parseIntegerField(values.stock, { min: 0, max: 1e6 });
   const safetyNow = parseIntegerField(values.safety, { min: 0, max: 1e6 });
+  const sellable = (amount: number) =>
+    byWeight ? formatWeight(amount, locale) : formatCount(amount);
   const sellableLabel =
     typeof stockNow === 'number'
-      ? formatCount(Math.max(stockNow - (typeof safetyNow === 'number' ? safetyNow : 0), 0))
+      ? sellable(Math.max(stockNow - (typeof safetyNow === 'number' ? safetyNow : 0), 0))
       : dict.products.stockUntracked;
   const imageUrl = values.image_url.trim();
   // The admin CSP forbids external images, so the URL is never handed to the preview until image
@@ -387,6 +397,23 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 />
               </fieldset>
             </div>
+            <TextField
+              label={copy.fields.nameEn}
+              optionalLabel={dict.common.optional}
+              error={errorFor('name_en')}
+              testId="product-name-en"
+              input={{
+                type: 'text',
+                lang: 'en',
+                maxLength: 255,
+                value: values.name_en,
+                name: 'name_en',
+                onChange: (event) => {
+                  clearServer('name_en');
+                  set('name_en', event.target.value);
+                },
+              }}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-2">
                 <SelectField
@@ -413,11 +440,26 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
               <SelectField
                 label={copy.fields.unit}
                 value={values.unit}
-                onChange={(value) => set('unit', value as ProductUnit)}
+                onChange={(value) => setSale({ unit: value as ProductUnit })}
                 options={unitOptions}
                 error={errorFor('unit')}
                 testId="product-unit"
               />
+              {values.unit === 'kg' ? (
+                <SelectField
+                  label={copy.fields.weightStep}
+                  value={values.weight_step}
+                  onChange={(value) => setSale({ weight_step: value })}
+                  options={[
+                    { value: '', label: copy.fields.weightStepNone },
+                    ...WEIGHT_STEPS.map((step) => ({
+                      value: String(step),
+                      label: formatWeight(step, locale),
+                    })),
+                  ]}
+                  testId="product-weight-step"
+                />
+              ) : null}
             </div>
           </section>
 
@@ -454,9 +496,13 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 }}
               />
               <TextField
-                label={copy.fields.stock}
+                label={byWeight ? `${copy.fields.stock} (${dict.units.g})` : copy.fields.stock}
                 optionalLabel={dict.common.optional}
-                hint={copy.fields.stockHint}
+                hint={
+                  byWeight && typeof stockNow === 'number'
+                    ? formatWeight(stockNow, locale)
+                    : copy.fields.stockHint
+                }
                 error={errorFor('stock_quantity')}
                 testId="stock-input"
                 input={{
@@ -468,7 +514,11 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 }}
               />
               <TextField
-                label={copy.fields.safetyStock}
+                label={
+                  byWeight
+                    ? `${copy.fields.safetyStock} (${dict.units.g})`
+                    : copy.fields.safetyStock
+                }
                 optionalLabel={dict.common.optional}
                 hint={formatMessage(copy.fields.safetyStockHint, {
                   sellable: sellableLabel,

@@ -40,12 +40,14 @@ async def add_category(
     sort_order: int = 0,
     name_uz: str | None = None,
     name_ru: str | None = None,
+    name_en: str | None = None,
 ) -> Category:
     category = Category(
         slug=slug,
         parent_id=parent.id if parent else None,
         name_uz=name_uz or f"Demo {slug}",
         name_ru=name_ru or f"Демо {slug}",
+        name_en=name_en,
         sort_order=sort_order,
         is_active=is_active,
     )
@@ -63,6 +65,7 @@ async def add_product(
     sku: str | None = None,
     name_uz: str | None = None,
     name_ru: str | None = None,
+    name_en: str | None = None,
     price: int = 10_000,
     old_price: int | None = None,
     stock: int | None = None,
@@ -76,6 +79,7 @@ async def add_product(
         sku=sku or f"DEMO-{slug}",
         name_uz=name_uz or f"Demo {slug}",
         name_ru=name_ru or f"Демо {slug}",
+        name_en=name_en,
         unit=Unit.PIECE,
         price_uzs=price,
         old_price_uzs=old_price,

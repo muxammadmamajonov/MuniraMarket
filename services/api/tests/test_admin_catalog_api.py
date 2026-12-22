@@ -251,6 +251,7 @@ async def test_create_category(client: httpx.AsyncClient, catalog: RecordingRepo
             "slug": " sut-mahsulotlari ",
             "name_uz": " Sut mahsulotlari ",
             "name_ru": "Молочные продукты",
+            "name_en": " Dairy ",
             "parent_id": str(CATEGORY_ID),
             "image_url": "",
         },
@@ -263,6 +264,7 @@ async def test_create_category(client: httpx.AsyncClient, catalog: RecordingRepo
         "slug": "sut-mahsulotlari",
         "name_uz": "Sut mahsulotlari",
         "name_ru": "Молочные продукты",
+        "name_en": "Dairy",
         "parent_id": CATEGORY_ID,
         "image_url": None,
         "sort_order": 0,
@@ -280,6 +282,15 @@ async def test_patch_category_sends_only_given_fields(
     assert args == (CATEGORY_ID, {"parent_id": None})
 
 
+@pytest.mark.parametrize("path", [f"{CATEGORIES}/{CATEGORY_ID}", f"{PRODUCTS}/{PRODUCT_ID}"])
+async def test_the_english_name_can_be_cleared(
+    client: httpx.AsyncClient, catalog: RecordingRepository, path: str
+) -> None:
+    response = await client.patch(path, json={"name_en": None})
+    assert response.status_code == 200, response.text
+    assert catalog.last()[1][1] == {"name_en": None}
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -293,6 +304,8 @@ async def test_patch_category_sends_only_given_fields(
         {"name_uz": "Mevalar\u202e"},
         {"name_ru": "Mevalar\u200b"},
         {"name_ru": "\ufeffMevalar"},
+        {"name_en": ""},
+        {"name_en": "x" * 256},
         {"sort_order": 100_001},
         {"image_url": "http://cdn.example.com/a.png"},
         {"image_url": "https://192.168.1.1/a.png"},
@@ -345,6 +358,7 @@ async def test_create_product(client: httpx.AsyncClient, catalog: RecordingRepos
     assert values["description_uz"] == "Bir\nIkki\tuch"
     assert values["description_ru"] is None
     assert values["unit"] is Unit.KG
+    assert values["name_en"] is None
     assert values["stock_quantity"] == 0
     assert values["is_active"] is True
 
@@ -365,6 +379,8 @@ async def test_create_product(client: httpx.AsyncClient, catalog: RecordingRepos
         {"sort_order": -100_001},
         {"unit": "box"},
         {"name_ru": "x" * 256},
+        {"name_en": "   "},
+        {"name_en": "two\nlines"},
         {"description_uz": "x" * 5001},
         {"description_uz": "bad\x00"},
         {"name_uz": "Olma\u202egnp.exe"},

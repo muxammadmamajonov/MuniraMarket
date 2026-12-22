@@ -82,6 +82,7 @@ describe.skipIf(!hasDatabase)('orders', () => {
       price: 25_000,
       stock: 10,
       sku: 'DEMO-0100',
+      nameEn: 'Demo tracked (en)',
     });
     const untracked = await addProduct(db, category, 'untracked', {
       price: 10_000,
@@ -176,7 +177,9 @@ describe.skipIf(!hasDatabase)('orders', () => {
       sku: 'DEMO-0100',
       name_uz: 'Demo tracked',
       name_ru: 'Демо tracked',
+      name_en: 'Demo tracked (en)',
       unit: 'piece',
+      weighed: false,
       unit_price_uzs: 25_000,
       quantity: 2,
       line_total_uzs: 50_000,

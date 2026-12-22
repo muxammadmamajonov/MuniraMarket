@@ -4,7 +4,7 @@
  * control characters are rejected, exactly like the Pydantic models.
  */
 import { createHash } from 'node:crypto';
-import { MAX_LINE_QUANTITY } from '../../domain/cart.ts';
+import { MAX_LINE_WEIGHT_G } from '../../domain/cart.ts';
 import { PHONE_MESSAGE, normalizeUzPhone } from '../../domain/checkout.ts';
 import { ORDER_STATUSES, ORDER_STATUS_GROUPS } from '../../domain/orderStatus.ts';
 import {
@@ -67,7 +67,8 @@ const floor = optionalText(8, singleLine);
 const landmark = optionalText(200, singleLine);
 const comment = optionalText(500, multiLine);
 const reason = text(3, 300, multiLine);
-const quantity = int({ ge: 1, le: MAX_LINE_QUANTITY });
+/** Pieces (at most 99: the cart checks it, knowing the product) or grams. */
+const quantity = int({ ge: 1, le: MAX_LINE_WEIGHT_G });
 
 export const COORDINATE_DECIMALS = 6;
 
@@ -120,7 +121,7 @@ export const cancelOrderRequest = model({ reason });
 /** Lower one order line because the goods are not there (ADR 0018). */
 export const orderItemAdjustRequest = model({
   // The line's new quantity: 0 (none left) up to its current quantity; never more.
-  quantity: int({ ge: 0, le: MAX_LINE_QUANTITY }),
+  quantity: int({ ge: 0, le: MAX_LINE_WEIGHT_G }),
   // Why (shown in the back office only, never to the customer).
   reason,
   // true: the product's stock becomes 0; false: the difference goes back to stock.
@@ -238,7 +239,9 @@ export const productQuery = {
   // Trimmed before validation, so "  a " is too short and "  milk  " searches for "milk".
   q: nullable(str({ strip: true, min: 2, max: 100 })),
   in_stock: withDefault(bool(), false),
-  sort: withDefault(oneOf(PRODUCT_SORTS), 'newest'),
+  on_sale: withDefault(bool(), false),
+  // Absent: best match for a search, newest otherwise.
+  sort: withDefault(nullable(oneOf(PRODUCT_SORTS)), null),
   page: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE }), 1),
   page_size: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE_SIZE }), CATALOG_DEFAULT_PAGE_SIZE),
 };

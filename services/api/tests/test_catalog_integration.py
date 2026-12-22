@@ -124,6 +124,7 @@ async def searchable(session_factory: SessionFactory) -> Category:
         sku="DEMO-0001",
         name_uz="Demo Olma",
         name_ru="Демо Яблоко",
+        name_en="Demo Gala apples",
     )
     await add_product(
         session_factory,
@@ -156,6 +157,13 @@ async def test_search_matches_russian_name_case_insensitively(
     api: httpx.AsyncClient, searchable: Category
 ) -> None:
     for query in ("яблоко", "ЯБЛОКО", "Яблок", "блок"):
+        assert slugs(await products(api, q=query)) == ["apple"], query
+
+
+async def test_search_matches_english_name_case_insensitively(
+    api: httpx.AsyncClient, searchable: Category
+) -> None:
+    for query in ("gala", "GALA APP", "apples"):
         assert slugs(await products(api, q=query)) == ["apple"], query
 
 
@@ -354,7 +362,7 @@ async def test_equal_keys_are_ordered_by_id_so_pages_never_overlap(
 
 
 async def test_product_detail(api: httpx.AsyncClient, session_factory: SessionFactory) -> None:
-    category = await add_category(session_factory, "detail-cat")
+    category = await add_category(session_factory, "detail-cat", name_en="Detail category")
     product = await add_product(
         session_factory,
         category,
@@ -386,6 +394,7 @@ async def test_product_detail(api: httpx.AsyncClient, session_factory: SessionFa
         "slug": "detail-cat",
         "name_uz": "Demo detail-cat",
         "name_ru": "Демо detail-cat",
+        "name_en": "Detail category",
     }
     assert body["category_id"] == str(category.id)
 

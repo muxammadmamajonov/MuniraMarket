@@ -5,11 +5,9 @@ import { toneFor } from '@/lib/placeholder';
 import { ProductImage } from './product-image';
 
 describe('ProductImage', () => {
-  it('shows the tinted monogram of the name when there is no image', () => {
+  it('shows a tinted tile when there is no image', () => {
     render(<ProductImage src={null} name="Pomidor" toneKey="cat-1" />);
-    const monogram = screen.getByTestId('monogram');
-    expect(monogram).toHaveTextContent('P');
-    expect(monogram).toHaveClass(`mm-tone-${String(toneFor('cat-1'))}`);
+    expect(screen.getByTestId('no-photo')).toHaveClass(`mm-tone-${String(toneFor('cat-1'))}`);
     expect(screen.getByRole('img', { name: 'Pomidor' })).toBeInTheDocument();
   });
 
@@ -20,7 +18,7 @@ describe('ProductImage', () => {
         <ProductImage src={null} name="Banan" toneKey="cat-7" />
       </>,
     );
-    const [first, second] = screen.getAllByTestId('monogram');
+    const [first, second] = screen.getAllByTestId('no-photo');
     expect(first?.dataset['tone']).toBe(second?.dataset['tone']);
   });
 
@@ -30,7 +28,7 @@ describe('ProductImage', () => {
       'src',
       'https://cdn.example/olma.jpg',
     );
-    expect(screen.queryByTestId('monogram')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('no-photo')).not.toBeInTheDocument();
   });
 
   it('fades the photo in once it has loaded, then keeps it', () => {
@@ -88,10 +86,10 @@ describe('ProductImage', () => {
     );
   });
 
-  it('falls back to the monogram when the photo fails to load', () => {
+  it('falls back to the tinted tile when the photo fails to load', () => {
     render(<ProductImage src="https://cdn.example/broken.jpg" name="Olma" toneKey="c" />);
     fireEvent.error(screen.getByRole('img', { name: 'Olma' }));
-    expect(screen.getByTestId('monogram')).toHaveTextContent('O');
+    expect(screen.getByTestId('no-photo')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Olma' })).toHaveAttribute(
       'data-testid',
       'image-placeholder',

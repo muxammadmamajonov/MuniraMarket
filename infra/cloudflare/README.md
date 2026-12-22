@@ -131,7 +131,8 @@ The gateway keeps a Cloudflare Cron Trigger `* * * * *` in deployed modes (ADR 0
 Neon Function Trigger). A Free-plan invocation has 10 ms of CPU, so each tick only signs (ADR 0003,
 empty actor, key id `SCHEDULER_SERVICE_KEY_ID`, secret `SCHEDULER_SERVICE_SECRET`) and forwards
 `POST internal/scheduler/notifications/drain`; every 15th minute also
-`POST internal/maintenance/cleanup`. The Function does the batch work next to Postgres: it claims
+`POST internal/maintenance/cleanup`, and every tick ends with `POST internal/scheduler/yespos/sync`
+(prices, stock and new products from YesPOS). The Function does the batch work next to Postgres: it claims
 the outbox (60 s lease, `attempt` fencing), sends the Telegram messages and reports outcomes, so an
 overlapping, late or failed tick never loses or double-reports a notification. Without the secret
 every tick logs `signing key unavailable` and nothing is delivered.

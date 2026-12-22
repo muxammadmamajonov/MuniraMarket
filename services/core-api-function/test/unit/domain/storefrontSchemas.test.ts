@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeLike } from '../../../src/repositories/catalog.ts';
+import { escapeLike } from '../../../src/domain/search.ts';
 import { INVALID, model, pythonStrip } from '../../../src/schemas/storefront/fields.ts';
 import {
   addCartItemRequest,
@@ -32,11 +32,11 @@ describe('search escaping (port of test_search_escape.py)', () => {
 
 describe('request models', () => {
   it('reports Pydantic-shaped errors in field order, extras per key', () => {
-    const { result, issues } = validate(addCartItemRequest, { quantity: 100, extra: 1 });
+    const { result, issues } = validate(addCartItemRequest, { quantity: 50_001, extra: 1 });
     expect(result).toBe(INVALID);
     expect(issues).toEqual([
       { loc: ['body', 'product_id'], msg: 'Field required' },
-      { loc: ['body', 'quantity'], msg: 'Input should be less than or equal to 99' },
+      { loc: ['body', 'quantity'], msg: 'Input should be less than or equal to 50000' },
       { loc: ['body', 'extra'], msg: 'Extra inputs are not permitted' },
     ]);
     expect(validate(model({}), []).issues[0]?.msg).toBe(

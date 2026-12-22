@@ -10,6 +10,7 @@ import { formatDateTime } from '@/i18n/date';
 import { formatMessage, formatPlural } from '@/i18n/format';
 import { ApiRequestError } from '@/lib/api/errors';
 import { listOrders } from '@/lib/api/orders';
+import { localizedName } from '@/lib/catalog';
 import { useSession } from '@/lib/session';
 import { Pagination } from '../pagination';
 import { SignInPrompt } from '../sign-in-prompt';
@@ -53,7 +54,7 @@ export function OrderThumbnails({ order }: { order: OrderSummary }) {
         >
           <ProductImage
             src={thumb.image_url}
-            name={locale === 'ru' ? thumb.name_ru : thumb.name_uz}
+            name={localizedName(thumb, locale)}
             toneKey={thumb.product_id ?? thumb.name_uz}
             sizes="44px"
             className="size-11 rounded-[12px]"

@@ -147,6 +147,20 @@ describe.skipIf(!hasDatabase)('admin catalog CSV', () => {
     expect(await auditCount()).toBe(0);
   });
 
+  it('an import keeps the English name', async () => {
+    const id = await addProduct(db, fruit, 'DEMO-OLMA', { slug: 'olma' });
+    await db.query("UPDATE products SET name_en = 'Gala apple' WHERE id = $1", [id]);
+    const result = await jsonOf(
+      upload(toCsv([csvRow(), csvRow({ sku: 'DEMO-OLMA', slug: 'olma', price_uzs: '13000' })])),
+    );
+    expect(result.applied).toBe(true);
+    const { rows } = await db.query('SELECT sku, price_uzs, name_en FROM products ORDER BY sku');
+    expect(rows).toEqual([
+      { sku: 'DEMO-NEW', price_uzs: 9_000, name_en: null },
+      { sku: 'DEMO-OLMA', price_uzs: 13_000, name_en: 'Gala apple' },
+    ]);
+  });
+
   it('dry_run never writes', async () => {
     await seed();
     const before = await products();

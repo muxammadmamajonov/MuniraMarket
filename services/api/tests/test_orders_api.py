@@ -702,10 +702,15 @@ async def test_list_orders_returns_thumbnails(
                         product_id=product_id,
                         name_uz="Non",
                         name_ru="Хлеб",
+                        name_en="Bread",
                         image_url="https://img.example.com/non.webp",
                     ),
                     OrderThumbnailRecord(
-                        product_id=None, name_uz="Sut", name_ru="Молоко", image_url=None
+                        product_id=None,
+                        name_uz="Sut",
+                        name_ru="Молоко",
+                        name_en=None,
+                        image_url=None,
                     ),
                 ),
             ),
@@ -719,9 +724,16 @@ async def test_list_orders_returns_thumbnails(
             "product_id": str(product_id),
             "name_uz": "Non",
             "name_ru": "Хлеб",
+            "name_en": "Bread",
             "image_url": "https://img.example.com/non.webp",
         },
-        {"product_id": None, "name_uz": "Sut", "name_ru": "Молоко", "image_url": None},
+        {
+            "product_id": None,
+            "name_uz": "Sut",
+            "name_ru": "Молоко",
+            "name_en": None,
+            "image_url": None,
+        },
     ]
 
 
@@ -1137,7 +1149,7 @@ async def test_adjust_errors(
     "body",
     [
         {"quantity": -1, "reason": "Javonda qolmadi"},
-        {"quantity": 100, "reason": "Javonda qolmadi"},
+        {"quantity": 50_001, "reason": "Javonda qolmadi"},
         {"quantity": 1, "reason": "ab"},
         {"quantity": 1, "reason": "x" * 301},
         {"quantity": 1},

@@ -1,5 +1,5 @@
 import { isLocale } from '@muniramarket/contracts';
-import { Price } from '@muniramarket/ui';
+import { Price, formatUZS } from '@muniramarket/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -12,8 +12,11 @@ import { PHOTO_SIZES } from '@/lib/photo';
 import { GROUP, ROWS, SECTION_TITLE } from '@/components/ui-classes';
 import { getDictionary } from '@/i18n';
 import { fetchProduct } from '@/lib/api/server';
-import { pageTitle } from '@/lib/page-metadata';
-import { DEFAULT_SHARE_IMAGE, OG_LOCALE, pageAlternates } from '@/lib/site';
+import { isIllustrative } from '@/lib/shelf';
+import { formatMessage } from '@/i18n/format';
+import { pageTitle, shareCard } from '@/lib/page-metadata';
+import { pageAlternates } from '@/lib/site';
+import { JsonLd, breadcrumbs, productData } from '@/lib/structured-data';
 import {
   localizedDescription,
   localizedName,
@@ -31,26 +34,28 @@ export async function generateMetadata({
     const product = await fetchProduct(slug);
     if (product === null) return {};
     const dict = getDictionary(locale);
-    const description = localizedDescription(product, locale);
     const name = localizedName(product, locale);
     const title = pageTitle(dict, name);
-    // The product's own photo when it has one (a bare path resolves against `metadataBase`).
-    const image =
-      product.image_url === null || product.image_url === ''
-        ? DEFAULT_SHARE_IMAGE
-        : { url: product.image_url, alt: name };
+    const unit = dict.units[product.unit];
+    const description =
+      localizedDescription(product, locale) ??
+      formatMessage(dict.meta.productDescription, {
+        name,
+        price: `${formatUZS(product.price_uzs, locale)} / ${unit}`,
+        category: localizedName(product.category, locale),
+      });
     return {
       title,
-      ...(description === null ? {} : { description }),
+      description,
       alternates: pageAlternates(locale, `/p/${encodeURIComponent(slug)}`),
-      openGraph: {
-        type: 'website',
-        siteName: dict.meta.title,
-        locale: OG_LOCALE[locale],
+      openGraph: shareCard(locale, {
         title,
-        ...(description === null ? {} : { description }),
-        images: [image],
-      },
+        description,
+        // The product's own photo when it has one (a bare path resolves against `metadataBase`).
+        ...(product.image_url === null || product.image_url === ''
+          ? {}
+          : { image: { url: product.image_url, alt: name } }),
+      }),
     };
   } catch {
     // A failing API must not break metadata; the page itself reports the error.
@@ -83,21 +88,53 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
 
   return (
     <>
+      <JsonLd data={productData(product, locale)} />
+      <JsonLd
+        data={breadcrumbs(locale, [
+          [dict.pageTitles.catalog, '/catalog'],
+          [
+            localizedName(product.category, locale),
+            `/c/${encodeURIComponent(product.category.slug)}`,
+          ],
+          [name, `/p/${encodeURIComponent(product.slug)}`],
+        ])}
+      />
       {/* The header carries the name as the page's h1 (cut to fit Telegram's top row); the full
           name stays below the photo as part of the buying block. */}
-      <SiteHeader locale={locale} dict={dict} title={name} parentHref={categoryHref} />
-      <main className="flex-1">
-        <PageContainer className="grid gap-5 py-4 md:grid-cols-2 md:gap-8 md:py-6">
-          <ProductImage
-            src={product.image_url}
-            name={name}
-            toneKey={product.category_id}
-            sizes={PHOTO_SIZES.detail}
-            priority
-            className="w-full rounded-3xl max-md:aspect-[6/5] md:max-w-md [&[data-cutout]>img]:p-[5%]"
-          />
+      <SiteHeader
+        locale={locale}
+        dict={dict}
+        title={name}
+        parentHref={categoryHref}
+        ownTitle
+        wide
+      />
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
+        <PageContainer
+          wide
+          className="grid gap-5 py-4 md:grid-cols-2 md:gap-10 md:py-8 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:gap-14"
+        >
+          <div className="relative self-start">
+            <ProductImage
+              src={product.image_url}
+              name={name}
+              toneKey={product.category_id}
+              sizes={PHOTO_SIZES.detail}
+              priority
+              className="w-full rounded-3xl max-md:aspect-[6/5] md:aspect-square [&[data-cutout]>img]:p-[5%]"
+            />
+            {/* A drawing of the kind of product must never pass for the product itself. */}
+            {isIllustrative(product.image_url) ? (
+              <p
+                data-testid="illustrative-photo"
+                className="absolute bottom-3 left-3 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
+              >
+                {dict.product.illustrativePhoto}
+              </p>
+            ) : null}
+          </div>
 
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-w-0 max-w-xl flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Link
                 href={categoryHref}
@@ -110,7 +147,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
               <p
                 data-user-text
                 data-testid="product-name"
-                className="text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-balance"
+                className="text-[24px] leading-[30px] font-bold md:text-[30px] md:leading-9 tracking-[-0.02em] text-balance"
               >
                 {name}
               </p>
@@ -135,7 +172,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
                 data-stock={state.kind}
                 className={`inline-flex min-h-8 items-center rounded-full px-3 text-sm font-semibold ${stockTone}`}
               >
-                {stockLabel(state, dict)}
+                {stockLabel(state, dict, locale)}
               </p>
             </div>
 
@@ -145,6 +182,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
                 price_uzs: product.price_uzs,
                 in_stock: product.in_stock,
                 stock_quantity: product.stock_quantity,
+                weight_step_g: product.weight_step_g,
               }}
             />
 

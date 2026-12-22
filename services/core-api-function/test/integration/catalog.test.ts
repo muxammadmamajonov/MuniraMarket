@@ -43,6 +43,7 @@ describe.skipIf(!hasDatabase)('catalog', () => {
       'slug',
       'name_uz',
       'name_ru',
+      'name_en',
       'image_url',
       'sort_order',
       'children',
@@ -68,7 +69,9 @@ describe.skipIf(!hasDatabase)('catalog', () => {
           sku: expect.any(String),
           name_uz: 'Demo visible',
           name_ru: 'Демо visible',
+          name_en: null,
           unit: 'piece',
+          weight_step_g: null,
           price_uzs: 12_500,
           old_price_uzs: null,
           stock_quantity: null,
@@ -89,7 +92,9 @@ describe.skipIf(!hasDatabase)('catalog', () => {
       'sku',
       'name_uz',
       'name_ru',
+      'name_en',
       'unit',
+      'weight_step_g',
       'price_uzs',
       'old_price_uzs',
       'stock_quantity',
@@ -105,6 +110,7 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     await addProduct(db, cat, 'milk', {
       nameUz: 'Sut Lactel',
       nameRu: 'Молоко Лактель',
+      nameEn: 'Whole milk',
       sku: 'MLK-001',
     });
     await addProduct(db, cat, 'pct', { nameUz: 'Chegirma 50% off', sku: 'PCT-1' });
@@ -120,11 +126,31 @@ describe.skipIf(!hasDatabase)('catalog', () => {
 
     expect(await slugs('  SUT ')).toEqual(['milk']);
     expect(await slugs('молоко')).toEqual(['milk']);
+    expect(await slugs(' WHOLE m')).toEqual(['milk']);
     expect(await slugs('mlk-0')).toEqual(['milk']);
     expect(await slugs('50%')).toEqual(['pct']);
     expect(await slugs('a_b')).toEqual(['under']);
     expect(await slugs('k\\s')).toEqual(['slash']);
     expect(await slugs('zzz')).toEqual([]);
+  });
+
+  it('finds names in any word order, without apostrophes and from Cyrillic', async () => {
+    const cat = await addCategory(db, 'cat');
+    await addProduct(db, cat, 'meat', { nameUz: 'Mol go‘shti, 1 kg', nameRu: 'Говядина, 1 кг' });
+    await addProduct(db, cat, 'cookie', { nameUz: 'Pechenye Nutella Biscuits, 166 g' });
+    const slugs = async (q: string) => {
+      const response = await get(`/api/v1/products?q=${encodeURIComponent(q)}`);
+      const body = (await response.json()) as { items?: { slug: string }[] };
+      expect(response.status, `${q}: ${JSON.stringify(body)}`).toBe(200);
+      return (body.items ?? []).map((i) => i.slug);
+    };
+
+    for (const q of ['gosht', "go'sht", 'go`sht mol', 'гўшт', 'говяд 1']) {
+      expect(await slugs(q), q).toEqual(['meat']);
+    }
+    expect(await slugs('nutella pechenye')).toEqual(['cookie']);
+    expect(await slugs('nutella gosht')).toEqual([]);
+    expect(await slugs("''")).toEqual([]);
   });
 
   it('filters by category including active descendants; unknown or hidden is 404', async () => {
@@ -202,6 +228,19 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     expect(filtered.items.map((i) => i.slug)).toEqual(['tracked', 'untracked']);
   });
 
+  it('filters on_sale to products with an old price above the current one', async () => {
+    const cat = await addCategory(db, 'cat');
+    await addProduct(db, cat, 'discounted', { price: 8_000, oldPrice: 10_000 });
+    await addProduct(db, cat, 'stale-old-price', { price: 12_000, oldPrice: 10_000 });
+    await addProduct(db, cat, 'regular', { price: 9_000 });
+    const page = (await (await get('/api/v1/products?on_sale=true&sort=name')).json()) as {
+      items: { slug: string; old_price_uzs: number | null }[];
+      total: number;
+    };
+    expect(page.items.map((i) => [i.slug, i.old_price_uzs])).toEqual([['discounted', 10_000]]);
+    expect(page.total).toBe(1);
+  });
+
   it('validates query parameters like FastAPI', async () => {
     for (const query of [
       'page=0',
@@ -210,6 +249,7 @@ describe.skipIf(!hasDatabase)('catalog', () => {
       'q=%20%20a%20',
       'sort=cheap',
       'in_stock=maybe',
+      'on_sale=maybe',
       'page=1000001',
     ]) {
       const error = await errorOf(await get(`/api/v1/products?${query}`), 422, 'validation_error');
@@ -220,8 +260,9 @@ describe.skipIf(!hasDatabase)('catalog', () => {
   });
 
   it('returns product detail and 404s for hidden products', async () => {
-    const cat = await addCategory(db, 'cat');
+    const cat = await addCategory(db, 'cat', { nameEn: 'Demo category' });
     const id = await addProduct(db, cat, 'detail', {
+      nameEn: 'Demo detail (en)',
       oldPrice: 15_000,
       price: 12_000,
       brand: 'Demo',
@@ -237,14 +278,21 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     const body = (await response.json()) as object;
     expect(body).toMatchObject({
       id,
+      name_en: 'Demo detail (en)',
       old_price_uzs: 15_000,
       stock_quantity: 0,
       in_stock: false,
       description_uz: 'Tavsif',
       description_ru: 'Tavsif',
       brand: 'Demo',
-      category: { id: cat, slug: 'cat', name_uz: 'Demo cat', name_ru: 'Демо cat' },
     });
+    expect(Object.entries((body as { category: object }).category)).toEqual([
+      ['id', cat],
+      ['slug', 'cat'],
+      ['name_uz', 'Demo cat'],
+      ['name_ru', 'Демо cat'],
+      ['name_en', 'Demo category'],
+    ]);
     expect(Object.keys(body).slice(-5)).toEqual([
       'category_id',
       'description_uz',
@@ -266,5 +314,34 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     await errorOf(limited, 429, 'rate_limited');
     expect(limited.headers.get('cache-control')).toBe('no-store');
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows the best match of a search first, sold-out goods after the ones on sale', async () => {
+    const category = await addCategory(db, 'qidiruv');
+    const names: [string, string, number | null][] = [
+      ['chips', "Chips Lay's, smetana va piyoz, 70 g", 5],
+      ['danone', 'Danone piyozli', 5],
+      ['piyoz', 'Piyoz', 0],
+      ['kok-piyoz', 'Ko‘k piyoz', 4],
+      ['sous', 'Sous Tarpiyoz', 9],
+    ];
+    for (const [slug, nameUz, stock] of names) {
+      await addProduct(db, category, slug, { nameUz, nameRu: slug, stock });
+    }
+    const slugs = async (query: string) =>
+      (
+        (await (await call(app, 'GET', `/api/v1/products?category=qidiruv&${query}`)).json()) as {
+          items: { slug: string }[];
+        }
+      ).items.map((item) => item.slug);
+
+    // Whole word, then the start of a word, then inside one; the shorter name first.
+    expect(await slugs('q=piyoz')).toEqual(['kok-piyoz', 'chips', 'piyoz', 'danone', 'sous']);
+    expect(await slugs(`q=${encodeURIComponent('пиёз')}`)).toEqual(await slugs('q=piyoz'));
+    expect(await slugs(`q=${encodeURIComponent('ko’k')}`)).toEqual(['kok-piyoz']);
+    expect(await slugs('q=piyoz&sort=relevance')).toEqual(await slugs('q=piyoz'));
+    // Without a search: newest first, what is sold out last.
+    expect(await slugs('')).toEqual(['sous', 'kok-piyoz', 'danone', 'chips', 'piyoz']);
+    expect(await slugs('sort=relevance')).toEqual(await slugs('sort=newest'));
   });
 });

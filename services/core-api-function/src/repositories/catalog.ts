@@ -6,8 +6,9 @@
  * therefore hides its whole subtree and all products in it.
  */
 import type { Queryable } from '../db.ts';
+import { searchCondition, searchRank } from '../domain/search.ts';
 
-export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name'] as const;
+export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name', 'relevance'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 export const UNITS = ['piece', 'kg', 'g', 'l', 'ml'] as const;
@@ -26,6 +27,7 @@ export interface CategoryNodeRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   children: CategoryNodeRecord[];
@@ -36,6 +38,7 @@ export interface CategoryRefRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
 }
 
 export interface ProductSummaryRecord {
@@ -44,7 +47,13 @@ export interface ProductSummaryRecord {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
+  /**
+   * Grams per step for goods sold by weight (ADR 0020): quantities and stock are grams and the
+   * price is per kg. `null`: sold by the piece.
+   */
+  weight_step_g: number | null;
   price_uzs: number;
   old_price_uzs: number | null;
   stock_quantity: number | null;
@@ -67,17 +76,13 @@ export interface ProductPageRecord {
 
 // --- pure helpers --------------------------------------------------------------------------------
 
-/** Escape backslash, `%` and `_` so input matches literally under `ESCAPE '\'`. */
-export function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
-
 export interface CategoryRow {
   id: string;
   parent_id: string | null;
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
 }
@@ -99,6 +104,7 @@ export function buildCategoryTree(rows: readonly CategoryRow[]): CategoryNodeRec
       slug: row.slug,
       name_uz: row.name_uz,
       name_ru: row.name_ru,
+      name_en: row.name_en,
       image_url: row.image_url,
       sort_order: row.sort_order,
       children: nodes(row.id),
@@ -132,12 +138,27 @@ export function productIsVisible(alias = 'p'): string {
 
 /**
  * SQL twin of `sellableQuantity` (ADR 0018): `NULL` while stock is not tracked, else
- * `stock_quantity - safety_stock`, never below 0.
+ * `stock_quantity - safety_stock`, never below 0, in whole steps for goods sold by weight.
  */
 export function sellableStockSql(alias = 'p'): string {
   return (
     `(CASE WHEN ${alias}.stock_quantity IS NULL THEN NULL ` +
-    `ELSE GREATEST(${alias}.stock_quantity - ${alias}.safety_stock, 0) END)`
+    `ELSE GREATEST(${alias}.stock_quantity - ${alias}.safety_stock, 0) ` +
+    `/ COALESCE(${alias}.weight_step_g, 1) * COALESCE(${alias}.weight_step_g, 1) END)`
+  );
+}
+
+/**
+ * SQL: `quantity` of an order line in the measure product `p` is sold in now. A line keeps the
+ * measure it was ordered in (`weighed`: grams, else whole units), and an admin may since have
+ * switched the product to or from sale by weight (ADR 0020). Rounded up, so that converting a
+ * reservation never frees goods that an order still holds.
+ */
+export function inProductMeasure(quantity: string, weighed: string): string {
+  return (
+    `(CASE WHEN p.weight_step_g IS NULL AND ${weighed} THEN ceil(${quantity} / 1000.0)::int4 ` +
+    `WHEN p.weight_step_g IS NOT NULL AND NOT ${weighed} THEN ${quantity} * 1000 ` +
+    `ELSE ${quantity} END)`
   );
 }
 
@@ -153,7 +174,9 @@ export function productSummaryColumns(alias = 'p'): string {
     `${alias}.sku`,
     `${alias}.name_uz`,
     `${alias}.name_ru`,
+    `${alias}.name_en`,
     `${alias}.unit::text AS unit`,
+    `${alias}.weight_step_g`,
     `${alias}.price_uzs`,
     `${alias}.old_price_uzs`,
     `${sellableStockSql(alias)} AS stock_quantity`,
@@ -170,7 +193,9 @@ export function summaryFromRow(row: Record<string, unknown>): ProductSummaryReco
     sku: row['sku'] as string,
     name_uz: row['name_uz'] as string,
     name_ru: row['name_ru'] as string,
+    name_en: row['name_en'] as string | null,
     unit: row['unit'] as Unit,
+    weight_step_g: row['weight_step_g'] as number | null,
     price_uzs: row['price_uzs'] as number,
     old_price_uzs: row['old_price_uzs'] as number | null,
     stock_quantity: row['stock_quantity'] as number | null,
@@ -179,9 +204,12 @@ export function summaryFromRow(row: Record<string, unknown>): ProductSummaryReco
   };
 }
 
+/** Sold-out products after the ones that can be bought. */
+const SOLD_OUT_LAST = `(${sellableStockSql()} = 0) IS TRUE`;
+
 /** Every ordering ends with `id` so pages never overlap or skip equal-keyed rows. */
-const ORDER_BY: Readonly<Record<ProductSort, string>> = {
-  newest: 'p.created_at DESC, p.id DESC',
+const ORDER_BY: Readonly<Record<Exclude<ProductSort, 'relevance'>, string>> = {
+  newest: `${SOLD_OUT_LAST}, p.created_at DESC, p.id DESC`,
   price_asc: 'p.price_uzs ASC, p.id ASC',
   price_desc: 'p.price_uzs DESC, p.id ASC',
   name: 'p.name_uz ASC, p.id ASC',
@@ -193,7 +221,7 @@ export async function listCategoryTree(db: Queryable): Promise<CategoryNodeRecor
   const { rows } = await db.query<CategoryRow>(
     `WITH RECURSIVE ${VISIBLE_CATEGORY_CTE}
      SELECT c.id::text AS id, c.parent_id::text AS parent_id, c.slug, c.name_uz, c.name_ru,
-            c.image_url, c.sort_order
+            c.name_en, c.image_url, c.sort_order
        FROM categories c JOIN visible_category v ON v.id = c.id
       ORDER BY c.sort_order, c.name_uz, c.id`,
   );
@@ -204,7 +232,10 @@ export interface ListProductsOptions {
   categorySlug: string | null;
   query: string | null;
   inStockOnly: boolean;
-  sort: ProductSort;
+  /** Only products whose old price is above the current one (a discount). */
+  onSaleOnly?: boolean;
+  /** `null`: best match for a search, newest otherwise. */
+  sort: ProductSort | null;
   page: number;
   pageSize: number;
 }
@@ -244,16 +275,18 @@ export async function listProducts(
   }
 
   if (options.query !== null) {
-    params.push(`%${escapeLike(options.query)}%`);
-    const n = params.length;
     conditions.push(
-      `(p.name_uz ILIKE $${n} ESCAPE '\\' OR p.name_ru ILIKE $${n} ESCAPE '\\' ` +
-        `OR p.sku ILIKE $${n} ESCAPE '\\')`,
+      searchCondition(
+        options.query,
+        ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku'],
+        (value) => `$${params.push(value)}`,
+      ),
     );
   }
   if (options.inStockOnly) {
-    conditions.push('(p.stock_quantity IS NULL OR p.stock_quantity > p.safety_stock)');
+    conditions.push(`(p.stock_quantity IS NULL OR ${sellableStockSql()} > 0)`);
   }
+  if (options.onSaleOnly === true) conditions.push('p.old_price_uzs > p.price_uzs');
 
   const where = conditions.join(' AND ');
   const counted = await db.query<{ total: number }>(
@@ -264,11 +297,20 @@ export async function listProducts(
   const offset = (options.page - 1) * options.pageSize;
   if (offset >= total) return { items: [], total };
 
+  const sort = options.sort ?? 'relevance';
+  let orderBy: string;
+  if (sort !== 'relevance') orderBy = ORDER_BY[sort];
+  else if (options.query === null) orderBy = ORDER_BY.newest;
+  else {
+    const rank = searchRank(options.query, (value) => `$${params.push(value)}`);
+    // A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
+    orderBy = `${rank}, ${SOLD_OUT_LAST}, length(p.name_uz), p.created_at DESC, p.id DESC`;
+  }
   const limitParam = params.length + 1;
   const { rows } = await db.query(
     `WITH RECURSIVE ${ctes}
      SELECT ${productSummaryColumns()} FROM products p WHERE ${where}
-      ORDER BY ${ORDER_BY[options.sort]}
+      ORDER BY ${orderBy}
       LIMIT $${limitParam} OFFSET $${limitParam + 1}`,
     [...params, options.pageSize, offset],
   );
@@ -283,7 +325,8 @@ export async function getProductBySlug(
   const { rows } = await db.query(
     `WITH RECURSIVE ${VISIBLE_CATEGORY_CTE}
      SELECT ${productSummaryColumns()}, p.description_uz, p.description_ru, p.brand,
-            c.slug AS category_slug, c.name_uz AS category_name_uz, c.name_ru AS category_name_ru
+            c.slug AS category_slug, c.name_uz AS category_name_uz, c.name_ru AS category_name_ru,
+            c.name_en AS category_name_en
        FROM products p JOIN categories c ON c.id = p.category_id
       WHERE p.slug = $1 AND ${productIsVisible()}
       LIMIT 1`,
@@ -302,6 +345,7 @@ export async function getProductBySlug(
       slug: row['category_slug'] as string,
       name_uz: row['category_name_uz'] as string,
       name_ru: row['category_name_ru'] as string,
+      name_en: row['category_name_en'] as string | null,
     },
   };
 }

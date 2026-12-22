@@ -1,12 +1,12 @@
 import type {
   AdminCategory,
   AdminProduct,
-  Locale,
   ProductCreateRequest,
   ProductUnit,
   ProductUpdateRequest,
 } from '@muniramarket/contracts';
 import { PRODUCT_UNITS } from '@muniramarket/contracts';
+import type { Locale } from '@/i18n/locale';
 import type { FieldKey } from '@/i18n/dictionaries/sections/shared';
 import { parseIntegerField } from './numbers';
 import { SKU_PATTERN, SLUG_PATTERN } from './slug';
@@ -113,10 +113,13 @@ export interface ProductFormValues {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string;
   description_uz: string;
   description_ru: string;
   category_id: string;
   unit: ProductUnit | '';
+  /** Grams per step when sold by weight (stock is then grams, ADR 0020); empty: by the piece. */
+  weight_step: string;
   price: string;
   old_price: string;
   stock: string;
@@ -135,10 +138,12 @@ export function emptyProductForm(): ProductFormValues {
     slug: '',
     name_uz: '',
     name_ru: '',
+    name_en: '',
     description_uz: '',
     description_ru: '',
     category_id: '',
     unit: 'piece',
+    weight_step: '',
     price: '',
     old_price: '',
     stock: '',
@@ -155,10 +160,12 @@ export function productToForm(product: AdminProduct): ProductFormValues {
     slug: product.slug,
     name_uz: product.name_uz,
     name_ru: product.name_ru,
+    name_en: product.name_en ?? '',
     description_uz: product.description_uz ?? '',
     description_ru: product.description_ru ?? '',
     category_id: product.category_id,
     unit: product.unit,
+    weight_step: product.weight_step_g === null ? '' : String(product.weight_step_g),
     price: String(product.price_uzs),
     old_price: product.old_price_uzs === null ? '' : String(product.old_price_uzs),
     stock: product.stock_quantity === null ? '' : String(product.stock_quantity),
@@ -167,6 +174,31 @@ export function productToForm(product: AdminProduct): ProductFormValues {
     image_url: product.image_url ?? '',
     is_active: product.is_active,
   };
+}
+
+/** Steps offered for goods sold by weight, in grams. */
+export const WEIGHT_STEPS = [50, 100, 200, 250, 500, 1000] as const;
+
+/**
+ * The form after the unit or the weight step changed. Only goods priced per kg can be sold by
+ * weight; switching to or from it turns the stock figures from kilograms into grams or back, so the
+ * admin sees the same amount of goods in the new measure (the API converts what is not sent).
+ */
+export function withSale(
+  values: ProductFormValues,
+  change: Partial<Pick<ProductFormValues, 'unit' | 'weight_step'>>,
+): ProductFormValues {
+  const next = { ...values, ...change };
+  if (next.unit !== 'kg') next.weight_step = '';
+  const was = values.weight_step !== '';
+  const is = next.weight_step !== '';
+  if (was === is) return next;
+  const convert = (text: string): string => {
+    const amount = parseIntegerField(text, { min: 0, max: is ? MAX_STOCK / 1000 : MAX_STOCK });
+    if (typeof amount !== 'number') return text;
+    return String(is ? amount * 1000 : Math.floor(amount / 1000));
+  };
+  return { ...next, stock: convert(next.stock), safety: convert(next.safety) };
 }
 
 const singleLine = (value: string) => !/[\n\r\t\u0000-\u001f\u007f-\u009f]/.test(value);
@@ -181,6 +213,8 @@ export function validateProductForm(values: ProductFormValues): FormProblems {
   };
   name('name_uz');
   name('name_ru');
+  const nameEn = values.name_en.trim();
+  if (nameEn.length > 255 || !singleLine(nameEn)) problems.name_en = 'invalid';
 
   if (values.sku.trim() === '') problems.sku = 'required';
   else if (!SKU_PATTERN.test(values.sku.trim())) problems.sku = 'invalid';
@@ -235,10 +269,12 @@ export function buildCreateRequest(values: ProductFormValues): ProductCreateRequ
     slug: values.slug.trim(),
     name_uz: values.name_uz.trim(),
     name_ru: values.name_ru.trim(),
+    name_en: orNull(values.name_en),
     description_uz: orNull(values.description_uz),
     description_ru: orNull(values.description_ru),
     category_id: values.category_id,
     unit: values.unit as ProductUnit,
+    weight_step_g: values.weight_step === '' ? null : Number(values.weight_step),
     price_uzs: intOrNull(values.price, 0, MAX_PRICE) ?? 0,
     old_price_uzs: intOrNull(values.old_price, 0, MAX_PRICE),
     stock_quantity: intOrNull(values.stock, 0, MAX_STOCK),

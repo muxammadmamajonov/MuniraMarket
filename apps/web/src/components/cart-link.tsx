@@ -5,12 +5,11 @@ import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
 import { useOptionalCart } from '@/lib/cart';
 import { BagIcon } from './icons';
-import { FOCUS_RING, PRESS } from './ui-classes';
 
 const BADGE_MAX = 99;
 
-/** Header cart entry: a bag with the number of units in the (server-counted) cart. */
-export function CartLink() {
+/** Header cart entry (on the red bar): a bag with the number of units in the server-counted cart. */
+export function CartLink({ className }: { className: string }) {
   const { dict, locale } = useI18n();
   const count = useOptionalCart()?.itemCount ?? 0;
   const label =
@@ -23,7 +22,7 @@ export function CartLink() {
       href={`/${locale}/cart`}
       aria-label={label}
       data-testid="header-cart"
-      className={`relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 hover:bg-surface-muted ${PRESS} ${FOCUS_RING}`}
+      className={className}
     >
       <span className="relative inline-flex">
         <BagIcon />
@@ -33,13 +32,13 @@ export function CartLink() {
             key={count}
             data-testid="cart-count"
             aria-hidden="true"
-            className="mm-pop absolute -top-1.5 -right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold text-primary-foreground tabular-nums"
+            className="mm-pop absolute -top-1.5 -right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[11px] leading-none font-bold text-[#a8121b] tabular-nums"
           >
             {count > BADGE_MAX ? `${String(BADGE_MAX)}+` : count}
           </span>
         ) : null}
       </span>
-      <span className="sr-only sm:not-sr-only sm:text-sm sm:font-medium">{dict.nav.cart}</span>
+      <span className="max-lg:sr-only">{dict.nav.cart}</span>
     </Link>
   );
 }

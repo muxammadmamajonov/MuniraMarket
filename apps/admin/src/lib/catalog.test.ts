@@ -10,6 +10,7 @@ import {
   isValidImageUrl,
   productToForm,
   validateProductForm,
+  withSale,
 } from './catalog';
 import { slugFromSku } from './slug';
 
@@ -55,6 +56,7 @@ describe('product form rules', () => {
     expect(buildCreateRequest(valid())).toMatchObject({
       old_price_uzs: null,
       stock_quantity: null,
+      name_en: null,
       description_uz: null,
       image_url: null,
       price_uzs: 1000,
@@ -72,6 +74,8 @@ describe('product form rules', () => {
     [{ slug: 'Bad_Slug' }, 'slug'],
     [{ name_uz: 'a\nb' }, 'name_uz'],
     [{ name_ru: ' ' }, 'name_ru'],
+    [{ name_en: 'a\nb' }, 'name_en'],
+    [{ name_en: 'x'.repeat(256) }, 'name_en'],
     [{ image_url: 'http://example.com/a.png' }, 'image_url'],
     [{ category_id: '' }, 'category_id'],
   ])('rejects %j', (patch, field) => {
@@ -83,6 +87,32 @@ describe('product form rules', () => {
     const values = { ...productToForm(original), price: '31000', old_price: '', stock: '25' };
     expect(buildUpdateRequest(values, original)).toEqual({ price_uzs: 31000, old_price_uzs: null });
     expect(buildUpdateRequest(productToForm(original), original)).toEqual({});
+  });
+
+  it('turns kilograms into grams when a product goes on sale by weight, and back', () => {
+    const rice = product({ unit: 'kg', stock_quantity: 11, safety_stock: 1 });
+    const byWeight = withSale(productToForm(rice), { weight_step: '500' });
+    expect([byWeight.stock, byWeight.safety]).toEqual(['11000', '1000']);
+    expect(buildUpdateRequest(byWeight, rice)).toEqual({
+      weight_step_g: 500,
+      stock_quantity: 11_000,
+      safety_stock: 1000,
+    });
+    // Another step changes nothing else; another unit ends the sale by weight.
+    expect(withSale(byWeight, { weight_step: '100' }).stock).toBe('11000');
+    expect(withSale(byWeight, { unit: 'piece' })).toMatchObject({ weight_step: '', stock: '11' });
+  });
+
+  it('sets and clears the English name', () => {
+    const unnamed = product();
+    expect(
+      buildUpdateRequest({ ...productToForm(unnamed), name_en: ' Gala apple ' }, unnamed),
+    ).toEqual({ name_en: 'Gala apple' });
+    const named = product({ name_en: 'Gala apple' });
+    expect(productToForm(named).name_en).toBe('Gala apple');
+    expect(buildUpdateRequest({ ...productToForm(named), name_en: ' ' }, named)).toEqual({
+      name_en: null,
+    });
   });
 
   it('suggests slugs from SKUs and mirrors the API image rules', () => {

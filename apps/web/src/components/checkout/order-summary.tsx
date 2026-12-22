@@ -1,6 +1,12 @@
 'use client';
 
-import type { Cart, CartLine, CheckoutQuote } from '@muniramarket/contracts';
+import {
+  formatQuantity,
+  isWeighed,
+  type Cart,
+  type CartLine,
+  type CheckoutQuote,
+} from '@muniramarket/contracts';
 import { formatUZS } from '@muniramarket/ui';
 import { useI18n } from '@/i18n/context';
 import { formatMessage, formatPlural } from '@/i18n/format';
@@ -88,7 +94,7 @@ export function OrderSummary({
                 <p className="font-medium [overflow-wrap:anywhere]">{name}</p>
                 <p className="text-sm text-muted-foreground">
                   {formatMessage(dict.orders.detail.lineBreakdown, {
-                    quantity: line.quantity,
+                    quantity: formatQuantity(line.quantity, isWeighed(line.product), locale),
                     price: formatUZS(line.product.price_uzs, locale),
                     unit: dict.units[line.product.unit],
                   })}
@@ -98,7 +104,11 @@ export function OrderSummary({
                     {line.issue === 'product_inactive'
                       ? dict.cart.issueInactive
                       : formatMessage(dict.cart.issueInsufficientStock, {
-                          available: line.product.stock_quantity ?? 0,
+                          available: formatQuantity(
+                            line.product.stock_quantity ?? 0,
+                            isWeighed(line.product),
+                            locale,
+                          ),
                         })}
                   </p>
                 )}

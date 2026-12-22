@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
@@ -91,6 +92,42 @@ def product_body(category: Category, **overrides: Any) -> dict[str, Any]:
     }
     body.update(overrides)
     return body
+
+
+# --- English names ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["product", "category"])
+async def test_english_name_round_trip(back: Back, kind: str) -> None:
+    path, body = (
+        (PRODUCTS, product_body(back.category))
+        if kind == "product"
+        else (CATEGORIES, {"slug": "non", "name_uz": "Non", "name_ru": "Хлеб"})
+    )
+    created = await back.send("POST", path, body)
+    assert created.status_code == 201, created.text
+    assert created.json()["name_en"] is None
+    entity_id = created.json()["id"]
+    for sent, stored in ((" Gala apple ", "Gala apple"), (None, None)):
+        response = await back.send("PATCH", f"{path}/{entity_id}", {"name_en": sent})
+        assert response.status_code == 200, response.text
+        assert response.json()["name_en"] == stored
+    changes = [
+        row.details["changes"]["name_en"]
+        for row in await audit_rows(back.factory, AuditLog.entity_id == entity_id)
+    ]
+    assert changes == [
+        {"from": None, "to": None},
+        {"from": None, "to": "Gala apple"},
+        {"from": "Gala apple", "to": None},
+    ]
+
+
+async def test_search_matches_the_english_name(back: Back) -> None:
+    await back.send("POST", PRODUCTS, product_body(back.category, name_en="Gala apple"))
+    await back.send("POST", PRODUCTS, product_body(back.category, sku="DEMO-NOK", slug="nok"))
+    page = (await back.get(PRODUCTS, params={"q": "GALA"})).json()
+    assert [item["sku"] for item in page["items"]] == ["DEMO-OLMA"]
 
 
 # --- product lifecycle ------------------------------------------------------------------------

@@ -4,6 +4,9 @@ export const ru: Dictionary = {
   meta: {
     title: 'MuniraMarket',
     description: 'Доставка продуктов по Ташкенту.',
+    homeTitle: 'Доставка продуктов по Ташкенту · MuniraMarket',
+    productDescription: '{name}: {price}. {category}. Доставка по Ташкенту, оплата при получении.',
+    categoryDescription: '{name}: цены и наличие. Доставка по Ташкенту.',
   },
   nav: {
     home: 'Главная',
@@ -15,13 +18,13 @@ export const ru: Dictionary = {
     profile: 'Профиль',
     tabBar: 'Разделы',
     cartWithCount: 'Корзина: {count} шт.',
+    skipToContent: 'Перейти к содержанию',
   },
   home: {
     title: 'MuniraMarket',
     tagline: 'Свежие продукты с доставкой до двери.',
     categoriesHeading: 'Категории',
     seeAll: 'Все',
-    newestHeading: 'Новинки',
     emptyTitle: 'Каталог пока пуст',
     emptyHint: 'Товары скоро появятся. Загляните позже.',
     info: {
@@ -30,6 +33,12 @@ export const ru: Dictionary = {
       courierTitle: 'Привезёт курьер Яндекса',
       courierText: 'Доставку оплачиваете курьеру, когда получаете заказ.',
     },
+    deals: {
+      title: 'Скидки',
+      emptyTitle: 'Сейчас скидок нет',
+      emptyHint: 'Товары со скидкой появятся здесь.',
+    },
+    scrollTop: 'Наверх',
   },
   address: {
     heading: 'Адрес доставки',
@@ -90,6 +99,7 @@ export const ru: Dictionary = {
       price_asc: 'Сначала дешевле',
       price_desc: 'Сначала дороже',
       name: 'По названию',
+      relevance: 'Самые подходящие',
     },
     productsCount: 'Товаров: {count}',
     emptyCategory: 'В этой категории пока нет товаров.',
@@ -116,8 +126,10 @@ export const ru: Dictionary = {
     inStock: 'В наличии',
     outOfStock: 'Нет в наличии',
     lowStock: 'Осталось всего {count}',
+    lowStockWeight: 'Осталось всего {weight}',
     priceCurrentLabel: 'Цена',
     priceOldLabel: 'Старая цена',
+    illustrativePhoto: 'Изображение для примера',
     quantity: 'Количество',
     decrease: 'Уменьшить',
     increase: 'Увеличить',
@@ -127,6 +139,8 @@ export const ru: Dictionary = {
     added: 'Добавлено в корзину',
     viewCart: 'Открыть корзину',
     maxPerOrder: 'Не более {count} в одном заказе.',
+    maxPerOrderWeight: 'Не более {weight} в одном заказе.',
+    chooseWeight: 'Выберите вес',
     errors: {
       productInactive: 'Этот товар сейчас недоступен.',
       insufficientStock: 'Недостаточно на складе. Доступно: {available}.',
@@ -298,7 +312,7 @@ export const ru: Dictionary = {
       cancelReasonHeading: 'Причина отмены',
       cancelledNotice: 'Этот заказ отменён.',
       productRemoved: 'Товар удалён из каталога',
-      lineAdjusted: 'Не хватило в магазине: было {original} {unit}',
+      lineAdjusted: 'Не хватило в магазине: было {original}',
     },
     cancel: {
       button: 'Отменить заказ',
@@ -433,6 +447,10 @@ export const ru: Dictionary = {
     phoneTitle: 'Номер телефона',
     phoneText:
       'Номер один раз подтверждается в профиле через Telegram и обновляется при необходимости.',
+    photosTitle: 'О фотографиях',
+    photosText:
+      'У части товаров — фото самого товара, у остальных — пример товара того же вида. Упаковка может отличаться.',
+    photosLink: 'Авторы фотографий и лицензии',
     languageTitle: 'Язык',
     languageText: 'Язык меняется в разделе «Профиль» — бот тоже будет писать на нём.',
   },
@@ -571,6 +589,7 @@ export const ru: Dictionary = {
   },
   pageTitles: {
     catalog: 'Каталог',
+    deals: 'Скидки',
     search: 'Поиск',
     cart: 'Корзина',
     checkout: 'Оформление',
@@ -591,7 +610,6 @@ export const ru: Dictionary = {
     label: 'Язык',
     uz: 'O‘zbekcha',
     ru: 'Русский',
-    uzShort: 'UZ',
-    ruShort: 'RU',
+    en: 'English',
   },
 };

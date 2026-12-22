@@ -6,6 +6,7 @@ import { CartProvider } from '@/lib/cart';
 import { makeCart, makeLine, makeProduct } from '@/lib/cart/test-fixtures';
 import { TelegramProvider } from '@/lib/telegram';
 import { ProductTile } from './product-tile';
+import { SignInSheetProvider } from './sign-in-sheet';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -26,7 +27,9 @@ function renderTile(overrides = {}, locale: 'uz' | 'ru' = 'uz') {
     <LocaleProvider locale={locale}>
       <TelegramProvider>
         <CartProvider>
-          <ProductTile product={makeProduct(overrides)} />
+          <SignInSheetProvider>
+            <ProductTile product={makeProduct(overrides)} />
+          </SignInSheetProvider>
         </CartProvider>
       </TelegramProvider>
     </LocaleProvider>,
@@ -61,12 +64,12 @@ describe('ProductTile', () => {
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('renders the same square tinted monogram placeholder for a product without a photo', () => {
+  it('renders the same square tinted placeholder for a product without a photo', () => {
     renderTile({ name_uz: 'Sabzi' });
-    const monogram = screen.getByTestId('monogram');
-    expect(monogram).toHaveTextContent('S');
-    expect(monogram.className).toMatch(/mm-tone-\d/);
-    expect(screen.getByTestId('image-placeholder')).toHaveAccessibleName('Sabzi');
+    expect(screen.getByTestId('no-photo').className).toMatch(/mm-tone-\d/);
+    // The name is read once, from the text under the photo.
+    expect(screen.getByTestId('image-placeholder')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('link')).toHaveAccessibleName(/^(?!.*Sabzi.*Sabzi).*Sabzi/);
     expect(screen.getByTestId('image-placeholder').parentElement).toHaveClass('aspect-square');
   });
 
@@ -103,6 +106,30 @@ describe('ProductTile', () => {
       '/cart/items',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+
+  it('adds, steps and shows goods sold by weight in kilograms', async () => {
+    const potatoes = makeProduct({ weight_step_g: 500, stock_quantity: 1500 });
+    session.apiFetch.mockImplementation(async (_path, init) => {
+      const body =
+        typeof init?.body === 'string' ? (JSON.parse(init.body) as { quantity?: number }) : {};
+      if (init?.method === 'POST' || init?.method === 'PUT') {
+        serverCart = makeCart([makeLine(potatoes, body.quantity ?? 0)]);
+      }
+      return Response.json(serverCart);
+    });
+    renderTile({ weight_step_g: 500, stock_quantity: 1500 });
+    expect(screen.getByText(/Faqat 1,5\skg qoldi/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' }));
+    const group = await screen.findByRole('group', { name: 'Miqdor: Olma' });
+    expect(within(group).getByRole('status')).toHaveTextContent(/^500\sg$/);
+    const more = within(group).getByRole('button', { name: 'Ko‘paytirish: Olma' });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(within(group).getByRole('status')).toHaveTextContent(/^1,5\skg$/);
+    expect(more).toBeDisabled();
+    await waitFor(() => expect(serverCart.items[0]?.quantity).toBe(1500));
   });
 
   it('turns "Savatga" into a stepper after adding, and steps the quantity', async () => {
@@ -147,10 +174,25 @@ describe('ProductTile', () => {
     expect(within(group).getByRole('button', { name: 'Kamaytirish: Olma' })).toBeEnabled();
   });
 
-  it('keeps the cart control disabled until a session exists', () => {
-    session.status = 'anonymous';
+  it('keeps the cart control disabled while the session is being checked', () => {
+    session.status = 'loading';
     renderTile();
     expect(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' })).toBeDisabled();
+  });
+
+  it('offers to sign in when a signed-out shopper taps "+", and adds nothing', async () => {
+    session.status = 'anonymous';
+    session.apiFetch.mockResolvedValue(Response.json({ telegram_oidc: { enabled: false } }));
+    renderTile();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(session.apiFetch).not.toHaveBeenCalledWith(
+      '/cart/items',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('says why a change failed, on the card', async () => {

@@ -1,7 +1,7 @@
 import { isLocale } from '@muniramarket/contracts';
 import { notFound } from 'next/navigation';
 import { CartBar } from '@/components/cart-bar';
-import { CategoryGrid } from '@/components/category-grid';
+import { CategoryTiles } from '@/components/category-tiles';
 import { EmptyPanel } from '@/components/empty-panel';
 import { BasketIcon } from '@/components/icons';
 import { PageContainer } from '@/components/page-container';
@@ -23,10 +23,10 @@ export default async function CatalogPage({ params }: PageProps<'/[locale]/catal
 
   return (
     <>
-      <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.catalog} />
-      <main className="flex-1">
-        <PageContainer className="flex flex-col gap-4 py-4">
-          <SearchForm locale={locale} dict={dict} />
+      <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.catalog} wide />
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
+        <PageContainer wide className="flex flex-col gap-4 py-4">
+          <SearchForm locale={locale} dict={dict} className="md:hidden" />
           {categories.length === 0 ? (
             <EmptyPanel
               icon={<BasketIcon width={28} height={28} />}
@@ -34,7 +34,7 @@ export default async function CatalogPage({ params }: PageProps<'/[locale]/catal
               description={t.emptyHint}
             />
           ) : (
-            <CategoryGrid categories={categories} locale={locale} label={t.title} />
+            <CategoryTiles categories={categories} locale={locale} label={t.title} large />
           )}
           <CartBar />
         </PageContainer>

@@ -5,14 +5,15 @@ product is *visible* when it is active and its category is visible. An inactive 
 hides its whole subtree and all products in it.
 """
 
+import re
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
-from sqlalchemy import CTE, ColumnElement, and_, case, func, null, or_, select
+from sqlalchemy import CTE, ColumnElement, and_, case, func, literal, null, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Category, Product
@@ -24,6 +25,7 @@ class ProductSort(StrEnum):
     PRICE_ASC = "price_asc"
     PRICE_DESC = "price_desc"
     NAME = "name"
+    RELEVANCE = "relevance"
 
 
 class CategoryNotFoundError(Exception):
@@ -36,6 +38,7 @@ class CategoryNodeRecord:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
     children: tuple["CategoryNodeRecord", ...]
@@ -47,6 +50,7 @@ class CategoryRefRecord:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +60,15 @@ class ProductSummaryRecord:
     sku: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     unit: Unit
     price_uzs: int
     old_price_uzs: int | None
     stock_quantity: int | None
     image_url: str | None
     category_id: uuid.UUID
+    # Grams per step when sold by weight (ADR 0020); ``None``: by the piece.
+    weight_step_g: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +95,8 @@ class CatalogRepository(Protocol):
         category_slug: str | None,
         query: str | None,
         in_stock_only: bool = False,
-        sort: ProductSort,
+        on_sale_only: bool = False,
+        sort: ProductSort | None,
         page: int,
         page_size: int,
     ) -> ProductPageRecord:
@@ -96,6 +104,7 @@ class CatalogRepository(Protocol):
 
         ``in_stock_only`` keeps untracked products (``stock_quantity IS NULL``) and tracked ones
         with sellable stock left (above the safety stock), the same rule as ``is_in_stock``.
+        ``on_sale_only`` keeps products whose old price is above the current one (a discount).
         """
         ...
 
@@ -103,6 +112,23 @@ class CatalogRepository(Protocol):
 
 
 # --- pure helpers -------------------------------------------------------------------------------
+
+
+# Every mark people type for the apostrophe in Uzbek Latin letters.
+APOSTROPHES: Final = "'`\u00b4\u2018\u2019\u02bb\u02bc"
+MAX_SEARCH_WORDS: Final = 8
+_PUNCTUATION: Final = '[[:space:],.;:()"«»%/+&!?*_-]+'
+_DROP_APOSTROPHES = str.maketrans("", "", APOSTROPHES)
+_CYRILLIC_TO_LATIN = str.maketrans(
+    dict(zip("абвгдезийклмнопрстуфхыэўқғҳ", "abvgdeziyklmnoprstufxieoqgh", strict=True))
+    | {"ё": "yo", "ж": "j", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh"}
+    | {"ю": "yu", "я": "ya", "ъ": "", "ь": ""}
+)
+
+
+def to_latin(text: str) -> str:
+    """Cyrillic letters as Uzbek Latin without apostrophes; everything else stays."""
+    return text.lower().translate(_CYRILLIC_TO_LATIN)
 
 
 def escape_like(value: str) -> str:
@@ -117,6 +143,7 @@ class CategoryRow:
     slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     image_url: str | None
     sort_order: int
 
@@ -137,6 +164,7 @@ def build_category_tree(rows: Sequence[CategoryRow]) -> list[CategoryNodeRecord]
                 slug=row.slug,
                 name_uz=row.name_uz,
                 name_ru=row.name_ru,
+                name_en=row.name_en,
                 image_url=row.image_url,
                 sort_order=row.sort_order,
                 children=nodes(row.id),
@@ -175,10 +203,12 @@ def product_is_visible(visible: CTE) -> ColumnElement[bool]:
 
 def sellable_stock() -> ColumnElement[int | None]:
     """SQL twin of ``app.domain.cart.sellable_quantity``: ``NULL`` while stock is not tracked,
-    else ``stock_quantity - safety_stock``, never below 0 (ADR 0018)."""
+    else ``stock_quantity - safety_stock``, never below 0 (ADR 0018), in whole steps
+    for goods sold by weight (ADR 0020)."""
+    step = func.coalesce(Product.weight_step_g, 1)
     return case(
         (Product.stock_quantity.is_(None), null()),
-        else_=func.greatest(Product.stock_quantity - Product.safety_stock, 0),
+        else_=func.greatest(Product.stock_quantity - Product.safety_stock, 0).op("/")(step) * step,
     )
 
 
@@ -190,7 +220,9 @@ PRODUCT_SUMMARY_COLUMNS = (
     Product.sku,
     Product.name_uz,
     Product.name_ru,
+    Product.name_en,
     Product.unit,
+    Product.weight_step_g,
     Product.price_uzs,
     Product.old_price_uzs,
     sellable_stock().label("stock_quantity"),
@@ -207,7 +239,9 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
         sku=row.sku,
         name_uz=row.name_uz,
         name_ru=row.name_ru,
+        name_en=row.name_en,
         unit=row.unit,
+        weight_step_g=row.weight_step_g,
         price_uzs=row.price_uzs,
         old_price_uzs=row.old_price_uzs,
         stock_quantity=row.stock_quantity,
@@ -216,11 +250,58 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
     )
 
 
-def _order_by(sort: ProductSort) -> list[ColumnElement[Any]]:
+def _search_rank(query: str) -> ColumnElement[int]:
+    """How well a found product fits the words (lower is better): 0 when every word is a whole word
+    of the name ("non" in "Patir non"), 1 when every word starts one, 2 when it is only somewhere
+    inside ("non" in "Danone"). Names are compared like ``search_filter`` does."""
+    # Letters and digits only, so no word can carry a LIKE wildcard.
+    bare = query.lower().translate(_DROP_APOSTROPHES)
+    words = [word for word in re.split(r"[\W_]+", bare) if word][:MAX_SEARCH_WORDS]
+    if not words:
+        return literal(0)
+    names = func.concat(
+        " ",
+        func.translate(Product.name_uz, APOSTROPHES, ""),
+        " ",
+        Product.name_ru,
+        " ",
+        func.coalesce(Product.name_en, ""),
+        " ",
+    )
+    text = func.regexp_replace(func.lower(names), _PUNCTUATION, " ", "g")
+
+    def every(end: str) -> ColumnElement[bool]:
+        return and_(
+            *(
+                or_(
+                    *(
+                        text.like(f"% {spelling}{end}")
+                        for spelling in sorted({word, to_latin(word).translate(_DROP_APOSTROPHES)})
+                    )
+                )
+                for word in words
+            )
+        )
+
+    return case((every(" %"), 0), (every("%"), 1), else_=2)
+
+
+def _order_by(sort: ProductSort, query: str | None) -> list[ColumnElement[Any]]:
     """Every ordering ends with ``id`` so pages never overlap or skip equal-keyed rows."""
+    # Sold-out products after the ones that can be bought.
+    sold_out_last = (sellable_stock() == 0).is_(True)
+    if sort is ProductSort.RELEVANCE and query is not None:
+        # A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
+        return [
+            _search_rank(query),
+            sold_out_last,
+            func.length(Product.name_uz),
+            Product.created_at.desc(),
+            Product.id.desc(),
+        ]
     match sort:
-        case ProductSort.NEWEST:
-            return [Product.created_at.desc(), Product.id.desc()]
+        case ProductSort.NEWEST | ProductSort.RELEVANCE:
+            return [sold_out_last, Product.created_at.desc(), Product.id.desc()]
         case ProductSort.PRICE_ASC:
             return [Product.price_uzs.asc(), Product.id.asc()]
         case ProductSort.PRICE_DESC:
@@ -229,13 +310,27 @@ def _order_by(sort: ProductSort) -> list[ColumnElement[Any]]:
             return [Product.name_uz.asc(), Product.id.asc()]
 
 
+def search_filter(query: str, *columns: Any) -> ColumnElement[bool]:
+    """Every word of ``query`` appears in one of ``columns``, in any order.
+
+    The Uzbek name is also compared without apostrophes and with the word in Latin
+    letters, so any spelling finds it; that comparison cannot use the trigram index, which is fine
+    for a catalogue of a few thousand rows.
+    """
+    bare_name = func.translate(Product.name_uz, APOSTROPHES, "")
+    conditions: list[ColumnElement[bool]] = []
+    for word in query.split()[:MAX_SEARCH_WORDS]:
+        pattern = f"%{escape_like(word)}%"
+        arms = [column.ilike(pattern, escape="\\") for column in columns]
+        latin = to_latin(word).translate(_DROP_APOSTROPHES)
+        if latin:
+            arms.append(bare_name.ilike(f"%{escape_like(latin)}%", escape="\\"))
+        conditions.append(or_(*arms))
+    return and_(*conditions) if conditions else true()
+
+
 def _search_filter(query: str) -> ColumnElement[bool]:
-    pattern = f"%{escape_like(query)}%"
-    return or_(
-        Product.name_uz.ilike(pattern, escape="\\"),
-        Product.name_ru.ilike(pattern, escape="\\"),
-        Product.sku.ilike(pattern, escape="\\"),
-    )
+    return search_filter(query, Product.name_uz, Product.name_ru, Product.name_en, Product.sku)
 
 
 # --- SQLAlchemy implementation -------------------------------------------------------------------
@@ -254,6 +349,7 @@ class SqlAlchemyCatalogRepository:
                 Category.slug,
                 Category.name_uz,
                 Category.name_ru,
+                Category.name_en,
                 Category.image_url,
                 Category.sort_order,
             )
@@ -269,6 +365,7 @@ class SqlAlchemyCatalogRepository:
                     slug=row.slug,
                     name_uz=row.name_uz,
                     name_ru=row.name_ru,
+                    name_en=row.name_en,
                     image_url=row.image_url,
                     sort_order=row.sort_order,
                 )
@@ -282,7 +379,8 @@ class SqlAlchemyCatalogRepository:
         category_slug: str | None,
         query: str | None,
         in_stock_only: bool = False,
-        sort: ProductSort,
+        on_sale_only: bool = False,
+        sort: ProductSort | None,
         page: int,
         page_size: int,
     ) -> ProductPageRecord:
@@ -316,9 +414,11 @@ class SqlAlchemyCatalogRepository:
             conditions.append(
                 or_(
                     Product.stock_quantity.is_(None),
-                    Product.stock_quantity > Product.safety_stock,
+                    sellable_stock() > 0,
                 )
             )
+        if on_sale_only:
+            conditions.append(Product.old_price_uzs > Product.price_uzs)
 
         total = (
             await self._session.execute(
@@ -333,7 +433,7 @@ class SqlAlchemyCatalogRepository:
             await self._session.execute(
                 select(*PRODUCT_SUMMARY_COLUMNS)
                 .where(*conditions)
-                .order_by(*_order_by(sort))
+                .order_by(*_order_by(sort or ProductSort.RELEVANCE, query))
                 .limit(page_size)
                 .offset(offset)
             )
@@ -351,6 +451,7 @@ class SqlAlchemyCatalogRepository:
                 Category.slug.label("category_slug"),
                 Category.name_uz.label("category_name_uz"),
                 Category.name_ru.label("category_name_ru"),
+                Category.name_en.label("category_name_en"),
             )
             .join(Category, Category.id == Product.category_id)
             .where(Product.slug == slug, product_is_visible(visible))
@@ -368,5 +469,6 @@ class SqlAlchemyCatalogRepository:
                 slug=row.category_slug,
                 name_uz=row.category_name_uz,
                 name_ru=row.category_name_ru,
+                name_en=row.category_name_en,
             ),
         )

@@ -89,9 +89,14 @@ class OrderItem(UUIDPrimaryKeyMixin, Base):
     sku: Mapped[str] = mapped_column(String(64), nullable=False)
     name_uz: Mapped[str] = mapped_column(String(255), nullable=False)
     name_ru: Mapped[str] = mapped_column(String(255), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(255))
     unit: Mapped[Unit] = mapped_column(pg_enum(Unit, "unit"), nullable=False)
     unit_price_uzs: Mapped[int] = mapped_column(BigInteger, nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Sold by weight when ordered (ADR 0020): quantities are grams, ``unit_price_uzs`` is per kg.
+    weighed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     line_total_uzs: Mapped[int] = mapped_column(BigInteger, nullable=False)
     # Whether placing the order decremented tracked stock (so cancelling returns exactly that).
     stock_decremented: Mapped[bool] = mapped_column(
@@ -111,7 +116,11 @@ class OrderItem(UUIDPrimaryKeyMixin, Base):
         ),
         CheckConstraint("unit_price_uzs >= 0", name="unit_price_non_negative"),
         CheckConstraint("line_total_uzs >= 0", name="line_total_non_negative"),
-        CheckConstraint("line_total_uzs = unit_price_uzs * quantity", name="line_total_is_product"),
+        CheckConstraint(
+            "line_total_uzs = CASE WHEN weighed THEN (unit_price_uzs * quantity + 500) / 1000 "
+            "ELSE unit_price_uzs * quantity END",
+            name="line_total_is_product",
+        ),
         Index("ix_order_items_order_id", "order_id"),
     )
 

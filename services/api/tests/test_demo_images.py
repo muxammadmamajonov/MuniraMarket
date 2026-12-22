@@ -49,7 +49,17 @@ DB_ENV = {"DEMO_IMPORT_DATABASE_URL": "postgresql+asyncpg://u:p@localhost/db"}
 MANIFEST_ROW = re.compile(
     r"^\|\s*`(?P<file>[a-z0-9-]+\.webp)`\s*\|\s*\[[^\]]*\]\((?P<page>[^)]+)\)\s*\|"
 )
-ALLOWED_PAGES = ("https://unsplash.com/photos/", "https://www.pexels.com/photo/")
+ALLOWED_PAGES = (
+    "https://unsplash.com/photos/",
+    "https://www.pexels.com/photo/",
+    "https://commons.wikimedia.org/wiki/File:",
+    "https://github.com/microsoft/fluentui-emoji",
+    "https://world.openfoodfacts.org/product/",
+    "https://world.openbeautyfacts.org/product/",
+    "https://world.openproductsfacts.org/product/",
+    # Drawn for this project; the SVG master is in the repository.
+    "../../photo-masters/drawings/",
+)
 
 
 def _refuse_to_connect(url: str) -> AsyncEngine:
@@ -97,8 +107,13 @@ def test_every_photo_has_both_sizes_and_a_licence_record(folder: str) -> None:
         for line in manifest.splitlines()
         if (match := MANIFEST_ROW.match(line))
     }
-    for path in images.values():
-        name = Path(path).name
+    files = {file.name for file in (PUBLIC / folder).glob("*.webp")}
+    names = {name for name in files if not name.endswith("-400.webp")}
+    assert {Path(path).name for path in images.values()} <= names
+    assert files == names | {name.replace(".webp", "-400.webp") for name in names}
+    # Every file on the site is credited, and nothing is credited that is not there.
+    assert set(rows) == names
+    for name in sorted(names):
         for file in (PUBLIC / folder / name, PUBLIC / folder / name.replace(".webp", "-400.webp")):
             data = file.read_bytes()
             assert data[:4] == b"RIFF", file
@@ -111,7 +126,6 @@ def test_every_photo_has_both_sizes_and_a_licence_record(folder: str) -> None:
             assert data[12:16] == b"VP8X", file
             assert data[20] & 0x10, file
         assert rows.get(name, "").startswith(ALLOWED_PAGES), name
-    assert set(rows) == {Path(path).name for path in images.values()}
 
 
 def test_urls_are_paths_without_a_base_and_valid_absolute_urls_with_one() -> None:

@@ -11,6 +11,10 @@ export interface QuantityStepperProps extends Omit<
   onChange: (next: number) => void;
   min?: number;
   max?: number;
+  /** What one tap adds or takes; the value lands on a multiple of it. Default 1. */
+  step?: number;
+  /** How to show the value, e.g. grams as "1,5 kg". Default: the number itself. */
+  formatValue?: (value: number) => string;
   disabled?: boolean;
   /** Accessible labels (already localized). */
   decreaseLabel: string;
@@ -30,6 +34,8 @@ export function QuantityStepper({
   onChange,
   min = 1,
   max = 99,
+  step = 1,
+  formatValue = String,
   disabled = false,
   decreaseLabel,
   increaseLabel,
@@ -51,19 +57,22 @@ export function QuantityStepper({
         type="button"
         aria-label={decreaseLabel}
         disabled={disabled || value <= min}
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => onChange(Math.max(min, (Math.ceil(value / step) - 1) * step))}
         className={STEP_BUTTON}
       >
         <span aria-hidden="true">−</span>
       </button>
-      <output aria-live="polite" className="min-w-10 px-1 text-center font-semibold tabular-nums">
-        {value}
+      <output
+        aria-live="polite"
+        className="min-w-10 px-1 text-center font-semibold whitespace-nowrap tabular-nums"
+      >
+        {formatValue(value)}
       </output>
       <button
         type="button"
         aria-label={increaseLabel}
         disabled={disabled || value >= max}
-        onClick={() => onChange(Math.min(max, value + 1))}
+        onClick={() => onChange(Math.min(max, (Math.floor(value / step) + 1) * step))}
         className={STEP_BUTTON}
       >
         <span aria-hidden="true">+</span>

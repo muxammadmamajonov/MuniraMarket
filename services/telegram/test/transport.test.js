@@ -146,6 +146,45 @@ describe('createTelegramBotTransport: staff alerts', () => {
     );
   });
 
+  it('resends once to the new id when the group became a supergroup', async () => {
+    const NEW_ID = -1009876543210;
+    const api = createRecordingApi();
+    let first = true;
+    api.respond('sendMessage', () => {
+      if (first) {
+        first = false;
+        throw new BotApiError(400, 'Bad Request: group chat was upgraded to a supergroup chat', {
+          parameters: { migrate_to_chat_id: NEW_ID },
+        });
+      }
+      return {};
+    });
+    const result = await createTelegramBotTransport({ api }).deliver(alert());
+    expect(result).toEqual({ outcome: 'delivered' });
+    expect(api.calls.map((call) => call.params.chat_id)).toEqual([GROUP_ID, NEW_ID]);
+    expect(api.calls[1].params.text).toBe(api.calls[0].params.text);
+  });
+
+  it('reports chat_migrated when the resend to the supergroup fails for good', async () => {
+    const api = throwing(
+      new BotApiError(400, 'Bad Request', { parameters: { migrate_to_chat_id: -1009876543210 } }),
+    );
+    const result = await createTelegramBotTransport({ api }).deliver(alert());
+    expect(result).toEqual({ outcome: 'failed', errorCode: 'chat_migrated' });
+    expect(api.calls).toHaveLength(2); // exactly one resend, never a loop
+  });
+
+  it('ignores a non-negative or non-numeric migrate_to_chat_id', async () => {
+    for (const target of [5, '-100', Number.NaN]) {
+      const api = throwing(
+        new BotApiError(400, 'Bad Request', { parameters: { migrate_to_chat_id: target } }),
+      );
+      const result = await createTelegramBotTransport({ api }).deliver(alert());
+      expect(result).toEqual({ outcome: 'failed', errorCode: 'bot_api_400' });
+      expect(api.calls).toHaveLength(1);
+    }
+  });
+
   it('adds an "Adminda ochish" button when the admin origin is an https origin', async () => {
     const orderId = '00000000-0000-4000-8000-0000000000AB';
     for (const [adminOrigin, expected] of [

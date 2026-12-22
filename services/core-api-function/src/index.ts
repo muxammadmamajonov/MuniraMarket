@@ -3,6 +3,7 @@ import { createApp } from './app.ts';
 import { loadSettings } from './config.ts';
 import { createPool, Database } from './db.ts';
 import { systemClock } from './http/context.ts';
+import { readYesposConfig, type YesposConfig } from './integrations/yespos/config.ts';
 import { createLogger, errorFields } from './logging.ts';
 
 /**
@@ -27,6 +28,16 @@ const pool = createPool(settings.databaseUrl);
 // Unexpected pool errors are logged by class/code only: a driver message can carry the host.
 attachDatabasePool(pool, { onUnexpectedError: (error) => logPoolError(error) });
 
+/** Optional integration: a bad YesPOS block turns it off, it never stops the API. */
+function yesposConfig(): YesposConfig | null {
+  try {
+    return readYesposConfig(process.env);
+  } catch (error) {
+    logger.error('YesPOS integration is off: invalid configuration', errorFields(error));
+    return null;
+  }
+}
+
 const app = createApp({
   settings,
   db: new Database(pool, {
@@ -36,6 +47,7 @@ const app = createApp({
   clock: systemClock,
   logger,
   fetch: (input, init) => fetch(input, init),
+  yespos: yesposConfig(),
 });
 
 logger.info('core-api function starting', { event: 'startup' });

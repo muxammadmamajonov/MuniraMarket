@@ -11,7 +11,8 @@ import { ChevronRightIcon, PinIcon } from './icons';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
 /**
- * The delivery address at the top of the storefront. Never blocks browsing: the catalog is right
+ * The delivery address at the top of the storefront: white on the home page's red band on phones,
+ * a white card from `md` up. Never blocks browsing: the catalog is right
  * below it either way. Tapping it offers the account's saved addresses first (when there are any)
  * and otherwise opens the map picker straight away; the chosen address is what checkout starts
  * from.
@@ -48,7 +49,7 @@ export function DeliveryAddressCard() {
         data-testid="delivery-address"
         data-state="pending"
         aria-hidden="true"
-        className="h-16 rounded-3xl bg-surface"
+        className="h-12 rounded-3xl max-md:bg-white/10 md:h-full md:min-h-18 md:bg-surface"
       />
     );
   }
@@ -60,16 +61,17 @@ export function DeliveryAddressCard() {
       aria-label={t.heading}
       data-testid="delivery-address"
       data-state={line === null ? 'unset' : 'set'}
+      className="md:flex md:text-foreground"
     >
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={`flex w-full items-center gap-3 rounded-3xl bg-surface p-2.5 pr-3 text-left hover:bg-surface/70 ${PRESS} ${FOCUS_RING}`}
+        className={`flex w-full items-center gap-3 rounded-2xl text-left max-md:min-h-12 max-md:focus-visible:outline-white md:rounded-3xl md:bg-surface md:p-4 md:hover:bg-surface/70 ${PRESS} ${FOCUS_RING}`}
       >
         <span
           aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white md:bg-primary"
         >
           <PinIcon width={20} height={20} />
         </span>
@@ -79,7 +81,9 @@ export function DeliveryAddressCard() {
           </span>
         ) : (
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs leading-4 font-medium text-muted-foreground">{t.heading}</span>
+            <span className="text-xs leading-4 font-medium text-white/80 md:text-muted-foreground">
+              {t.heading}
+            </span>
             <span
               data-testid="delivery-address-line"
               className="truncate text-base leading-6 font-semibold"
@@ -89,7 +93,10 @@ export function DeliveryAddressCard() {
           </span>
         )}
         <span className="sr-only">{line === null ? '' : t.change}</span>
-        <ChevronRightIcon aria-hidden="true" className="shrink-0 text-muted-foreground" />
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="shrink-0 text-white/80 md:text-muted-foreground"
+        />
       </button>
       <AddressChooser
         open={open}

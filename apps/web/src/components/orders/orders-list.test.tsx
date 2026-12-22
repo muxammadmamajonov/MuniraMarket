@@ -259,6 +259,7 @@ describe('OrdersList', () => {
       product_id: `p${String(n)}`,
       name_uz: `Mahsulot ${String(n)}`,
       name_ru: `Товар ${String(n)}`,
+      name_en: null,
       image_url: n === 2 ? null : `https://img.example/p${String(n)}.jpg`,
     });
     session.apiFetch.mockResolvedValue(

@@ -8,6 +8,7 @@ const category = (id: string, slug: string, uz: string, ru: string): CategoryNod
   slug,
   name_uz: uz,
   name_ru: ru,
+  name_en: null,
   image_url: null,
   sort_order: 0,
   children: [],

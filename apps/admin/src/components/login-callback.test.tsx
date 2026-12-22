@@ -117,3 +117,20 @@ describe('LoginCallback (sign-in failure page)', () => {
     expect(mocks.navigateTo).not.toHaveBeenCalled();
   });
 });
+
+describe('returnPath', () => {
+  const at = (pathname: string, search = '') => ({ pathname, search }) as Location;
+
+  it('returns to the page that needed sign-in', async () => {
+    const { returnPath } = await import('./telegram-login-button');
+    expect(returnPath('uz', at('/uz/orders/abc', '?tab=items'))).toBe('/uz/orders/abc?tab=items');
+  });
+
+  it('falls back to the locale home for auth pages, other locales and odd paths', async () => {
+    const { returnPath } = await import('./telegram-login-button');
+    expect(returnPath('uz', at('/uz'))).toBe('/uz');
+    expect(returnPath('uz', at('/uz/auth/callback', '?code=x'))).toBe('/uz');
+    expect(returnPath('uz', at('/ru/orders'))).toBe('/uz');
+    expect(returnPath('uz', at(`/uz/${'a'.repeat(600)}`))).toBe('/uz');
+  });
+});

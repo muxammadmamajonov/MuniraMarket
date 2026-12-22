@@ -60,14 +60,19 @@ Function through a service binding, not through the public hostname, so these ru
 
 ## 4. Alerts (Notifications in the dashboard, or Workers Logs alert if on a paid plan)
 
-| Alert                                                   | Condition                                                                                     | Send to                                      |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Origin / Function down                                  | Health Check on `https://<API host>/api/v1/health/ready` fails 2 times in a row (every 1 min) | staff Telegram group via webhook, plus email |
-| 5xx spike                                               | HTTP 5xx rate above 2 % for 5 min on the web or API host                                      | same                                         |
-| DDoS / WAF event                                        | Advanced HTTP DDoS attack alert, "Security events" digest                                     | email                                        |
-| Worker errors                                           | `muniramarket-api-gateway` error rate above 2 % for 5 min                                     | same                                         |
-| Certificate / domain                                    | Universal SSL cert expiry notice, domain expiry                                               | email, 30 days ahead                         |
-| Backup age (see `infra/neon/backup-restore-runbook.md`) | latest logical backup older than 26 h                                                         | same                                         |
+Never point an uptime monitor at `/api/v1/health/ready`: each call runs 11 queries, and any database
+probe more often than every 5 minutes keeps the Neon compute from suspending (the 1-minute Cron did
+exactly that and used up the plan's quota on 2026-11-26). Database problems show up in the 5xx alert
+below; keep `/health/ready` for deploy smoke tests.
+
+| Alert                                                   | Condition                                                                                   | Send to                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Origin / Function down                                  | Health Check on `https://<API host>/api/v1/health` (liveness, no DB) fails 2 times in a row | staff Telegram group via webhook, plus email |
+| 5xx spike                                               | HTTP 5xx rate above 2 % for 5 min on the web or API host                                    | same                                         |
+| DDoS / WAF event                                        | Advanced HTTP DDoS attack alert, "Security events" digest                                   | email                                        |
+| Worker errors                                           | `muniramarket-api-gateway` error rate above 2 % for 5 min                                   | same                                         |
+| Certificate / domain                                    | Universal SSL cert expiry notice, domain expiry                                             | email, 30 days ahead                         |
+| Backup age (see `infra/neon/backup-restore-runbook.md`) | latest logical backup older than 26 h                                                       | same                                         |
 
 ## Acceptance
 

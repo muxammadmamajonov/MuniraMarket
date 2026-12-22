@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useRefreshOnReturn } from './use-refresh-on-return';
+import { IDLE_STOP_MS, POLL_MS, useRefreshOnReturn } from './use-refresh-on-return';
 
 function setVisibility(state: 'visible' | 'hidden'): void {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
@@ -28,15 +28,31 @@ describe('useRefreshOnReturn', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('polls every 30 s while visible and stays quiet while hidden', () => {
+  it('polls every 2 min while visible and stays quiet while hidden', () => {
     const refresh = vi.fn();
     renderHook(() => useRefreshOnReturn(refresh));
-    vi.advanceTimersByTime(30_000);
+    vi.advanceTimersByTime(POLL_MS - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(refresh).toHaveBeenCalledTimes(1);
     setVisibility('hidden');
-    vi.advanceTimersByTime(120_000);
+    vi.advanceTimersByTime(POLL_MS * 3);
     window.dispatchEvent(new Event('focus'));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops polling after 15 min without input and resumes on the next input', () => {
+    const refresh = vi.fn();
+    renderHook(() => useRefreshOnReturn(refresh));
+    vi.advanceTimersByTime(IDLE_STOP_MS);
+    const polled = refresh.mock.calls.length;
+    expect(polled).toBeGreaterThan(0);
+    vi.advanceTimersByTime(POLL_MS * 10);
+    expect(refresh).toHaveBeenCalledTimes(polled); // idle: no more database traffic
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(refresh).toHaveBeenCalledTimes(polled + 1); // fresh data on return
+    vi.advanceTimersByTime(POLL_MS);
+    expect(refresh).toHaveBeenCalledTimes(polled + 2); // polling again
   });
 
   it('does nothing when disabled and cleans up on unmount', () => {

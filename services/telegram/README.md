@@ -66,7 +66,7 @@ only entry points are `handlers/<update_type>.js` (Telegram updates), `endpoints
 cron or background trigger, and no traffic-driven drain is used.
 
 **Trigger:** a Cloudflare Cron Trigger on the api-gateway Worker
-([`services/api-gateway`](../api-gateway/README.md), `src/scheduler.ts`) runs every minute (UTC)
+([`services/api-gateway`](../api-gateway/README.md), `src/scheduler.ts`) runs every 30 minutes (UTC) as a fallback; the gateway also drains right after each order write
 and only signs `POST /api/v1/internal/scheduler/notifications/drain` with `createCoreApiClient`
 (ADR 0016: Workers Free plan, 10 ms CPU). The Core API Neon Function
 ([`services/core-api-function`](../core-api-function/README.md)) then runs the SAME modules from

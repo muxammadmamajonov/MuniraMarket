@@ -26,7 +26,7 @@ export default async function OrderPage({
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.order} />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex flex-col gap-4 py-6">
           <OrderDetailView id={id} placed={placed} found={placedParam === 'found'} />
         </PageContainer>

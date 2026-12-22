@@ -1,9 +1,10 @@
 'use client';
 
-import { PRODUCT_SORTS, type ProductSort } from '@muniramarket/contracts';
+import type { ProductSort } from '@muniramarket/contracts';
 import { useRouter } from 'next/navigation';
 import { useId } from 'react';
 import { useI18n } from '@/i18n/context';
+import { defaultSort, sortOptions } from '@/lib/catalog';
 import { ListboxSelect } from './ui/listbox-select';
 
 export interface SortSelectProps {
@@ -21,7 +22,7 @@ export function sortHref(
   params: Readonly<Record<string, string>> = {},
 ) {
   const search = new URLSearchParams(params);
-  if (sort !== 'newest') search.set('sort', sort);
+  if (sort !== defaultSort(params)) search.set('sort', sort);
   const text = search.toString();
   return text === '' ? basePath : `${basePath}?${text}`;
 }
@@ -43,7 +44,10 @@ export function SortSelect({ value, basePath, params }: SortSelectProps) {
         variant="chip"
         className="min-w-0"
         value={value}
-        options={PRODUCT_SORTS.map((sort) => ({ value: sort, label: dict.catalog.sort[sort] }))}
+        options={sortOptions(params).map((sort) => ({
+          value: sort,
+          label: dict.catalog.sort[sort],
+        }))}
         onChange={(next) => router.push(sortHref(basePath, next as ProductSort, params))}
       />
     </div>

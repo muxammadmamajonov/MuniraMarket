@@ -1,6 +1,12 @@
 'use client';
 
-import type { OrderDetail, OrderLine, OrderStatus } from '@muniramarket/contracts';
+import {
+  formatQuantity,
+  formatWeight,
+  type OrderDetail,
+  type OrderLine,
+  type OrderStatus,
+} from '@muniramarket/contracts';
 import { Button, EmptyState, ErrorState, Skeleton, formatUZS } from '@muniramarket/ui';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/context';
@@ -8,6 +14,7 @@ import { formatDateTime } from '@/i18n/date';
 import { formatMessage, formatPlural } from '@/i18n/format';
 import { ApiRequestError } from '@/lib/api/errors';
 import { getOrder } from '@/lib/api/orders';
+import { localizedName } from '@/lib/catalog';
 import { useSession } from '@/lib/session';
 import { CheckIcon } from '../icons';
 import { SignInPrompt } from '../sign-in-prompt';
@@ -61,7 +68,7 @@ function Fact({ label, value, testId }: { label: string; value: string | null; t
 
 function LineRow({ line }: { line: OrderLine }) {
   const { dict, locale } = useI18n();
-  const name = locale === 'ru' ? line.name_ru : line.name_uz;
+  const name = localizedName(line, locale);
   return (
     <li
       data-testid="order-line"
@@ -73,7 +80,7 @@ function LineRow({ line }: { line: OrderLine }) {
         </p>
         <p className="text-sm text-muted-foreground">
           {formatMessage(dict.orders.detail.lineBreakdown, {
-            quantity: line.quantity,
+            quantity: formatQuantity(line.quantity, line.weighed, locale),
             price: formatUZS(line.unit_price_uzs, locale),
             unit: dict.units[line.unit],
           })}
@@ -84,8 +91,9 @@ function LineRow({ line }: { line: OrderLine }) {
         {line.adjusted ? (
           <p className="text-sm font-medium text-warning" data-testid="order-line-adjusted">
             {formatMessage(dict.orders.detail.lineAdjusted, {
-              original: line.original_quantity,
-              unit: dict.units[line.unit],
+              original: line.weighed
+                ? formatWeight(line.original_quantity, locale)
+                : `${String(line.original_quantity)} ${dict.units[line.unit]}`,
             })}
           </p>
         ) : null}

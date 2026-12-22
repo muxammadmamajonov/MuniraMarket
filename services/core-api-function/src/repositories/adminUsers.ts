@@ -15,7 +15,7 @@ import { AuditEntity, recordAudit, type AuditActor } from '../audit.ts';
 import type { Database } from '../db.ts';
 import type { Language, UserRole } from '../http/context.ts';
 import { isoSql } from '../http/serialize.ts';
-import { escapeLike } from './adminCatalog.ts';
+import { escapeLike } from '../domain/search.ts';
 
 /** A `q` of only digits (and this long) is matched exactly against the Telegram id. */
 export const MAX_TELEGRAM_ID_DIGITS = 19;

@@ -7,8 +7,8 @@
  *
  *
  * Our own photos are cut-outs (transparent WebP, the product alone, centred with even padding),
- * so the tile is designed here rather than baked into the files: a warm neutral surface a shade
- * deeper than the page, lit by a soft highlight a little above the centre, and a contact shadow
+ * so the tile is designed here rather than baked into the files: plain white on the warm page (dark
+ * mode: a charcoal surface lit a little above the centre), and a contact shadow
  * that follows the product's own outline (`drop-shadow` reads the alpha), tight underneath plus a
  * wide, faint ambient one. Light and dark get their own surface and shadow; the files are the same.
  * An inset hairline keeps the tile's edge on white grouped surfaces.
@@ -20,9 +20,9 @@
  * category mosaic's tinted tiles): only the shadow stays.
  */
 :root {
-  --mm-photo-bg: #eeeae4;
-  --mm-photo-light: rgb(255 255 255 / 0.62);
-  --mm-photo-edge: rgb(20 20 22 / 0.045);
+  --mm-photo-bg: #ffffff;
+  --mm-photo-light: rgb(255 255 255 / 0);
+  --mm-photo-edge: rgb(20 20 22 / 0.06);
   --mm-photo-shadow: drop-shadow(0 0.5px 1px rgb(58 44 30 / 0.22))
     drop-shadow(0 6px 9px rgb(58 44 30 / 0.12));
 }

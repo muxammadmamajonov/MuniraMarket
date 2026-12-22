@@ -41,7 +41,7 @@ export function pageAlternates(locale: Locale, path: string): NonNullable<Metada
 }
 
 /** OpenGraph `locale` value for a page language. */
-export const OG_LOCALE: Record<Locale, string> = { uz: 'uz_UZ', ru: 'ru_RU' };
+export const OG_LOCALE: Record<Locale, string> = { uz: 'uz_UZ', ru: 'ru_RU', en: 'en_US' };
 
 /** The share image when a page has no photo of its own: the shop's square badge. */
 export const DEFAULT_SHARE_IMAGE = {

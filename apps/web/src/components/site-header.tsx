@@ -4,11 +4,13 @@ import type { Dictionary } from '@/i18n';
 import { AccountMenu } from './account-menu';
 import { BackParent } from './back-parent';
 import { CartLink } from './cart-link';
-import { ReceiptIcon } from './icons';
+import { GridIcon, ReceiptIcon, UserIcon } from './icons';
+import { LanguageSwitcher } from './language-switcher';
 import { OfflineBanner } from './offline-banner';
 import { PageContainer } from './page-container';
-import { FOCUS_RING, PRESS } from './ui-classes';
-import { MuniraMark, Wordmark } from './wordmark';
+import { SearchForm } from './search-form';
+import { FOCUS_RING_ON_BRAND, PAGE_TITLE, PRESS } from './ui-classes';
+import { Wordmark } from './wordmark';
 
 export interface SiteHeaderProps {
   locale: Locale;
@@ -21,19 +23,36 @@ export interface SiteHeaderProps {
   title?: string | null | undefined;
   /** Where Telegram's BackButton leads when there is no history (see `lib/back-navigation.ts`). */
   parentHref?: string;
+  /** The search page's current query, kept in the header's search field on wide screens. */
+  query?: string;
+  /**
+   * Where the page shows its own name on wide screens (the product page prints it next to the
+   * photo): the heading stays for screen readers, without the visible line under the header.
+   */
+  ownTitle?: boolean;
+  /** Same meaning as `PageContainer`'s: lines the visible title up with the page under it. */
+  wide?: boolean;
 }
 
+const NAV_LINK =
+  'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-semibold ' +
+  `hover:bg-white/12 ${PRESS} ${FOCUS_RING_ON_BRAND}`;
+
 /**
- * Compact sticky header, rendered by each page (so its title is in the server HTML, never swapped
- * in after hydration). Padded by the top and side safe-area insets (notch, Telegram fullscreen,
- * landscape). The home page shows the wordmark; every other page shows its title in the same
- * slot, cut with an ellipsis when long. There is no back button: inside Telegram the native
- * BackButton does that job, in a browser the browser's own.
+ * Sticky header, rendered by each page (so its title is in the server HTML, never swapped in
+ * after hydration). Padded by the top and side safe-area insets (notch, Telegram fullscreen,
+ * landscape).
+ *
+ * The shop sign is deep red, and so is the storefront's front door: the home page on phones and
+ * every page from `md` up carry a solid red bar with the white logo. On phones the inner pages
+ * keep the calm page colour and show their title in the logo's slot, cut with an ellipsis when
+ * long. There is no back button: inside Telegram the native BackButton does that job, in a
+ * browser the browser's own.
  *
  * On phones the title (or wordmark) is all it holds: orders, cart and the account live in the
- * bottom tab bar (`bottom-nav.tsx`). From `md` up it is the main navigation (orders, cart and,
- * in a browser, the account), and inner pages keep a small mark linking home, since there is no
- * tab bar there.
+ * bottom tab bar (`bottom-nav.tsx`). From `md` up it is the main navigation (catalog, search,
+ * orders, cart, profile, language and, in a browser, signing out), and the page's title moves to its own line under
+ * the bar (the same `h1` stays in the header for screen readers).
  *
  * Telegram fullscreen on a phone: the header is exactly Telegram's own control row
  * (`--mm-tg-content-top` tall, right under the status bar), and the title or logo is centred
@@ -43,7 +62,15 @@ export interface SiteHeaderProps {
  * Solid background, no `backdrop-filter`: a blurred sticky bar is re-composited on every scroll
  * frame, which is what made scrolling stutter in Android webviews.
  */
-export function SiteHeader({ locale, dict, title, parentHref }: SiteHeaderProps) {
+export function SiteHeader({
+  locale,
+  dict,
+  title,
+  parentHref,
+  query,
+  ownTitle = false,
+  wide = false,
+}: SiteHeaderProps) {
   const home = `/${locale}`;
   const homeLabel = `${dict.meta.title}: ${dict.nav.home}`;
   const isHome = title === undefined;
@@ -52,56 +79,62 @@ export function SiteHeader({ locale, dict, title, parentHref }: SiteHeaderProps)
     <>
       <header
         data-page-header={isHome ? 'logo' : 'title'}
-        className="sticky top-0 z-40 border-b border-border bg-background pt-(--mm-inset-top) pr-(--mm-inset-right) pl-(--mm-inset-left) max-md:[:root[data-tg-fullscreen]_&]:border-transparent max-md:[:root[data-tg-fullscreen]_&]:pt-(--mm-safe-top)"
+        className={`sticky top-0 z-40 pt-(--mm-inset-top) pr-(--mm-inset-right) pl-(--mm-inset-left) max-md:[:root[data-tg-fullscreen]_&]:border-transparent max-md:[:root[data-tg-fullscreen]_&]:pt-(--mm-safe-top) md:bg-primary md:text-primary-foreground ${
+          isHome
+            ? 'bg-primary text-primary-foreground'
+            : 'border-border bg-background max-md:border-b'
+        }`}
       >
         {/* In Telegram fullscreen the row is Telegram's control row: centred logo or title, no
             nav (the tab bar has it), height taken from Telegram's content inset (44px if it
             reports none). */}
-        <PageContainer className="flex min-h-14 items-center justify-between gap-x-1 py-1.5 max-md:[:root[data-tg-fullscreen]_&]:h-[max(2.75rem,var(--mm-tg-content-top))] max-md:[:root[data-tg-fullscreen]_&]:min-h-0 max-md:[:root[data-tg-fullscreen]_&]:justify-center max-md:[:root[data-tg-fullscreen]_&]:py-0">
-          {isHome ? (
-            <Link
-              href={home}
-              aria-label={homeLabel}
-              data-testid="header-logo"
-              className={`-ml-1 inline-flex min-h-11 items-center rounded-xl px-1 max-md:[:root[data-tg-fullscreen]_&]:ml-0 ${PRESS} ${FOCUS_RING}`}
+        <PageContainer
+          wide
+          className="flex min-h-14 items-center justify-between gap-x-1 py-1.5 max-md:[:root[data-tg-fullscreen]_&]:h-[max(2.75rem,var(--mm-tg-content-top))] max-md:[:root[data-tg-fullscreen]_&]:min-h-0 max-md:[:root[data-tg-fullscreen]_&]:justify-center max-md:[:root[data-tg-fullscreen]_&]:py-0 md:min-h-18 md:gap-x-3"
+        >
+          <Link
+            href={home}
+            aria-label={homeLabel}
+            data-testid={isHome ? 'header-logo' : 'header-home'}
+            className={`-ml-1 min-h-11 shrink-0 items-center rounded-xl px-1 [--mm-color-wordmark-primary:#fff] [--mm-color-wordmark-secondary:#fff] max-md:[:root[data-tg-fullscreen]_&]:ml-0 ${isHome ? 'inline-flex' : 'hidden md:inline-flex'} ${PRESS} ${FOCUS_RING_ON_BRAND}`}
+          >
+            <Wordmark name={dict.meta.title} />
+          </Link>
+          {isHome || title === null ? null : (
+            <h1
+              data-testid="header-title"
+              title={title}
+              className="min-w-0 flex-1 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em] max-md:[:root[data-tg-fullscreen]_&]:max-w-[calc(100%-2*var(--mm-tg-controls))] max-md:[:root[data-tg-fullscreen]_&]:text-center md:sr-only"
             >
-              <Wordmark name={dict.meta.title} />
-            </Link>
-          ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-2 max-md:[:root[data-tg-fullscreen]_&]:max-w-[calc(100%-2*var(--mm-tg-controls))] max-md:[:root[data-tg-fullscreen]_&]:justify-center">
-              <Link
-                href={home}
-                aria-label={homeLabel}
-                data-testid="header-home"
-                className={`-ml-1 hidden min-h-11 shrink-0 items-center rounded-xl px-1 md:inline-flex ${PRESS} ${FOCUS_RING}`}
-              >
-                <MuniraMark className="size-8" />
-              </Link>
-              {title === null ? null : (
-                <h1
-                  data-testid="header-title"
-                  title={title}
-                  className="min-w-0 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em] max-md:[:root[data-tg-fullscreen]_&]:text-center"
-                >
-                  {title}
-                </h1>
-              )}
-            </div>
+              {title}
+            </h1>
           )}
-          <div className="ml-auto flex shrink-0 items-center justify-end gap-x-0.5 max-md:hidden">
-            <nav aria-label={dict.nav.mainNavigation} className="flex items-center gap-x-0.5">
-              <Link
-                href={`/${locale}/orders`}
-                aria-label={dict.nav.orders}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 hover:bg-surface-muted ${PRESS} ${FOCUS_RING}`}
-              >
+          <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:hidden">
+            <Link
+              href={`/${locale}/catalog`}
+              className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl bg-white/14 px-4 text-sm font-semibold hover:bg-white/22 ${PRESS} ${FOCUS_RING_ON_BRAND}`}
+            >
+              <GridIcon width={20} height={20} />
+              {dict.nav.catalog}
+            </Link>
+            <SearchForm
+              locale={locale}
+              dict={dict}
+              {...(query === undefined ? {} : { defaultValue: query })}
+              className="min-w-0 flex-1 text-foreground"
+              compact
+            />
+            <nav aria-label={dict.nav.mainNavigation} className="flex shrink-0 items-center">
+              <Link href={`/${locale}/orders`} aria-label={dict.nav.orders} className={NAV_LINK}>
                 <ReceiptIcon />
-                <span className="sr-only sm:not-sr-only sm:text-sm sm:font-medium">
-                  {dict.nav.orders}
-                </span>
+                <span className="max-lg:sr-only">{dict.nav.orders}</span>
               </Link>
-              <CartLink />
+              <CartLink className={NAV_LINK} />
+              <Link href={`/${locale}/profile`} aria-label={dict.nav.profile} className={NAV_LINK}>
+                <UserIcon />
+              </Link>
             </nav>
+            <LanguageSwitcher locale={locale} label={dict.language.label} names={dict.language} />
             <AccountMenu />
           </div>
         </PageContainer>
@@ -110,6 +143,12 @@ export function SiteHeader({ locale, dict, title, parentHref }: SiteHeaderProps)
       {/* Below the header: the header pads itself by the top safe-area inset, so a banner above
           it would sit under the notch / status bar in fullscreen and installed modes. */}
       <OfflineBanner />
+      {isHome || title === null || ownTitle ? null : (
+        // The visible copy of the header's `h1` for wide screens, so not announced twice.
+        <PageContainer wide={wide} aria-hidden="true" className="pt-7 max-md:hidden">
+          <p className={`${PAGE_TITLE} text-balance`}>{title}</p>
+        </PageContainer>
+      )}
     </>
   );
 }

@@ -39,7 +39,9 @@ import {
   type ProductValue,
   type Unit,
 } from '../domain/catalogCsv.ts';
+import { searchCondition } from '../domain/search.ts';
 import { isoSql } from '../http/serialize.ts';
+import { MAX_LINE_WEIGHT_G } from '../domain/cart.ts';
 import { sellableStockSql } from './catalog.ts';
 
 /** `pg_advisory_xact_lock` key for "the category tree is being re-parented". */
@@ -51,12 +53,14 @@ const CATEGORY_AUDIT_FIELDS = [
   'slug',
   'name_uz',
   'name_ru',
+  'name_en',
   'parent_id',
   'image_url',
   'sort_order',
   'is_active',
 ] as const;
-const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS] as const;
+// `PRODUCT_FIELDS` are the CSV's; an import leaves `name_en` alone.
+const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS, 'name_en', 'weight_step_g'] as const;
 
 export const PRODUCT_STATUS_FILTERS = ['active', 'inactive', 'archived', 'all'] as const;
 export type ProductStatusFilter = (typeof PRODUCT_STATUS_FILTERS)[number];
@@ -90,6 +94,7 @@ export interface AdminCategoryRecord {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   is_active: boolean;
@@ -106,9 +111,12 @@ export interface AdminProductRecord {
   category_id: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   description_uz: string | null;
   description_ru: string | null;
   unit: Unit;
+  /** Grams per step when sold by weight (stock is then grams, ADR 0020); `null`: by the piece. */
+  weight_step_g: number | null;
   price_uzs: number;
   old_price_uzs: number | null;
   /** Physical stock; `null` = not tracked. */
@@ -165,22 +173,17 @@ async function mapWriteErrors<T>(referenceField: string, work: () => Promise<T>)
   }
 }
 
-/** `escape_like`: backslash, `%` and `_` match literally under `ESCAPE '\'`. */
-export function escapeLike(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
-
 const PRODUCT_COLUMNS = `
   p.id::text AS id, p.sku, p.slug, p.category_id::text AS category_id, p.name_uz, p.name_ru,
-  p.description_uz, p.description_ru, p.unit::text AS unit, p.price_uzs, p.old_price_uzs,
-  p.stock_quantity, p.safety_stock, ${sellableStockSql('p')} AS sellable_quantity,
+  p.name_en, p.description_uz, p.description_ru, p.unit::text AS unit, p.weight_step_g, p.price_uzs,
+  p.old_price_uzs, p.stock_quantity, p.safety_stock, ${sellableStockSql('p')} AS sellable_quantity,
   p.image_url, p.sort_order, p.is_active,
   ${isoSql('p.archived_at')} AS archived_at, ${isoSql('p.created_at')} AS created_at,
   ${isoSql('p.updated_at')} AS updated_at`;
 
 const CATEGORY_SELECT = `
   SELECT c.id::text AS id, c.parent_id::text AS parent_id, c.slug, c.name_uz, c.name_ru,
-         c.image_url, c.sort_order, c.is_active,
+         c.name_en, c.image_url, c.sort_order, c.is_active,
          COALESCE(pc.n, 0) AS product_count, COALESCE(cc.n, 0) AS child_count,
          ${isoSql('c.created_at')} AS created_at, ${isoSql('c.updated_at')} AS updated_at
   FROM categories c
@@ -234,6 +237,31 @@ async function updateFields(
   ]);
 }
 
+/**
+ * Switch a (locked) product to or from sale by weight: its stock figures and the cart lines that
+ * hold it go from whole kilograms to grams or back, so nothing changes size. Does nothing when it
+ * is already sold that way. Leaves the step itself to the caller when switching to weight.
+ */
+async function convertMeasure(client: Queryable, id: string, weighed: boolean): Promise<void> {
+  const convert = (column: string): string =>
+    weighed ? `${column} = ${column} * 1000` : `${column} = ${column} / 1000`;
+  const { rowCount } = await client.query(
+    `UPDATE products
+        SET ${convert('stock_quantity')}, ${convert('safety_stock')}, ${convert('yespos_stock')},
+            weight_step_g = NULL
+      WHERE id = $1 AND (weight_step_g IS NOT NULL) <> $2`,
+    [id, weighed],
+  );
+  if (rowCount === 0) return;
+  await client.query(
+    weighed
+      ? `UPDATE cart_items SET quantity = LEAST(quantity * 1000, ${String(MAX_LINE_WEIGHT_G)})
+          WHERE product_id = $1`
+      : 'UPDATE cart_items SET quantity = GREATEST(quantity / 1000, 1) WHERE product_id = $1',
+    [id],
+  );
+}
+
 // --- repository -----------------------------------------------------------------------------------
 
 export class AdminCatalogRepository {
@@ -277,13 +305,15 @@ export class AdminCatalogRepository {
           throw new ReferencedCategoryNotFoundError('parent_id');
         }
         const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, image_url, sort_order, is_active)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7) RETURNING id::text AS id`,
+          `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, name_en, image_url,
+                                   sort_order, is_active)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text AS id`,
           [
             parentId,
             values['slug'],
             values['name_uz'],
             values['name_ru'],
+            values['name_en'] ?? null,
             values['image_url'] ?? null,
             values['sort_order'],
             values['is_active'],
@@ -330,7 +360,8 @@ export class AdminCatalogRepository {
           await client.query('SELECT pg_advisory_xact_lock($1)', [CATEGORY_TREE_LOCK]);
         }
         const { rows } = await client.query<Record<string, AuditValue>>(
-          `SELECT slug, name_uz, name_ru, parent_id::text AS parent_id, image_url, sort_order, is_active
+          `SELECT slug, name_uz, name_ru, name_en, parent_id::text AS parent_id, image_url,
+                  sort_order, is_active
            FROM categories WHERE id = $1 FOR UPDATE`,
           [categoryId],
         );
@@ -410,11 +441,12 @@ export class AdminCatalogRepository {
       conditions.push(`p.category_id = $${params.length}`);
     }
     if (options.query) {
-      params.push(`%${escapeLike(options.query)}%`);
-      const n = params.length;
       conditions.push(
-        `(p.name_uz ILIKE $${n} ESCAPE '\\' OR p.name_ru ILIKE $${n} ESCAPE '\\' ` +
-          `OR p.sku ILIKE $${n} ESCAPE '\\' OR p.slug ILIKE $${n} ESCAPE '\\')`,
+        searchCondition(
+          options.query,
+          ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku', 'p.slug'],
+          (value) => `$${params.push(value)}`,
+        ),
       );
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -464,11 +496,12 @@ export class AdminCatalogRepository {
 
   private async insertProduct(client: Queryable, values: Record<string, unknown>): Promise<string> {
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO products (id, sku, slug, category_id, name_uz, name_ru, description_uz,
-                             description_ru, unit, price_uzs, old_price_uzs, stock_quantity,
-                             is_active, sort_order, image_url, safety_stock)
+      `INSERT INTO products (id, sku, slug, category_id, name_uz, name_ru, name_en,
+                             description_uz, description_ru, unit, price_uzs, old_price_uzs,
+                             stock_quantity, is_active, sort_order, image_url, safety_stock,
+                             weight_step_g)
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-               $15)
+               $15, $16, $17)
        RETURNING id::text AS id`,
       [
         values['sku'],
@@ -476,6 +509,7 @@ export class AdminCatalogRepository {
         values['category_id'],
         values['name_uz'],
         values['name_ru'],
+        values['name_en'] ?? null,
         values['description_uz'] ?? null,
         values['description_ru'] ?? null,
         values['unit'],
@@ -486,6 +520,7 @@ export class AdminCatalogRepository {
         values['sort_order'],
         values['image_url'] ?? null,
         values['safety_stock'] ?? 0,
+        values['weight_step_g'] ?? null,
       ],
     );
     return rows[0]?.id as string;
@@ -537,8 +572,13 @@ export class AdminCatalogRepository {
         const before = pick(product, PRODUCT_WRITE_FIELDS);
         const after = { ...before };
         for (const [name, value] of Object.entries(values)) after[name] = value as AuditValue;
+        // Only goods priced per kg can be sold by weight.
+        if (after['unit'] !== 'kg') after['weight_step_g'] = null;
         const changes = diffFields(before, pick(after, PRODUCT_WRITE_FIELDS));
         if (Object.keys(changes).length > 0) {
+          if ('weight_step_g' in changes) {
+            await convertMeasure(client, productId, after['weight_step_g'] !== null);
+          }
           await updateFields(client, 'products', productId, changes, PRODUCT_WRITE_FIELDS);
           await recordAudit(client, actor, {
             action: 'product.update',
@@ -723,6 +763,8 @@ export class AdminCatalogRepository {
         });
       } else if (change.kind === 'update') {
         const id = change.product_id as string;
+        const unit = change.changes['unit']?.[1];
+        if (unit !== undefined && unit !== 'kg') await convertMeasure(client, id, false);
         await updateFields(client, 'products', id, change.changes, PRODUCT_WRITE_FIELDS);
         await recordAudit(client, actor, {
           action: 'product.update',

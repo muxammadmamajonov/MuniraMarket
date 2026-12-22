@@ -412,6 +412,7 @@ async def _order(
                     sku=f"DEMO-{name}",
                     name_uz=name,
                     name_ru=f"ru-{name}",
+                    name_en=f"en-{name}" if product is not None else None,
                     unit=Unit.PIECE,
                     unit_price_uzs=1_000,
                     quantity=1,
@@ -509,6 +510,7 @@ async def test_thumbnails_use_current_images_in_line_order(hub: Hub, engine: Asy
         "product_id": str(with_image.id),
         "name_uz": "a",
         "name_ru": "ru-a",
+        "name_en": "en-a",
         "image_url": "https://img.example.com/new.webp",
     }
     assert thumbnails[1]["image_url"] is None  # product without an image
@@ -518,6 +520,12 @@ async def test_thumbnails_use_current_images_in_line_order(hub: Hub, engine: Asy
 
     # A deleted product: no product id, no image, the snapshot names stay.
     assert items[str(empty_lines)]["thumbnails"] == [
-        {"product_id": None, "name_uz": "z", "name_ru": "ru-z", "image_url": None}
+        {
+            "product_id": None,
+            "name_uz": "z",
+            "name_ru": "ru-z",
+            "name_en": None,
+            "image_url": None,
+        }
     ]
     assert all(len(item["thumbnails"]) <= 4 for item in items.values())

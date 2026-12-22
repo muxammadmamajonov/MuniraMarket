@@ -16,6 +16,10 @@ export const PRESS =
 export const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
+/** The same ring on a brand-red surface (the storefront header), where the dark one would vanish. */
+export const FOCUS_RING_ON_BRAND =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+
 /** A link that looks like the primary button (52px, full-strength brand red). */
 export const LINK_BUTTON_PRIMARY =
   `inline-flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-[17px] font-semibold ` +

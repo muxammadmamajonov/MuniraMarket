@@ -28,6 +28,7 @@ from app.domain.cart import (
     ProductNotFoundError,
     check_can_add_line,
     check_line_quantity,
+    check_requested_quantity,
 )
 from app.models.cart import Cart, CartItem
 from app.models.catalog import Product
@@ -76,6 +77,7 @@ class CartRepository(Protocol):
 class _ProductFacts:
     is_available: bool
     stock_quantity: int | None
+    weight_step_g: int | None
 
 
 class SqlAlchemyCartRepository:
@@ -101,6 +103,7 @@ class SqlAlchemyCartRepository:
                 raise ProductNotFoundError(product_id)
             if not facts.is_available:
                 raise ProductInactiveError(product_id)
+            check_requested_quantity(quantity=quantity, weight_step_g=facts.weight_step_g)
 
             existing = (
                 await self._session.execute(
@@ -119,7 +122,11 @@ class SqlAlchemyCartRepository:
                 ).scalar_one()
                 check_can_add_line(existing_lines=line_count)
             new_quantity = (existing or 0) + quantity
-            check_line_quantity(quantity=new_quantity, stock_quantity=facts.stock_quantity)
+            check_line_quantity(
+                quantity=new_quantity,
+                stock_quantity=facts.stock_quantity,
+                weight_step_g=facts.weight_step_g,
+            )
 
             insert_stmt = insert(CartItem).values(
                 cart_id=cart_id,
@@ -159,7 +166,12 @@ class SqlAlchemyCartRepository:
                 raise ProductNotFoundError(product_id)
             if not facts.is_available:
                 raise ProductInactiveError(product_id)
-            check_line_quantity(quantity=quantity, stock_quantity=facts.stock_quantity)
+            check_requested_quantity(quantity=quantity, weight_step_g=facts.weight_step_g)
+            check_line_quantity(
+                quantity=quantity,
+                stock_quantity=facts.stock_quantity,
+                weight_step_g=facts.weight_step_g,
+            )
 
             await self._session.execute(
                 update(CartItem).where(CartItem.id == line_id).values(quantity=quantity)
@@ -218,12 +230,17 @@ class SqlAlchemyCartRepository:
                     # Sellable, not physical, stock (ADR 0018).
                     sellable_stock().label("stock_quantity"),
                     product_is_visible(visible).label("is_available"),
+                    Product.weight_step_g,
                 ).where(Product.id == product_id)
             )
         ).first()
         if row is None:
             return None
-        return _ProductFacts(is_available=row.is_available, stock_quantity=row.stock_quantity)
+        return _ProductFacts(
+            is_available=row.is_available,
+            stock_quantity=row.stock_quantity,
+            weight_step_g=row.weight_step_g,
+        )
 
     async def _touch(self, cart_id: uuid.UUID) -> None:
         await self._session.execute(

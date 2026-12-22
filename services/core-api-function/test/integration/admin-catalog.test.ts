@@ -111,6 +111,44 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
     });
   });
 
+  describe('English names', () => {
+    it.each(['products', 'categories'] as const)('round trip on %s', async (kind) => {
+      const path = `/api/v1/admin/${kind}`;
+      const json =
+        kind === 'products'
+          ? productBody(await addCategory(db, 'mevalar'))
+          : { slug: 'non', name_uz: 'Non', name_ru: 'Хлеб' };
+      const created = await jsonOf(adminCall(app, admin, 'POST', path, { json }));
+      expect(created.name_en).toBeNull();
+      const patch = (name: unknown) =>
+        adminCall(app, admin, 'PATCH', `${path}/${created.id}`, { json: { name_en: name } });
+      expect((await jsonOf(patch(' Gala apple '))).name_en).toBe('Gala apple');
+      for (const bad of ['', '   ', 'x'.repeat(256), 'two\nlines']) {
+        expect((await patch(bad)).status, JSON.stringify(bad)).toBe(422);
+      }
+      expect((await jsonOf(patch(null))).name_en).toBeNull();
+      const audit = await auditRows(db, 'entity_id = $1', [created.id]);
+      expect(
+        audit.map((row) => (row.details['changes'] as Record<string, unknown>)['name_en']),
+      ).toEqual([
+        { from: null, to: null },
+        { from: null, to: 'Gala apple' },
+        { from: 'Gala apple', to: null },
+      ]);
+    });
+
+    it('the product search matches them', async () => {
+      const category = await addCategory(db, 'mevalar');
+      const created = await adminCall(app, admin, 'POST', '/api/v1/admin/products', {
+        json: productBody(category, { name_en: 'Gala apple' }),
+      });
+      expect(created.status).toBe(201);
+      await addProduct(db, category, 'DEMO-2');
+      const page = await jsonOf(adminCall(app, admin, 'GET', '/api/v1/admin/products?q=GALA'));
+      expect(page.items.map((p: { sku: string }) => p.sku)).toEqual(['DEMO-1']);
+    });
+  });
+
   describe('categories', () => {
     it('creates, lists (flat, with counts), updates and deletes with audit rows', async () => {
       const created = await adminCall(app, admin, 'POST', '/api/v1/admin/categories', {
@@ -124,6 +162,7 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
         'slug',
         'name_uz',
         'name_ru',
+        'name_en',
         'image_url',
         'sort_order',
         'is_active',
@@ -199,6 +238,7 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
           slug: { from: null, to: 'mevalar' },
           name_uz: { from: null, to: 'Mevalar' },
           name_ru: { from: null, to: 'Фрукты' },
+          name_en: { from: null, to: null },
           parent_id: { from: null, to: null },
           image_url: { from: null, to: null },
           sort_order: { from: null, to: 2 },
@@ -327,9 +367,11 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
         'category_id',
         'name_uz',
         'name_ru',
+        'name_en',
         'description_uz',
         'description_ru',
         'unit',
+        'weight_step_g',
         'price_uzs',
         'old_price_uzs',
         'stock_quantity',

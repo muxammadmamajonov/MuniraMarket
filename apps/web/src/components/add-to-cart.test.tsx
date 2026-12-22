@@ -4,6 +4,7 @@ import { LocaleProvider } from '@/i18n/context';
 import { TelegramProvider } from '@/lib/telegram';
 import { installWebApp, makeWebApp, uninstallWebApp } from '@/lib/telegram/test-helpers';
 import { AddToCart } from './add-to-cart';
+import { SignInSheetProvider } from './sign-in-sheet';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -21,6 +22,7 @@ const product: Parameters<typeof AddToCart>[0]['product'] = {
   id: 'p1',
   price_uzs: 12500,
   in_stock: true,
+  weight_step_g: null,
   stock_quantity: null,
 };
 
@@ -28,7 +30,9 @@ function renderAdd(overrides: Partial<typeof product> = {}) {
   return render(
     <LocaleProvider locale="uz">
       <TelegramProvider>
-        <AddToCart product={{ ...product, ...overrides }} />
+        <SignInSheetProvider>
+          <AddToCart product={{ ...product, ...overrides }} />
+        </SignInSheetProvider>
       </TelegramProvider>
     </LocaleProvider>,
   );
@@ -70,6 +74,26 @@ describe('AddToCart', () => {
       'href',
       '/uz/cart',
     );
+  });
+
+  it('sells by weight: one-tap weights, half-kilo steps and the price of the chosen weight', async () => {
+    renderAdd({ price_uzs: 6900, weight_step_g: 500, stock_quantity: 181_000 });
+    const weights = screen.getAllByTestId('quick-weight');
+    expect(weights.map((button) => button.textContent)).toEqual([
+      '500\u00a0g',
+      '1\u00a0kg',
+      '2\u00a0kg',
+      '3\u00a0kg',
+      '5\u00a0kg',
+    ]);
+    fireEvent.click(weights[1] as HTMLElement);
+    expect(weights[1]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Ko‘paytirish' }));
+    expect(screen.getByTestId('weight-price')).toHaveTextContent(/10\s350/);
+    fireEvent.click(screen.getByRole('button', { name: /Savatga qo‘shish/ }));
+    await screen.findByTestId('added-message');
+    const [, init] = session.apiFetch.mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({ product_id: 'p1', quantity: 1500 });
   });
 
   it('is not rendered for an out-of-stock product', () => {
@@ -181,11 +205,16 @@ describe('AddToCart', () => {
     });
   });
 
-  it('disables the button and shows the sign-in prompt when anonymous', () => {
+  it('offers to sign in when a signed-out shopper taps the button', async () => {
     session.status = 'anonymous';
+    session.apiFetch.mockResolvedValue(Response.json({ telegram_oidc: { enabled: false } }));
     renderAdd();
-    expect(screen.getByRole('button', { name: 'Savatga qo‘shish' })).toBeDisabled();
-    expect(screen.getByText(/Telegram orqali oching/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Telegram/);
+    expect(session.apiFetch).not.toHaveBeenCalledWith(
+      '/cart/items',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   describe('inside Telegram', () => {

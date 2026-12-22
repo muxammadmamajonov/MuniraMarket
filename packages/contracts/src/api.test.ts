@@ -105,6 +105,7 @@ describe('api contract', () => {
       product_id: null,
       name_uz: 'Non',
       name_ru: 'Хлеб',
+      name_en: null,
       image_url: null,
     };
     const group: OrderStatusGroup = 'delivering';
@@ -119,7 +120,7 @@ describe('api contract', () => {
   });
 
   it('lists the product sort keys', () => {
-    expect(PRODUCT_SORTS).toEqual(['newest', 'price_asc', 'price_desc', 'name']);
+    expect(PRODUCT_SORTS).toEqual(['newest', 'price_asc', 'price_desc', 'name', 'relevance']);
   });
 
   it('session and cart shapes compile as documented', () => {

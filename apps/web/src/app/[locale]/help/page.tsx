@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/page-container';
 import { SiteHeader } from '@/components/site-header';
-import { CARD, LINK_BUTTON_SECONDARY } from '@/components/ui-classes';
+import { CARD, FOCUS_RING, LINK_BUTTON_SECONDARY } from '@/components/ui-classes';
 import { getDictionary } from '@/i18n';
 import { pageAlternates } from '@/lib/site';
 
@@ -34,7 +34,7 @@ export default async function HelpPage({ params }: PageProps<'/[locale]/help'>) 
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.help} />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex max-w-2xl flex-col gap-4 py-4">
           <p className="text-muted-foreground">{t.intro}</p>
 
@@ -81,6 +81,20 @@ export default async function HelpPage({ params }: PageProps<'/[locale]/help'>) 
               </section>
             ))}
           </div>
+
+          <section aria-labelledby="help-photos" className={`${CARD} flex flex-col gap-1`}>
+            <h2 id="help-photos" className="font-semibold">
+              {t.photosTitle}
+            </h2>
+            <p className="text-muted-foreground">{t.photosText}</p>
+            {/* A static file: the pictures' licences (CC BY, CC BY-SA, MIT) ask for credit. */}
+            <a
+              href="/photo-credits.txt"
+              className={`inline-flex min-h-11 items-center self-start rounded-md font-semibold text-brand-ink underline underline-offset-4 ${FOCUS_RING}`}
+            >
+              {t.photosLink}
+            </a>
+          </section>
         </PageContainer>
       </main>
     </>

@@ -1,3 +1,4 @@
+import { formatQuantity, type Locale } from '@muniramarket/contracts';
 import { ApiRequestError } from '@/lib/api/errors';
 import type { Dictionary } from '@/i18n';
 import { formatMessage } from '@/i18n/format';
@@ -10,13 +11,15 @@ import { formatMessage } from '@/i18n/format';
 export function addToCartErrorMessage(
   error: unknown,
   dict: Dictionary,
+  /** How the product is sold: the API answers in grams for goods sold by weight. */
+  sale: { weighed: boolean; locale: Locale },
   retrySession: () => void,
 ): string {
   if (!(error instanceof ApiRequestError)) return dict.product.errors.generic;
   switch (error.code) {
     case 'insufficient_stock':
       return formatMessage(dict.product.errors.insufficientStock, {
-        available: error.availableQuantity ?? 0,
+        available: formatQuantity(error.availableQuantity ?? 0, sale.weighed, sale.locale),
       });
     case 'product_inactive':
     case 'product_not_found':

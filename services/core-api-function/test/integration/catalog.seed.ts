@@ -17,16 +17,18 @@ export async function addCategory(
     isActive?: boolean;
     sortOrder?: number;
     nameUz?: string;
+    nameEn?: string;
   } = {},
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, sort_order, is_active)
-     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6) RETURNING id::text AS id`,
+    `INSERT INTO categories (id, parent_id, slug, name_uz, name_ru, name_en, sort_order, is_active)
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7) RETURNING id::text AS id`,
     [
       options.parentId ?? null,
       slug,
       options.nameUz ?? `Demo ${slug}`,
       `Демо ${slug}`,
+      options.nameEn ?? null,
       options.sortOrder ?? 0,
       options.isActive ?? true,
     ],
@@ -42,7 +44,10 @@ export interface ProductOptions {
   isActive?: boolean;
   nameUz?: string;
   nameRu?: string;
+  nameEn?: string;
   unit?: string;
+  /** Sold by weight: stock is grams. */
+  weightStepG?: number | null;
   createdAt?: string;
   description?: string | null;
   brand?: string | null;
@@ -61,9 +66,9 @@ export async function addProduct(
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO products (id, category_id, sku, slug, name_uz, name_ru, description_uz,
                            description_ru, brand, unit, price_uzs, old_price_uzs, stock_quantity,
-                           is_active, image_url, created_at, updated_at)
+                           is_active, image_url, created_at, updated_at, name_en, weight_step_g)
      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $6, $7, $8::unit, $9, $10, $11, $12, $13,
-             COALESCE($14::timestamptz, now()), now())
+             COALESCE($14::timestamptz, now()), now(), $15, $16)
      RETURNING id::text AS id`,
     [
       categoryId,
@@ -80,6 +85,8 @@ export async function addProduct(
       options.isActive ?? true,
       options.imageUrl ?? null,
       options.createdAt ?? null,
+      options.nameEn ?? null,
+      options.weightStepG ?? null,
     ],
   );
   return rows[0]!.id;

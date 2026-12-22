@@ -35,6 +35,7 @@ export interface CategoryNode {
   slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   image_url: string | null;
   sort_order: number;
   children: CategoryNode[];
@@ -46,6 +47,7 @@ export function categoryNode(record: CategoryNodeRecord): CategoryNode {
     slug: record.slug,
     name_uz: record.name_uz,
     name_ru: record.name_ru,
+    name_en: record.name_en,
     image_url: record.image_url,
     sort_order: record.sort_order,
     children: record.children.map(categoryNode),
@@ -58,7 +60,10 @@ export interface ProductSummary {
   sku: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   unit: Unit;
+  /** Sold by weight in steps of this many grams: quantities and stock are grams, price per kg. */
+  weight_step_g: number | null;
   price_uzs: number;
   old_price_uzs: number | null;
   /** Sellable quantity (stock minus safety stock, >= 0); `null` = stock is not tracked. */
@@ -77,12 +82,14 @@ export function productSummary(record: ProductSummaryRecord): ProductSummary {
     sku: record.sku,
     name_uz: record.name_uz,
     name_ru: record.name_ru,
+    name_en: record.name_en,
     unit: record.unit,
+    weight_step_g: record.weight_step_g,
     price_uzs: record.price_uzs,
     old_price_uzs: record.old_price_uzs,
     stock_quantity: record.stock_quantity,
     in_stock: isInStock(record.stock_quantity),
-    low_stock: isLowStock(record.stock_quantity),
+    low_stock: isLowStock(record.stock_quantity, record.weight_step_g),
     image_url: record.image_url,
     category_id: record.category_id,
   };
@@ -99,6 +106,7 @@ export function productDetail(record: ProductDetailRecord) {
       slug: record.category.slug,
       name_uz: record.category.name_uz,
       name_ru: record.category.name_ru,
+      name_en: record.category.name_en,
     },
   };
 }
@@ -123,7 +131,7 @@ export function productPage(
 export interface CartLine {
   product: ProductSummary;
   quantity: number;
-  /** Always price x quantity; lines with an `issue` are left out of the cart totals. */
+  /** Price x quantity (per kg x grams for goods sold by weight); lines with an `issue` are left out of the cart totals. */
   line_total_uzs: number;
   issue: CartIssue | null;
 }
@@ -149,6 +157,7 @@ export function cartBody(record: CartRecord) {
     record.lines.map((line) => ({
       priceUzs: line.product.price_uzs,
       quantity: line.quantity,
+      weighed: line.product.weight_step_g !== null,
       isAvailable: line.isAvailable,
       stockQuantity: line.product.stock_quantity,
     })),
@@ -224,7 +233,10 @@ export function orderDetail(record: OrderRecord) {
       sku: item.sku,
       name_uz: item.name_uz,
       name_ru: item.name_ru,
+      name_en: item.name_en,
       unit: item.unit,
+      // `quantity` and `original_quantity` are grams and the unit price is per kg (ADR 0020).
+      weighed: item.weighed,
       unit_price_uzs: item.unit_price_uzs,
       quantity: item.quantity,
       line_total_uzs: item.line_total_uzs,
@@ -257,7 +269,9 @@ export function adminOrderDetail(record: OrderRecord) {
       sku: adjustment.sku,
       name_uz: adjustment.name_uz,
       name_ru: adjustment.name_ru,
+      name_en: adjustment.name_en,
       unit: adjustment.unit,
+      weighed: adjustment.weighed,
       from_quantity: adjustment.from_quantity,
       to_quantity: adjustment.to_quantity,
       reason: adjustment.reason,
@@ -281,6 +295,7 @@ export function orderPage(record: OrderPageRecord, page: number, pageSize: numbe
         product_id: thumbnail.product_id,
         name_uz: thumbnail.name_uz,
         name_ru: thumbnail.name_ru,
+        name_en: thumbnail.name_en,
         image_url: thumbnail.image_url,
       })),
     })),

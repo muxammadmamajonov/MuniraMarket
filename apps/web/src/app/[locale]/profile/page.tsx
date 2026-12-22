@@ -16,7 +16,7 @@ export default async function ProfilePage({ params }: PageProps<'/[locale]/profi
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.profile} />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex max-w-xl flex-col gap-6 py-4">
           <ProfileView />
         </PageContainer>

@@ -201,7 +201,7 @@ export function OrdersList() {
   const page = parsePage(params.get('page'));
 
   const [attempt, setAttempt] = useState(0);
-  // Background reloads (focus, visibility, 30 s poll, Refresh) bump `tick`, not `attempt`: the
+  // Background reloads (focus, visibility, 2 min poll while in use, Refresh) bump `tick`, not `attempt`: the
   // list stays on screen while it reloads instead of flashing a skeleton.
   const [tick, setTick] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);

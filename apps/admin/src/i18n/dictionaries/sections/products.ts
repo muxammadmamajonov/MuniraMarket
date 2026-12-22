@@ -1,4 +1,4 @@
-import type { Locale } from '@muniramarket/contracts';
+import type { Locale } from '../../locale';
 
 export type ProductStatusChoice = 'default' | 'active' | 'inactive' | 'archived' | 'all';
 
@@ -42,11 +42,15 @@ export interface ProductsDict {
       slugHint: string;
       nameUz: string;
       nameRu: string;
+      nameEn: string;
       descriptionUz: string;
       descriptionRu: string;
       category: string;
       categoryPlaceholder: string;
       unit: string;
+      /** Shown for goods priced per kg: how much one tap adds in the store. */
+      weightStep: string;
+      weightStepNone: string;
       price: string;
       oldPrice: string;
       oldPriceHint: string;
@@ -124,11 +128,14 @@ export const productsDict: Record<Locale, ProductsDict> = {
         slugHint: 'Artikuldan avtomatik taklif qilinadi; o‘zgartirsangiz, shunday qoladi.',
         nameUz: 'Nomi (o‘zbekcha)',
         nameRu: 'Nomi (ruscha)',
+        nameEn: 'Inglizcha nomi',
         descriptionUz: 'Tavsif (o‘zbekcha)',
         descriptionRu: 'Tavsif (ruscha)',
         category: 'Kategoriya',
         categoryPlaceholder: 'Kategoriyani tanlang',
         unit: 'O‘lchov birligi',
+        weightStep: 'Tarozida sotish qadami',
+        weightStepNone: 'Tarozida sotilmaydi (butun kg)',
         price: 'Narxi (so‘m)',
         oldPrice: 'Eski narx (so‘m)',
         oldPriceHint: 'Chegirmani ko‘rsatish uchun: joriy narxdan katta bo‘lishi kerak.',
@@ -218,11 +225,14 @@ export const productsDict: Record<Locale, ProductsDict> = {
         slugHint: 'Подставляется из артикула; если изменить вручную, останется как есть.',
         nameUz: 'Название (узбекский)',
         nameRu: 'Название (русский)',
+        nameEn: 'Название на английском',
         descriptionUz: 'Описание (узбекский)',
         descriptionRu: 'Описание (русский)',
         category: 'Категория',
         categoryPlaceholder: 'Выберите категорию',
         unit: 'Единица измерения',
+        weightStep: 'Шаг продажи на вес',
+        weightStepNone: 'Не на вес (целые кг)',
         price: 'Цена (сум)',
         oldPrice: 'Старая цена (сум)',
         oldPriceHint: 'Чтобы показать скидку: должна быть больше текущей цены.',

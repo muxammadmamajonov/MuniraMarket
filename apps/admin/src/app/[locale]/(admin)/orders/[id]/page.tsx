@@ -1,5 +1,5 @@
-import { isLocale } from '@muniramarket/contracts';
 import { notFound } from 'next/navigation';
+import { isLocale } from '@/i18n/locale';
 import { OrderDetailView } from '@/components/order-detail';
 import { ORDER_ID_PATTERN } from '@/lib/orders';
 

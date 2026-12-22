@@ -100,6 +100,7 @@ describe('CategoriesView', () => {
       slug: 'veg',
       name_uz: 'Sabzavotlar',
       name_ru: 'Овощи',
+      name_en: null,
       parent_id: null,
       is_active: true,
       image_url: null,
@@ -107,5 +108,28 @@ describe('CategoriesView', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Фрукты: активность' }));
     await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
     expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ is_active: false });
+  });
+
+  it('shows the English name and saves a changed one', async () => {
+    const named = category({ name_en: 'Fruit' });
+    const api = installFakeApi(
+      sessionHandler('admin'),
+      (call) =>
+        call.method === 'GET' && call.path === '/api/v1/admin/categories'
+          ? json({ items: [named] })
+          : undefined,
+      (call) => (call.method === 'PATCH' ? json(named) : undefined),
+    );
+    renderAdmin(<CategoriesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+    const input = await screen.findByLabelText(/^Название на английском/);
+    expect(input).toHaveValue('Fruit');
+    fireEvent.change(input, { target: { value: ' Fruits ' } });
+    fireEvent.click(screen.getByTestId('category-save'));
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+      name_ru: 'Фрукты',
+      name_en: 'Fruits',
+    });
   });
 });

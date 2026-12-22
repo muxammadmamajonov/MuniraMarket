@@ -1,11 +1,11 @@
 import type {
-  Locale,
   OrderStatus,
   PaymentMethod,
   ProductUnit,
   TelegramOidcFailureStatus,
   UserRole,
 } from '@muniramarket/contracts';
+import type { Locale } from '../locale';
 import type { AuditDict } from './sections/audit';
 import type { CategoriesDict } from './sections/categories';
 import type { CsvDict } from './sections/csv';

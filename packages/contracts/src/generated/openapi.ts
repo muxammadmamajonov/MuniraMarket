@@ -1031,6 +1031,8 @@ export interface components {
       image_url: string | null;
       /** Is Active */
       is_active: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1072,6 +1074,8 @@ export interface components {
       from_quantity: number;
       /** Marked Out Of Stock */
       marked_out_of_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1085,6 +1089,8 @@ export interface components {
       /** To Quantity */
       to_quantity: number;
       unit: components['schemas']['Unit'];
+      /** Weighed */
+      weighed: boolean;
     };
     /** AdminOrderDetail */
     AdminOrderDetail: {
@@ -1164,6 +1170,8 @@ export interface components {
       image_url: string | null;
       /** Is Active */
       is_active: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1190,6 +1198,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /** AdminProductPage */
     AdminProductPage: {
@@ -1412,6 +1422,8 @@ export interface components {
        * @default true
        */
       is_active: boolean;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1437,6 +1449,8 @@ export interface components {
       id: string;
       /** Image Url */
       image_url: string | null;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1453,6 +1467,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1474,6 +1490,8 @@ export interface components {
       image_url?: string | null;
       /** Is Active */
       is_active?: boolean | null;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru?: string | null;
       /** Name Uz */
@@ -1803,6 +1821,8 @@ export interface components {
       adjusted: boolean;
       /** Line Total Uzs */
       line_total_uzs: number;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1818,6 +1838,8 @@ export interface components {
       unit: components['schemas']['Unit'];
       /** Unit Price Uzs */
       unit_price_uzs: number;
+      /** Weighed */
+      weighed: boolean;
     };
     /** OrderPage */
     OrderPage: {
@@ -1895,6 +1917,8 @@ export interface components {
     OrderThumbnail: {
       /** Image Url */
       image_url: string | null;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1944,6 +1968,8 @@ export interface components {
        * @default true
        */
       is_active: boolean;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -1972,6 +1998,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity?: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g?: number | null;
     };
     /** ProductDetail */
     ProductDetail: {
@@ -1998,6 +2026,8 @@ export interface components {
       in_stock: boolean;
       /** Low Stock */
       low_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -2013,6 +2043,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /** ProductPage */
     ProductPage: {
@@ -2031,7 +2063,7 @@ export interface components {
      * ProductSort
      * @enum {string}
      */
-    ProductSort: 'newest' | 'price_asc' | 'price_desc' | 'name';
+    ProductSort: 'newest' | 'price_asc' | 'price_desc' | 'name' | 'relevance';
     /**
      * ProductStatusFilter
      * @enum {string}
@@ -2055,6 +2087,8 @@ export interface components {
       in_stock: boolean;
       /** Low Stock */
       low_stock: boolean;
+      /** Name En */
+      name_en: string | null;
       /** Name Ru */
       name_ru: string;
       /** Name Uz */
@@ -2070,6 +2104,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /**
      * ProductUpdateRequest
@@ -2089,6 +2125,8 @@ export interface components {
       image_url?: string | null;
       /** Is Active */
       is_active?: boolean | null;
+      /** Name En */
+      name_en?: string | null;
       /** Name Ru */
       name_ru?: string | null;
       /** Name Uz */
@@ -2108,6 +2146,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity?: number | null;
       unit?: components['schemas']['Unit'] | null;
+      /** Weight Step G */
+      weight_step_g?: number | null;
     };
     /**
      * ReadinessResponse
@@ -5679,7 +5719,9 @@ export interface operations {
         q?: string | null;
         /** @description Only products that can be added to the cart now (`in_stock` true). */
         in_stock?: boolean;
-        sort?: components['schemas']['ProductSort'];
+        /** @description Only products with a crossed-out old price above the current price. */
+        on_sale?: boolean;
+        sort?: components['schemas']['ProductSort'] | null;
         page?: number;
         page_size?: number;
       };

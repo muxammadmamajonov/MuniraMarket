@@ -17,6 +17,7 @@ from app.domain.cart import (
     CartItemNotFoundError,
     CartLimitReachedError,
     InsufficientStockError,
+    InvalidWeightError,
     ProductInactiveError,
     ProductNotFoundError,
     QuantityLimitExceededError,
@@ -65,7 +66,24 @@ def to_api_error(exc: CartError) -> ApiError:
             422,
             "validation_error",
             "Request validation failed",
-            details=[{"loc": ["body", "quantity"], "msg": "Quantity per item cannot exceed 99"}],
+            details=[
+                {
+                    "loc": ["body", "quantity"],
+                    "msg": "Quantity per item cannot exceed 99 (50 kg by weight)",
+                }
+            ],
+        )
+    if isinstance(exc, InvalidWeightError):
+        return ApiError(
+            422,
+            "validation_error",
+            "Request validation failed",
+            details=[
+                {
+                    "loc": ["body", "quantity"],
+                    "msg": f"Quantity must be a multiple of {exc.step_g} g",
+                }
+            ],
         )
     status_code, code, message = _SIMPLE_ERRORS.get(
         type(exc), (500, "internal_error", "Internal server error")

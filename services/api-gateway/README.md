@@ -11,7 +11,7 @@ Containers, Durable Objects or image registry.
 | `default.fetch` (public hostname) | Telegram Serverless, uptime checks           | `GET /api/v1/health[/ready]`, `POST /api/v1/internal/telegram/session`, `POST /api/v1/internal/telegram/staff-chat/connect` |
 | `StorefrontApi` entrypoint        | web Worker service binding `CORE_API`        | everything except `admin/**` and `internal/**`                                                                              |
 | `AdminApi` entrypoint             | admin Worker service binding `CORE_API`      | `admin/**`, `auth/config`, `auth/session`, `auth/logout`, `auth/telegram/oidc/start`, `auth/telegram/oidc/callback`         |
-| `scheduler` (internal only)       | this Worker's own Cron Trigger (`scheduled`) | `POST internal/scheduler/notifications/drain`, `POST internal/maintenance/cleanup`                                          |
+| `scheduler` (internal only)       | this Worker's own Cron Trigger (`scheduled`) | `POST internal/scheduler/notifications/drain`, `POST internal/maintenance/cleanup`, `POST internal/scheduler/yespos/sync`   |
 
 `src/routing.ts` holds the policy (pure, unit-tested): path normalisation (encoded `..`/`/`
 refused), the allow-lists, which headers reach the Function, and the upstream URL (fixed origin +
@@ -23,7 +23,7 @@ path + query, so a request path can never change the authority). The gateway alw
 `src/forward.ts` sends the request to `CORE_API_FUNCTION_ORIGIN` with
 `X-MM-Gateway-Secret: CORE_API_FUNCTION_SECRET`, `redirect: 'manual'` (a redirect is refused with
 `502`, the secret never follows it), a 20 s timeout (`504`; the scheduler entrance waits up to
-60 s for a drain) and `502` on network errors. The one redirect passed on is the end of the
+60 s for a drain or a YesPOS sync) and `502` on network errors. The one redirect passed on is the end of the
 Telegram OIDC sign-in (`GET auth/telegram/oidc/callback` on the storefront and admin entrances):
 exactly `303` with a same-origin, path-absolute `Location`, plus its cookies (ADR 0014). Every
 response, including the gateway's own errors, carries `X-Request-ID` (the app proxy's id on the
@@ -36,15 +36,23 @@ verify.
 
 ## Cron Trigger (`scheduled`)
 
-Deployed modes declare `triggers.scheduled({ schedule: '* * * * *' })`. On the Free plan an
+Deployed modes declare `triggers.scheduled({ schedule: '*/30 * * * *' })`. On the Free plan an
 invocation gets 10 ms of CPU, so a tick only signs (ADR 0003, empty actor, key id
 `SCHEDULER_SERVICE_KEY_ID`, secret `SCHEDULER_SERVICE_SECRET`) and forwards:
 
-1. every minute: `POST /api/v1/internal/scheduler/notifications/drain`. The Function claims the
+1. every tick: `POST /api/v1/internal/scheduler/notifications/drain`. The Function claims the
    notification outbox, sends the Telegram messages and reports outcomes next to Postgres; the
-   response carries counts only.
-2. every 15th minute (UTC minute 0/15/30/45 of `controller.scheduledTime`): `POST
+   response carries counts only. This is the fallback only: `StorefrontApi` / `AdminApi` run the
+   same drain in `waitUntil` right after every successful order write (`POST /orders`,
+   `POST /orders/{id}/cancel`, `PATCH /admin/orders/...`), so messages leave within seconds.
+2. every tick on UTC minute 0/15/30/45 of `controller.scheduledTime`: `POST
 /api/v1/internal/maintenance/cleanup` (expired sessions, rate limits, nonces, OIDC states).
+3. every tick, last: `POST /api/v1/internal/scheduler/yespos/sync`. The Function copies prices,
+   stock and new products from YesPOS (a cold answer takes 10-15 s); a no-op without its API key.
+
+The cron is every 30 minutes, not every minute, on purpose: each tick queries Postgres and Neon
+suspends compute only after 5 idle minutes, so a 1-minute cron kept compute running 24/7 and used
+up the Neon plan's compute quota (production returned 503 on 2026-11-26).
 
 Failures are caught and logged as class/status/code only, so one bad tick never affects the next.
 Cron is best effort (late, skipped or overlapping ticks); the outbox lease and `attempt` fencing

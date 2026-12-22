@@ -37,6 +37,7 @@ const ADMIN_AUTH_ROUTES: ReadonlySet<string> = new Set([
 /** The only routes the Cron Trigger calls (signed, empty actor). */
 const SCHEDULER_ROUTES: ReadonlySet<string> = new Set([
   'internal/scheduler/notifications/drain',
+  'internal/scheduler/yespos/sync',
   'internal/maintenance/cleanup',
 ]);
 
@@ -89,7 +90,7 @@ export function isAllowed(entrance: Entrance, method: string, pathname: string):
   const route = segments.join('/');
   const upper = method.toUpperCase();
 
-  // Exactly two POST routes; not even the health checks.
+  // Exactly these POST routes; not even the health checks.
   if (entrance === 'scheduler') return upper === 'POST' && SCHEDULER_ROUTES.has(route);
 
   // GET only: the API's health routes do not answer HEAD.

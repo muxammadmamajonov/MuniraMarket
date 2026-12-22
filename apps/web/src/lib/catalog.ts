@@ -1,5 +1,7 @@
 import {
   PRODUCT_SORTS,
+  formatWeight,
+  isWeighed,
   type CategoryNode,
   type Locale,
   type ProductSort,
@@ -8,9 +10,13 @@ import {
 import { formatMessage } from '@/i18n/format';
 import type { Dictionary } from '@/i18n';
 
-/** Name in the page language (`name_uz` / `name_ru`). */
-export function localizedName(item: { name_uz: string; name_ru: string }, locale: Locale): string {
-  return locale === 'ru' ? item.name_ru : item.name_uz;
+/** Name in the page language. English is optional in the catalogue: without it, the Uzbek name. */
+export function localizedName(
+  item: { name_uz: string; name_ru: string; name_en?: string | null },
+  locale: Locale,
+): string {
+  if (locale === 'ru') return item.name_ru;
+  return locale === 'en' ? (item.name_en ?? item.name_uz) : item.name_uz;
 }
 
 export function localizedDescription(
@@ -31,12 +37,26 @@ export function findCategoryPath(tree: CategoryNode[], slug: string): CategoryNo
   return null;
 }
 
-/** Validates the `sort` query parameter; anything unknown falls back to the API default. */
-export function parseSort(value: string | string[] | undefined): ProductSort {
+/** The order a listing has until the shopper picks one: a search (`q`) shows the best match first. */
+export function defaultSort(params: Readonly<Record<string, string>> = {}): ProductSort {
+  return 'q' in params ? 'relevance' : 'newest';
+}
+
+/** The orders offered for a listing, its default first; only a search has a best match. */
+export function sortOptions(params: Readonly<Record<string, string>> = {}): ProductSort[] {
+  const others = PRODUCT_SORTS.filter((sort) => sort !== 'relevance');
+  return 'q' in params ? ['relevance', ...others] : others;
+}
+
+/** Validates the `sort` query parameter; anything unknown falls back to the listing's default. */
+export function parseSort(
+  value: string | string[] | undefined,
+  params: Readonly<Record<string, string>> = {},
+): ProductSort {
   const first = Array.isArray(value) ? value[0] : value;
-  return (PRODUCT_SORTS as readonly string[]).includes(first ?? '')
+  return (sortOptions(params) as readonly string[]).includes(first ?? '')
     ? (first as ProductSort)
-    : 'newest';
+    : defaultSort(params);
 }
 
 /** `?stock=1` turns on the "in stock only" filter; anything else leaves it off. */
@@ -54,7 +74,7 @@ export function listingHref(
   params: Readonly<Record<string, string>> = {},
 ): string {
   const search = new URLSearchParams(params);
-  if (state.sort !== 'newest') search.set('sort', state.sort);
+  if (state.sort !== defaultSort(params)) search.set('sort', state.sort);
   if (state.inStock) search.set('stock', '1');
   if (state.page !== undefined && state.page > 1) search.set('page', String(state.page));
   const text = search.toString();
@@ -85,35 +105,36 @@ export function firstParam(value: string | string[] | undefined): string | undef
 }
 
 /** Stock states shown on cards and the product page. */
-export type StockState = { kind: 'out' } | { kind: 'low'; count: number } | { kind: 'in' };
+export type StockState =
+  | { kind: 'out' }
+  /** `count` pieces, or grams when `weighed`. */
+  | { kind: 'low'; count: number; weighed: boolean }
+  | { kind: 'in' };
 
-/** Below this many units a tracked product is flagged "only N left". */
-const LOW_STOCK_THRESHOLD = 5;
+/** At or below this many units (steps, for goods sold by weight) a tracked product is flagged "only N left". */
+const LOW_STOCK_THRESHOLD = 3;
 
 export function stockState(
-  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity'>,
+  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity' | 'weight_step_g'>,
 ): StockState {
   if (!product.in_stock) return { kind: 'out' };
   const quantity = product.stock_quantity;
-  if (quantity !== null && quantity <= LOW_STOCK_THRESHOLD) return { kind: 'low', count: quantity };
+  const threshold = LOW_STOCK_THRESHOLD * (product.weight_step_g ?? 1);
+  if (quantity !== null && quantity <= threshold) {
+    return { kind: 'low', count: quantity, weighed: isWeighed(product) };
+  }
   return { kind: 'in' };
 }
 
-export function stockLabel(state: StockState, dict: Dictionary): string {
+export function stockLabel(state: StockState, dict: Dictionary, locale: Locale): string {
   switch (state.kind) {
     case 'out':
       return dict.product.outOfStock;
     case 'low':
-      return formatMessage(dict.product.lowStock, { count: state.count });
+      return state.weighed
+        ? formatMessage(dict.product.lowStockWeight, { weight: formatWeight(state.count, locale) })
+        : formatMessage(dict.product.lowStock, { count: state.count });
     case 'in':
       return dict.product.inStock;
   }
-}
-
-/** Largest quantity the stepper may offer: the 99-per-line cap, or the tracked stock if lower. */
-export const MAX_LINE_QUANTITY = 99;
-
-export function maxQuantityFor(product: Pick<ProductSummary, 'stock_quantity'>): number {
-  const stock = product.stock_quantity;
-  return stock === null ? MAX_LINE_QUANTITY : Math.max(1, Math.min(MAX_LINE_QUANTITY, stock));
 }

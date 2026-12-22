@@ -49,17 +49,22 @@ async function getJson<T>(
   return readJson<T>(response);
 }
 
-/** Active category tree. Cached briefly: it changes rarely and every page needs it. */
-export async function fetchCategories(): Promise<CategoryNode[]> {
+/**
+ * Active category tree. Cached briefly: it changes rarely and every page needs it. Also memoized
+ * per request (`cache`), so a page and its `generateMetadata` share one API call.
+ */
+export const fetchCategories = cache(async (): Promise<CategoryNode[]> => {
   const list = await getJson<CategoryList>('/categories', { next: { revalidate: 30 } });
   return list.items;
-}
+});
 
 export interface ProductQuery {
   category?: string | undefined;
   q?: string | undefined;
   /** Only products that can be added to the cart now. */
   inStock?: boolean | undefined;
+  /** Only products whose old price is above today's. */
+  onSale?: boolean | undefined;
   sort?: ProductSort | undefined;
   page?: number | undefined;
   pageSize?: number | undefined;
@@ -71,6 +76,7 @@ export function productQueryString(query: ProductQuery): string {
   if (query.category) params.set('category', query.category);
   if (query.q) params.set('q', query.q);
   if (query.inStock === true) params.set('in_stock', 'true');
+  if (query.onSale === true) params.set('on_sale', 'true');
   if (query.sort) params.set('sort', query.sort);
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.pageSize !== undefined) params.set('page_size', String(query.pageSize));
@@ -84,6 +90,38 @@ export async function fetchProducts(query: ProductQuery): Promise<ProductPage> {
     { cache: 'no-store' },
     await visitorHeaders(),
   );
+}
+
+/**
+ * A category's newest products that are in stock, for its shelf on the home page. Shared between
+ * visitors for two minutes (so without the visitor's IP, like the categories): the home page asks
+ * for several at once, and a shelf does not have to be accurate to the second. The cart checks
+ * price and stock again anyway.
+ */
+export async function fetchShelf(category: string): Promise<ProductPage> {
+  const query = productQueryString({
+    category,
+    inStock: true,
+    sort: 'newest',
+    page: 1,
+    pageSize: 48,
+  });
+  return getJson<ProductPage>(`/products${query}`, { next: { revalidate: 120 } });
+}
+
+/**
+ * In-stock products with a real discount (old price above today's), newest first, for the home
+ * page's deals shelf. Shared between visitors for two minutes, like the category shelves.
+ */
+export async function fetchDeals(): Promise<ProductPage> {
+  const query = productQueryString({
+    onSale: true,
+    inStock: true,
+    sort: 'newest',
+    page: 1,
+    pageSize: 24,
+  });
+  return getJson<ProductPage>(`/products${query}`, { next: { revalidate: 120 } });
 }
 
 /**

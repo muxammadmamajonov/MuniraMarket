@@ -6,6 +6,7 @@ import { connection } from 'next/server';
 import Script from 'next/script';
 import { BottomNav } from '@/components/bottom-nav';
 import { LocaleSync } from '@/components/locale-sync';
+import { SignInSheetProvider } from '@/components/sign-in-sheet';
 import { TelegramChrome } from '@/components/telegram-chrome';
 import { getDictionary } from '@/i18n';
 import { LocaleProvider } from '@/i18n/context';
@@ -111,11 +112,20 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[lo
                   <MapsConfigProvider apiKey={mapsApiKey} geocoderApiKey={geocoderApiKey}>
                     {/* Bottom padding: the home indicator / Telegram's bottom inset, plus the mobile
                       tab bar while it is shown (`--mm-nav-h`, see globals.css). */}
-                    <div className="flex min-h-dvh flex-col pb-[calc(var(--mm-inset-bottom)+var(--mm-nav-h))]">
-                      {/* Each page renders its own `SiteHeader` (title or logo) first. */}
-                      {children}
-                    </div>
-                    <BottomNav />
+                    <SignInSheetProvider>
+                      {/* The first Tab stop: past the header, straight to the page (`<main>`). */}
+                      <a
+                        href="#content"
+                        className="sr-only rounded-xl bg-foreground px-4 py-3 font-semibold text-background focus:not-sr-only focus:fixed focus:top-[calc(var(--mm-inset-top)+0.5rem)] focus:left-2 focus:z-50"
+                      >
+                        {getDictionary(locale).nav.skipToContent}
+                      </a>
+                      <div className="flex min-h-dvh flex-col pb-[calc(var(--mm-inset-bottom)+var(--mm-nav-h))]">
+                        {/* Each page renders its own `SiteHeader` (title or logo) first. */}
+                        {children}
+                      </div>
+                      <BottomNav />
+                    </SignInSheetProvider>
                   </MapsConfigProvider>
                 </CartProvider>
               </SessionProvider>

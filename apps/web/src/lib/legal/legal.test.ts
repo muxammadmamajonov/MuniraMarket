@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { SUPPORTED_LOCALES } from '@muniramarket/contracts';
+import { ACCOUNT_LANGUAGES } from '@muniramarket/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   LEGAL_APPROVER_ROLES,
@@ -61,7 +61,7 @@ describe('the legal pages contract', () => {
       expect(page.sections.length, slug).toBeGreaterThan(0);
       const ids = page.sections.map((section) => section.id);
       expect(new Set(ids).size, `${slug}: duplicate section ids`).toBe(ids.length);
-      for (const locale of SUPPORTED_LOCALES) {
+      for (const locale of ACCOUNT_LANGUAGES) {
         expect(page.title[locale].trim(), `${slug}.title.${locale}`).not.toBe('');
         for (const section of page.sections) {
           expect(section.id, `${slug}.${section.id}`).toMatch(/^[a-z][A-Za-z0-9]*$/);
@@ -119,7 +119,7 @@ describe('validateLegalContent', () => {
   });
 
   it('rejects a section that lacks a locale, in each locale', () => {
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of ACCOUNT_LANGUAGES) {
       const content = mutable('delivery');
       delete (content.sections['zones'] as Record<string, unknown>)[locale];
       expect(issuesOf('delivery', content)).toEqual([

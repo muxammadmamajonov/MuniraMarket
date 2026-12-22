@@ -16,6 +16,7 @@ import {
 const facts = (overrides: Partial<LineFacts> = {}): LineFacts => ({
   priceUzs: 10_000,
   quantity: 1,
+  weighed: false,
   isAvailable: true,
   stockQuantity: null,
   ...overrides,

@@ -1,6 +1,10 @@
 'use client';
 
-import type { AdminOrderDetail, OrderItemAdjustRequest } from '@muniramarket/contracts';
+import {
+  formatWeight,
+  type AdminOrderDetail,
+  type OrderItemAdjustRequest,
+} from '@muniramarket/contracts';
 import { Button, cx } from '@muniramarket/ui';
 import { useId, useState, type FormEvent } from 'react';
 import { useI18n } from '@/i18n/context';
@@ -40,7 +44,11 @@ export function AdjustDialog({
   const copy = dict.order.adjust;
   const quantityId = useId();
   const reasonId = useId();
-  const unit = dict.units[line.unit];
+  // Goods sold by weight are entered in grams, exactly as the scales show them.
+  const unit = line.weighed ? dict.units.g : dict.units[line.unit];
+  const ordered = line.weighed
+    ? formatWeight(line.quantity, locale)
+    : `${String(line.quantity)} ${unit}`;
 
   const [quantity, setQuantity] = useState('0');
   const [reason, setReason] = useState(copy.reasons[0] ?? '');
@@ -51,7 +59,7 @@ export function AdjustDialog({
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
-  const parsed = /^\d{1,3}$/.test(quantity.trim()) ? Number(quantity.trim()) : NaN;
+  const parsed = /^\d{1,5}$/.test(quantity.trim()) ? Number(quantity.trim()) : NaN;
   const quantityOk = Number.isInteger(parsed) && parsed >= 0 && parsed < line.quantity;
   const reasonOk = reason.trim().length >= REASON_MIN && reason.trim().length <= REASON_MAX;
 
@@ -114,9 +122,7 @@ export function AdjustDialog({
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         <p className="rounded-2xl bg-surface-muted px-4 py-3 font-semibold break-words">
           {name}
-          <span className="block text-sm font-normal text-muted-foreground">
-            {line.quantity} {unit}
-          </span>
+          <span className="block text-sm font-normal text-muted-foreground">{ordered}</span>
         </p>
 
         <div className="flex flex-col gap-1.5">
@@ -135,7 +141,7 @@ export function AdjustDialog({
             className={INPUT}
           />
           <p className="text-sm text-muted-foreground">
-            {formatMessage(copy.quantityHint, { quantity: `${String(line.quantity)} ${unit}` })}
+            {formatMessage(copy.quantityHint, { quantity: ordered })}
           </p>
         </div>
 
