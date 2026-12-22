@@ -207,6 +207,7 @@ describe('AddToCart', () => {
 
   it('offers to sign in when a signed-out shopper taps the button', async () => {
     session.status = 'anonymous';
+    session.apiFetch.mockResolvedValue(Response.json({ telegram_oidc: { enabled: false } }));
     renderAdd();
     fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish' }));
     expect(await screen.findByRole('dialog')).toHaveTextContent(/Telegram/);
