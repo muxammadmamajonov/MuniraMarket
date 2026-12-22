@@ -2050,3 +2050,55 @@ f-96a186cc-3709-4f26-8bdd-5f1955fadedd.webp (Bolgar qalampiri)
 f-5ee65407-0470-45a5-9d36-0efcd654a1ba.webp (Bodring)
   https://pxhere.com/en/photo/342416
   CC0-Photographers; CC0
+
+f-df01b0bf-6424-416f-bfc1-41d174b142a4-c.webp (AT Salyami)
+  https://commons.wikimedia.org/wiki/File:Salami_aka.jpg
+  André Karwath aka Aka; CC BY-SA 2.5
+
+f-9f3aff73-694b-4150-a6a0-ce4ae2913773-c.webp (Колбаса Karper)
+  https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D0%B0%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_02.jpg
+  Pannet; CC BY-SA 4.0
+
+f-b37323b0-dea5-45fc-8b72-961b03dfe50f-c.webp (Колбаса PK Aristokrat)
+  https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D0%B0%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_01.jpg
+  Pannet; CC BY-SA 4.0
+
+f-b6c6937d-a9cf-4a5c-997b-25ba83c8128c-c.webp (Колбаса докторская 552)
+  https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%BA%D1%82%D0%BE%D1%80%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_02.jpg
+  Pannet; CC BY-SA 4.0
+
+f-c690c98c-bce8-4e96-84b0-7574394fb108-c.webp (Колбаса докторская Oq Tim)
+  https://commons.wikimedia.org/wiki/File:%D0%94%D0%BE%D0%BA%D1%82%D0%BE%D1%80%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_01.jpg
+  Pannet; CC BY-SA 4.0
+
+f-6be90394-67b0-4d25-bc5a-716681becc94-c.webp (Колбаса краковская, вакуум)
+  https://commons.wikimedia.org/wiki/File:%D0%9A%D1%80%D0%B0%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_01.jpg
+  Pannet; CC BY-SA 4.0
+
+f-d49b06dc-1be5-4dc3-a43a-77a263a67ddf-c.webp (Сервелат из конины)
+  https://commons.wikimedia.org/wiki/File:%D0%91%D1%80%D0%B0%D1%83%D0%BD%D1%88%D0%B2%D0%B5%D0%B9%D0%B3%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D0%BE%D0%BB%D0%B1%D0%B0%D1%81%D0%B0_03.jpg
+  Pannet; CC BY-SA 4.0
+
+f-819a9692-effc-4280-b72a-822477e3ffbe-c.webp (Сосиски Eger Gaz с сыром)
+  https://commons.wikimedia.org/wiki/File:Kielbasa3.jpg
+  Mariuszjbie; CC BY 3.0
+
+f-75d850e5-be3d-437a-ac98-b0597d4bc60b-c.webp (Сосиски молочные)
+  https://commons.wikimedia.org/wiki/File:Kielbasa3.jpg
+  Mariuszjbie; CC BY 3.0
+
+f-4d76b388-948a-44c4-9a7c-5e6fdcc3a1e4-c.webp (Сосиски молочные Gaz)
+  https://commons.wikimedia.org/wiki/File:Kielbasa3.jpg
+  Mariuszjbie; CC BY 3.0
+
+f-ebb08656-93eb-40a5-8757-89a44fb88254-c.webp (Сосиски молочные, вакуум)
+  https://commons.wikimedia.org/wiki/File:Kielbasa3.jpg
+  Mariuszjbie; CC BY 3.0
+
+f-11d28d56-e6af-4801-993b-bd7afbcbb29d-c.webp (Сосиски с сыром, вакуум)
+  https://commons.wikimedia.org/wiki/File:Kielbasa3.jpg
+  Mariuszjbie; CC BY 3.0
+
+f-cdb8f92e-e8f9-40aa-b099-3a7823af3e14-c.webp (Помидоры солёные в соку)
+  https://commons.wikimedia.org/wiki/File:Pickled_Tomatoes6.jpg
+  Off-shell; CC BY-SA 3.0

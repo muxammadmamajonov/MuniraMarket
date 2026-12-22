@@ -7,7 +7,7 @@ import { latinKey, words } from './yesposCatalog.ts';
  * labels them as illustrative. Like the category, it is only a starting point: the sync writes
  * it once, when it creates the product, and never replaces a photo an admin chose.
  *
- * Every picture is our own drawing (built from Fluent Emoji), never a stock photo of some other
+ * Every picture is our own drawing (built from Fluent Emoji or drawn for this project), never a stock photo of some other
  * product: a real photo has to be of the product itself. A kind we have no fitting drawing for
  * (dragon fruit, beetroot) maps to `null` and the product keeps no picture rather than a wrong one.
  *
@@ -16,7 +16,24 @@ import { latinKey, words } from './yesposCatalog.ts';
  */
 const KINDS: ReadonlyArray<readonly [file: string | null, fragments: string]> = [
   // Toys first: their names borrow every other word ("MEVA NABOR", "PASUDA TEA SET").
-  ['qogirchoq', 'barbi$, kukla'],
+  ['qogirchoq-kiyimi', 'barbi kiyim'],
+  ['qogirchoq-malika', 'barbi$, barbie, kukla'],
+  ['shar', 'shar sht'],
+  ['sovun-pufagi', 'pufakcha, puzeryok, milniy puzir'],
+  ['kosmetika', 'nabor kas?metika, nabor kosmetika'],
+  ['shifokor-oyinchoq', 'doktor nabor, bosida doctor, chemodan doctor'],
+  ['choynak-oyinchoq', 'pasuda tea, posuda tea'],
+  ['pitsa-oyinchoq', 'pizza nabor, fast food set'],
+  ['quyon-oyinchoq', 'quyon nabor'],
+  ['asboblar-oyinchoq', 'instrument, chemodan'],
+  ['toppon-oyinchoq', 'pistolet jh, igrushka pistolet'],
+  ['politsiya-oyinchoq', 'patrul, bmw police'],
+  ['taksi-oyinchoq', 'taksi'],
+  ['avtobus-oyinchoq', 'avtobus'],
+  ['poyezd-oyinchoq', 'poyez'],
+  ['ot-ochirish-oyinchoq', 'pojar'],
+  ['jip-oyinchoq', 'gelik, moshina jip'],
+  ['poyga-oyinchoq', 'drift car, bugatti'],
   ['ayiqcha', 'teddy ayiq, teddi ayiq'],
   ['konstruktor', 'lego$, modelka, madelka, igrushka bosida, igrushka spasatel'],
   [
@@ -138,15 +155,18 @@ const KINDS: ReadonlyArray<readonly [file: string | null, fragments: string]> = 
   ['yelim', 'super kley, kley, pstolet kley, kogoz keley, keley'],
   ['batareyka', 'batareyk, batarey, duracell, durasell'],
   ['paypoq', 'noski, paypoq, paypok'],
-  ['tish-kovlagich', 'zuboch, zubach, bambuk'],
+  ['tish-tozalagich', 'zuboch, zubach, bambuk'],
   [
     'bir-martalik-idish',
     'odnarazviy, odnorazoviy, muraveniy idish, trubochka konteyn, bonka krishka, tortburchak',
   ],
+  ['chizgich', 'lineyka'],
+  ['qalam', 'qora qalam, karandash, bic mex'],
   ['daftar', 'daftar, bloknot, notibook, my word'],
-  ['ruchka', 'ruchka, qalam$, marker, bic mex, lineyka, shtrix'],
+  ['ruchka', 'ruchka, qalam$, marker, ukazka, shtrix'],
   ['mushuk-ozuqasi', 'felix, feliks, korm dlya'],
-  ['gugurt', 'gugurt, zajigalk, esse$'],
+  ['gugurt-quti', 'gugurt'],
+  ['gugurt', 'zajigalk, esse$'],
   // Snacks named after a brand, before the flavour words.
   ['suxarik', 'flint, suxar, grenki, xrustof, bogatir, bake rolls'],
   ['chips', 'lay ?s$, leys, leyz, pringles, chips, cheetos, cheers'],
@@ -330,14 +350,16 @@ const KINDS: ReadonlyArray<readonly [file: string | null, fragments: string]> = 
   // Meat and fish.
   ['chuchvara', 'chuchvara, mampar, pelmen, tefteli, kotlet'],
   ['tovuq-ill', 'tovuq, parranda'],
+  ['sosiska', 'sosisk, cocisk, sardelk, eger'],
   [
-    'kolbasa',
-    'sosisk, cocisk, kolbasa, servelat, doktor, andalus, salyami, sherin$, rozmetov, kraksk, aristokrat, eger, karper, sardelk',
+    'kolbasa-batoni',
+    'kolbasa, servelat, doktor, andalus, salyami, sherin$, rozmetov, kraksk, aristokrat, karper',
   ],
   ['baliq', 'seledoch, forel, losos, baliq, santa brem'],
   ['mol-gosht-ill', 'gosht, farsh'],
   // Fast food and bread.
-  ['burger', 'burger, sendvich'],
+  ['sendvich', 'sendvich'],
+  ['burger', 'burger'],
   ['yopgan-non', 'lavash'],
   ['yopgan-non', 'patir, non$, qatlama, xamir, testo dlya'],
   ['qora-non-ill', 'tostr, tost$, xleb$, bulk'],
@@ -372,7 +394,9 @@ const KINDS: ReadonlyArray<readonly [file: string | null, fragments: string]> = 
   [null, 'qovoq$'],
   [null, 'kabach'],
   ['kokat', 'zelen$, myata$, selder, ukrop, kinza$'],
-  ['nori', 'nori$'],
+  ['zanjabil', 'imbir$'],
+  ['nori-varaq', 'nori$'],
+  ['soyabon', 'zontik'],
 ];
 
 const RULES = KINDS.map(([file, fragments]) => [file, words(fragments)] as const);

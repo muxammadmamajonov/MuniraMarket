@@ -57,6 +57,8 @@ ALLOWED_PAGES = (
     "https://world.openfoodfacts.org/product/",
     "https://world.openbeautyfacts.org/product/",
     "https://world.openproductsfacts.org/product/",
+    # Drawn for this project; the SVG master is in the repository.
+    "../../photo-masters/drawings/",
 )
 
 
