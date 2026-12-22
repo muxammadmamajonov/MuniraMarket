@@ -1715,3 +1715,338 @@ piyoz-ill.webp
 bolgar-qalampiri-ill.webp
   "Bell pepper" icon <https://github.com/microsoft/fluentui-emoji>
   Microsoft, Fluent Emoji; MIT <https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE>
+
+
+Fresh and loose goods (photos on img.muniramarket.uz/products/): background removed, scaled.
+
+f-c01f7254-eef6-4bc3-a1bb-4be778b65f53.webp (Olma, qizil)
+  https://pxhere.com/en/photo/780284
+  CC0-Photographers; CC0
+
+f-646da998-daeb-4919-96d6-547b500e8834.webp (Oq par no‘xat)
+  https://commons.wikimedia.org/wiki/File:Light_Brown_Garbanzo.jpg
+  Sanjay Acharya; CC BY-SA 4.0
+
+f-efcf3e9c-e288-4ad6-9a05-00c8397fe8c5.webp (Guruch Avangard)
+  https://commons.wikimedia.org/wiki/File:Oryza_sativa-indica_Zailai.jpg
+  Peterwchen; CC BY 4.0
+
+f-c3ab1701-0d94-4b7b-be7e-ff71ce551c59.webp (Perlovka)
+  https://commons.wikimedia.org/wiki/File:Barley_Seeds.jpg
+  Sanjay Acharya; CC BY-SA 4.0
+
+f-14db958d-6ae4-4314-acd3-f39737b8f326-b.webp (Yasmiq)
+  https://commons.wikimedia.org/wiki/File:Split_Red_Lentil.jpg
+  Sanjay Acharya; CC BY-SA 4.0
+
+f-ab3f7cba-7f8d-4fa3-8ff5-0a8b8bd94b16.webp (Suli)
+  https://pxhere.com/en/photo/744961
+  CC0-Photographers; CC0
+
+f-99719387-86c9-4f47-8b18-eae9e7b661c8.webp (Guruch Alanga)
+  https://commons.wikimedia.org/wiki/File:Oryza_sativa-japonica_Penglai.jpg
+  Peterwchen; CC BY 4.0
+
+f-bc0d7bb7-a3be-4bb9-bcfa-6f3787bb2ec7.webp (Shakar)
+  https://pxhere.com/en/photo/584197
+  CC0-Photographers; CC0
+
+f-e008084b-b601-4617-ad0e-e2bfa396044f.webp (Qand)
+  https://pxhere.com/en/photo/920092
+  CC0-Photographers; CC0
+
+f-841f9e87-d23c-4c7c-92bc-3ad4aabf72bb.webp (Guruch Lazer)
+  https://commons.wikimedia.org/wiki/File:Jasmin_Reis.jpg
+  KusiD; CC BY-SA 4.0
+
+f-ca8aa933-79f3-4002-bf8c-53dd0bf39809.webp (Grechka)
+  https://commons.wikimedia.org/wiki/File:Semi_di_grano_saraceno..jpg
+  Maria Emmea; CC BY-SA 4.0
+
+f-5a936217-e1e7-4278-b8e7-06cbaabf1b36.webp (Mosh)
+  https://commons.wikimedia.org/wiki/File:Mung_beans.png
+  Tiia Monto; CC BY-SA 4.0
+
+f-54aaadd3-6ebb-41b0-b295-b3fd23dbf8d7.webp (Ko‘kat)
+  https://pxhere.com/en/photo/1248856
+  CC0-Photographers; CC0
+
+f-fbedd0fb-2714-4301-8cc0-56015c855f90.webp (Olma Golden)
+  https://pxhere.com/en/photo/1019192
+  CC0-Photographers; CC0
+
+f-f2bd5e51-fb46-43d2-85b3-7d8dc5db7493.webp (Qovoq)
+  https://pxhere.com/en/photo/1253348
+  CC0-Photographers; CC0
+
+f-cfa39d03-f43e-442a-83cc-22bbb34f49e9.webp (Novvot, oq)
+  https://commons.wikimedia.org/wiki/File:Misri.JPG
+  Miansari66; Public domain
+
+f-48d48527-6863-464e-a0a0-4783914b12b1.webp (Bolgar qalampiri, qizil)
+  https://commons.wikimedia.org/wiki/File:Red-Pepper.jpg
+  Evan-Amos; CC0
+
+f-c985be1e-aa76-40f1-b9d6-af2605ee7072.webp (Gulkaram)
+  https://pxhere.com/en/photo/856282
+  CC0-Photographers; CC0
+
+f-c4a0828f-5d7d-4b67-b052-8621ad9ac575.webp (Pista Xondon, arzon)
+  https://commons.wikimedia.org/wiki/File:ARS_pistachio.jpg
+  Scott Bauer, USDA; Public domain
+
+f-62567e92-6f31-4efe-9c58-3c13858f39d0.webp (Karam)
+  https://pxhere.com/en/photo/1248732
+  CC0-Photographers; CC0
+
+f-2be01efb-396a-442f-ba7b-4bbe4e7be3d3.webp (Turshak)
+  https://commons.wikimedia.org/wiki/File:Orejones.jpg
+  Miguel Alan Córdova Silva; CC BY-SA 4.0
+
+f-153300c1-6375-4e78-bb8c-7b8af448f7e2-b.webp (Baqlajon)
+  https://pxhere.com/en/photo/1136506
+  CC0-Photographers; CC0
+
+f-49650c48-02c7-4103-acd5-786e5ea49ee2.webp (Qizil karam)
+  https://pxhere.com/en/photo/1447753
+  vipin1; CC0
+
+f-98dd2b1e-e6c5-4731-a922-0f9fe2f49e7b.webp (Qizil kartoshka)
+  https://commons.wikimedia.org/wiki/File:Desiree_vorw_festkochend_Niederlande_1962.jpg
+  LEP Hamburg; CC BY-SA 3.0
+
+f-50379b6b-70bf-4629-8f37-49831e35d820.webp (Qizil pomidor)
+  https://pxhere.com/en/photo/1140588
+  CC0-Photographers; CC0
+
+f-ef4b42c2-cd56-4726-bb3e-4f98713dd49b.webp (Aysberg karami)
+  https://commons.wikimedia.org/wiki/File:AlfaceDSC7265.jpg
+  CostaPPPR; CC BY-SA 4.0
+
+f-4c24e864-95f8-4520-a4ff-34d2eb8a245d.webp (Mandarin, katta)
+  https://pxhere.com/en/photo/1159419
+  CC0-Photographers; CC0
+
+f-70f993c4-dd07-45f8-a149-ba1c884774a3.webp (Nok)
+  https://pxhere.com/en/photo/1159532
+  CC0-Photographers; CC0
+
+f-6ded3d0d-0aa0-483d-a2b4-c9e2fe918d75.webp (Marakuya)
+  https://pxhere.com/en/photo/1083954
+  CC0-Photographers; CC0
+
+f-66d0bb40-94a1-4e4f-b4d2-b4be4f78ba36.webp (Golubika)
+  https://pxhere.com/en/photo/704875
+  CC0-Photographers; CC0
+
+f-349dbe91-cece-443f-9159-9319eae341a0.webp (Ajdarho mevasi, qizil)
+  https://pxhere.com/en/photo/580586
+  CC0-Photographers; CC0
+
+f-9c13df98-ff06-4883-8a5e-5f0d1fb8127c.webp (Ajdarho mevasi, oq)
+  https://pxhere.com/en/photo/1274350
+  CC0-Photographers; CC0
+
+f-1e8ab2ea-aa15-4175-85ea-415aa67c4dc9.webp (Mango)
+  https://pxhere.com/en/photo/1349587
+  CC0-Photographers; CC0
+
+f-6972f2ae-c254-4032-8f12-863a9a797bb4.webp (Oq piyoz)
+  https://pxhere.com/en/photo/1023857
+  CC0-Photographers; CC0
+
+f-a45cccaa-728d-471e-b10f-58beda847aa9.webp (Kivi)
+  https://pxhere.com/en/photo/819293
+  CC0-Photographers; CC0
+
+f-7b56685d-c3e4-461d-87e2-4054ab7a9029.webp (Piyoz)
+  https://pxhere.com/en/photo/1250790
+  CC0-Photographers; CC0
+
+f-7fda14f0-bf4a-4e6d-9200-ae5402e936f7.webp (Banan)
+  https://pxhere.com/en/photo/807088
+  CC0-Photographers; CC0
+
+f-601dbe6b-730a-4bb6-920b-bd99ad62252d.webp (Bolgar qalampiri, svetofor)
+  https://pxhere.com/en/photo/673170
+  CC0-Photographers; CC0
+
+f-9880bfac-cab6-42a6-994e-8bcf8cd1f29f.webp (Olma Saltanat)
+  https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg
+  Evan-Amos; CC0
+
+f-7530453c-6da7-4906-be3f-cddfa3e1b38b.webp (Sho‘r bodring)
+  https://commons.wikimedia.org/wiki/File:Half_Sour_vs_Kosher_Dill.jpg
+  Ll1324; CC0
+
+f-a7e2be8a-a246-4e15-8feb-58bf2c8db3da.webp (Kam tuzlangan bodring)
+  https://commons.wikimedia.org/wiki/File:Half_Sour_vs_Kosher_Dill.jpg
+  Ll1324; CC0
+
+f-d43585ff-2526-4057-90d1-e0416ef1e939.webp (Qovoq urug‘i)
+  https://commons.wikimedia.org/wiki/File:Cucurbita_pepo_var._styriaca07.jpg
+  Kurt Kulac (User:Kulac); CC BY-SA 3.0
+
+f-d3cc46b3-20dd-45b7-8763-bed6495a1fe1.webp (Nok Dyushes)
+  https://pxhere.com/en/photo/643777
+  CC0-Photographers; CC0
+
+f-1852b9f4-c275-4d46-b401-d92c551bf063.webp (Uzum Rizamat, katta)
+  https://commons.wikimedia.org/wiki/File:Crimson_seedless_on_the_vine.jpg
+  Bob Nichols, USDA ARS; Public domain
+
+f-e9817953-f1a2-42d6-a890-17d31cd74dbb.webp (Qizil lavlagi)
+  https://pxhere.com/en/photo/450230
+  CC0-Photographers; CC0
+
+f-498587ed-7647-4ae0-b7f0-c628de7c3c36.webp (Rediska)
+  https://pxhere.com/en/photo/1159007
+  CC0-Photographers; CC0
+
+f-eed5d087-87c7-43e0-94ec-d7887303f1c3.webp (Uzum, damskiy barmoq)
+  https://commons.wikimedia.org/wiki/File:Green_grape_fruit.jpg
+  Paolo Neo; Public domain
+
+f-ad045d69-d43c-4164-ab3c-39262eb5d4ad.webp (Yalpiz)
+  https://commons.wikimedia.org/wiki/File:CSA-Chocolate-Mint.jpg
+  Evan-Amos; Public domain
+
+f-7bf46ee5-328c-4a1e-af0f-cb9f60b3835a.webp (Banan Bananza)
+  https://pxhere.com/en/photo/761788
+  CC0-Photographers; CC0
+
+f-6344f65e-24d3-4940-9731-9b36a9083c58.webp (Turp)
+  https://commons.wikimedia.org/wiki/File:Mu_(Korean_radish).jpg
+  Ityoppyawit; CC BY-SA 4.0
+
+f-4f7ed973-66fb-4dc9-9f03-36b1228e7c58.webp (Uzum Husayni)
+  https://commons.wikimedia.org/wiki/File:Bolg%C3%A1r_rezi_csemegesz%C5%91l%C5%91.jpg
+  Oprienko; CC BY-SA 4.0
+
+f-8b385ce8-de4a-4f26-9838-850ca3aa0a9e.webp (Pushti pomidor)
+  https://pxhere.com/en/photo/1329293
+  CC0-Photographers; CC0
+
+f-22b73344-be39-45eb-810d-2b915568ecc0.webp (Qizil sabzi)
+  https://pxhere.com/en/photo/485710
+  CC0-Photographers; CC0
+
+f-761792be-7627-4495-8674-20708bebfbe5.webp (Pista Xondon, premium)
+  https://commons.wikimedia.org/wiki/File:ARS_pistachio.jpg
+  Scott Bauer, USDA; Public domain
+
+f-595b7102-53f0-441f-9b45-f87ed12bf1a9.webp (Mag‘iz)
+  https://pxhere.com/en/photo/1349498
+  CC0-Photographers; CC0
+
+f-d3fd3c48-dbe6-4908-8f49-c5b74bfaa456.webp (Apelsin)
+  https://pxhere.com/en/photo/1343905
+  CC0-Photographers; CC0
+
+f-ddd1c7f7-75a1-49ff-9bff-e85b2c4780ce.webp (Uzum)
+  https://pxhere.com/en/photo/841782
+  CC0-Photographers; CC0
+
+f-9640ed59-5614-4e39-85dd-5ae547de7d6e.webp (Loviya)
+  https://pxhere.com/en/photo/977651
+  CC0-Photographers; CC0
+
+f-a57a1552-aa78-45bc-8f9e-1d8203d95215.webp (Sholg‘om)
+  https://commons.wikimedia.org/wiki/File:CSA-Tokyo-Turnips.jpg
+  Evan-Amos; Public domain
+
+f-f2ea97c3-91a7-409a-819a-4774ef4b386c.webp (Qulupnay)
+  https://pxhere.com/en/photo/819398
+  CC0-Photographers; CC0
+
+f-a16975ab-dc09-4405-871b-e3577194433e.webp (Chesnok)
+  https://pxhere.com/en/photo/1003587
+  CC0-Photographers; CC0
+
+f-5c04b989-42e3-4ff4-956b-9f3950549628.webp (Limon, mahalliy)
+  https://commons.wikimedia.org/wiki/File:Lemon_with_white_background.jpg
+  Bordercolliez; CC0
+
+f-2608b9a8-49a4-42e4-a389-b39cc89c2179.webp (Kartoshka, Rossiya)
+  https://pxhere.com/en/photo/1159010
+  CC0-Photographers; CC0
+
+f-9c3aac1b-61c4-4be7-9570-fc561cb848bc.webp (Novot Chopli)
+  https://commons.wikimedia.org/wiki/File:Kandisstick.jpg
+  MartinThoma; CC BY-SA 3.0
+
+f-f236a971-e842-432e-93b6-64c33acba1cc.webp (Suli pechenyesi)
+  https://commons.wikimedia.org/wiki/File:Voortman_Cookies_Oatmeal_Cookie,_March_2020.jpg
+  Thomson200; CC0
+
+f-dd80e5c9-1865-4e7c-8aea-472130cc93ba.webp (Yeryong‘oq)
+  https://pxhere.com/en/photo/1160191
+  CC0-Photographers; CC0
+
+f-c793d32d-8aca-4a96-acce-a6d181a7ca94.webp (Mandarin)
+  https://pxhere.com/en/photo/761292
+  CC0-Photographers; CC0
+
+f-eaddc620-dff4-4d22-b41a-e4783d15d278.webp (Kabachka)
+  https://pxhere.com/en/photo/1018153
+  CC0-Photographers; CC0
+
+f-bbb9f6f4-d2f5-4ed1-a8ce-2edc5eab6b5e.webp (Avokado)
+  https://pxhere.com/en/photo/1048650
+  CC0-Photographers; CC0
+
+f-6feb635b-c538-47b2-8ab9-f190263faaba.webp (Mandarin, arzon)
+  https://pxhere.com/en/photo/1360788
+  CC0-Photographers; CC0
+
+f-8328cb3a-7ca7-4a55-8385-eb5e52e78c25.webp (Qahva Arabika)
+  https://pxhere.com/en/photo/773279
+  CC0-Photographers; CC0
+
+f-1c7e8b9d-21fb-4a7f-b184-4178980dc326.webp (Sushka)
+  https://commons.wikimedia.org/wiki/File:Sooshki.jpg
+  Wesha; Public domain
+
+f-97406e9c-4f35-4657-987e-ad82d9b682d8.webp (Anor)
+  https://pxhere.com/en/photo/737783
+  CC0-Photographers; CC0
+
+f-f688292e-a601-41a5-aa76-7bad9c5ac1d4.webp (Olma Semirenko)
+  https://pxhere.com/en/photo/1348374
+  CC0-Photographers; CC0
+
+f-0063dafc-58ff-4336-91d5-a8047ae42334-b.webp (Apelsin, eronlik)
+  https://pxhere.com/en/photo/1008336
+  CC0-Photographers; CC0
+
+f-16323806-3268-4683-8bd7-cfc10a397a3b-b.webp (Uzum, muskat)
+  https://commons.wikimedia.org/wiki/File:Grapes_(2).jpg
+  Renee Comet (Photographer); Public domain
+
+f-432a58f1-3fdc-4a11-80cc-1334dea96cae.webp (Kokos Vertalot)
+  https://pxhere.com/en/photo/1144121
+  CC0-Photographers; CC0
+
+f-c2dec100-38a9-4922-a062-a9d2d9bc94db.webp (Novvot)
+  https://commons.wikimedia.org/wiki/File:Kandiszucker_--_2018_--_3590.jpg
+  Dietmar Rabich; CC BY-SA 4.0
+
+f-af9fc008-8c6d-4bf6-b2ac-05e3a05989bc.webp (Sho‘r bodom)
+  https://pxhere.com/en/photo/1122304
+  CC0-Photographers; CC0
+
+f-c8ba14b4-ab67-4069-99e4-a66da3e6d0f3.webp (Sho‘r yeryong‘oq)
+  https://commons.wikimedia.org/wiki/File:Planters-Peanuts-Pile.jpg
+  Evan-Amos; CC0
+
+f-2ace96d7-5722-43d1-959c-2ace18c599f7.webp (Yong‘oq)
+  https://pxhere.com/en/photo/609361
+  CC0-Photographers; CC0
+
+f-96a186cc-3709-4f26-8bdd-5f1955fadedd.webp (Bolgar qalampiri)
+  https://commons.wikimedia.org/wiki/File:Green-Bell-Pepper.jpg
+  Evan-Amos; Public domain
+
+f-5ee65407-0470-45a5-9d36-0efcd654a1ba.webp (Bodring)
+  https://pxhere.com/en/photo/342416
+  CC0-Photographers; CC0
