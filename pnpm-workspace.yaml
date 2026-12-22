@@ -10,7 +10,10 @@ packages:
 # These apply workspace-wide and are covered by the full CI suite.
 overrides:
   fflate: 0.7.5
-  minimatch@10.2.6: 11.0.1
+  minimatch@10.2.6: 11.0.13
+  # Cloudflare's local tools (miniflare, vite-plugin) pin 8.21.0; fixed by ws >=8.23.0
+  # (memory exhaustion through automatic pongs).
+  ws@8.21.0: 8.23.3
 
 # Dependency build scripts are denied unless listed here explicitly.
 allowBuilds:
