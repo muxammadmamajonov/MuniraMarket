@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatQuantity,
   formatWeight,
+  isWeighed,
   maxSaleQuantity,
   quickWeights,
   salePrice,
@@ -13,6 +14,10 @@ const nuts = { weight_step_g: 100, stock_quantity: 430 };
 const milk = { weight_step_g: null, stock_quantity: 7 };
 
 describe('goods sold by weight', () => {
+  it('treats a product without the field as sold by the piece', () => {
+    expect([isWeighed({}), isWeighed(milk), isWeighed(nuts)]).toEqual([false, false, true]);
+  });
+
   it('caps a line at 50 kg or the stock, in whole steps', () => {
     expect(maxSaleQuantity(potatoes)).toBe(50_000);
     expect(maxSaleQuantity(nuts)).toBe(400);

@@ -16,8 +16,9 @@ export const MAX_LINE_QUANTITY = 99;
 /** The same cap for goods sold by weight: 50 kg. */
 export const MAX_LINE_WEIGHT_G = 50_000;
 
-export function isWeighed(product: Pick<Sellable, 'weight_step_g'>): boolean {
-  return product.weight_step_g !== null;
+/** Sold by weight? A missing field (an older API, an old saved cart) means by the piece. */
+export function isWeighed(product: Partial<Pick<Sellable, 'weight_step_g'>>): boolean {
+  return typeof product.weight_step_g === 'number';
 }
 
 /** What one tap on "+" adds, and the smallest quantity that can be ordered. */
@@ -68,8 +69,8 @@ const QUICK_WEIGHTS = [100, 200, 300, 500, 1000, 2000, 3000, 5000] as const;
 
 /** Up to five one-tap weights for the product page, from the smallest order up; `[]`: by piece. */
 export function quickWeights(product: Sellable): number[] {
-  const step = product.weight_step_g;
-  if (step === null) return [];
+  if (!isWeighed(product)) return [];
+  const step = saleStep(product);
   const max = maxSaleQuantity(product);
   // Cheap staples go home by the kilo; for dearer goods the useful range is below one.
   const largest = step >= 500 ? 5000 : 1000;

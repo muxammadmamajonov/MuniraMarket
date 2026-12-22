@@ -1,6 +1,7 @@
 import {
   PRODUCT_SORTS,
   formatWeight,
+  isWeighed,
   type CategoryNode,
   type Locale,
   type ProductSort,
@@ -106,7 +107,7 @@ export function stockState(
   const quantity = product.stock_quantity;
   const threshold = LOW_STOCK_THRESHOLD * (product.weight_step_g ?? 1);
   if (quantity !== null && quantity <= threshold) {
-    return { kind: 'low', count: quantity, weighed: product.weight_step_g !== null };
+    return { kind: 'low', count: quantity, weighed: isWeighed(product) };
   }
   return { kind: 'in' };
 }
