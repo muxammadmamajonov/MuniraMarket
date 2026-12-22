@@ -18,6 +18,7 @@ import {
   ProductNotFoundError,
   checkCanAddLine,
   checkLineQuantity,
+  checkRequestedQuantity,
 } from '../domain/cart.ts';
 import {
   VISIBLE_CATEGORY_CTE,
@@ -62,6 +63,7 @@ export async function addItem(
     const facts = await productFacts(client, productId);
     if (facts === null) throw new ProductNotFoundError();
     if (!facts.isAvailable) throw new ProductInactiveError();
+    checkRequestedQuantity(quantity, facts.weightStepG);
 
     const existing = await client.query<{ quantity: number }>(
       'SELECT quantity FROM cart_items WHERE cart_id = $1 AND product_id = $2',
@@ -76,7 +78,7 @@ export async function addItem(
       checkCanAddLine(counted.rows[0]?.n ?? 0);
     }
     const newQuantity = (current ?? 0) + quantity;
-    checkLineQuantity(newQuantity, facts.stockQuantity);
+    checkLineQuantity(newQuantity, facts.stockQuantity, facts.weightStepG);
 
     // Wall-clock time (not the transaction start) so lines sort by when they were added.
     await client.query(
@@ -110,7 +112,8 @@ export async function setItemQuantity(
     const facts = await productFacts(client, productId);
     if (facts === null) throw new ProductNotFoundError(); // the FK guarantees the product exists
     if (!facts.isAvailable) throw new ProductInactiveError();
-    checkLineQuantity(quantity, facts.stockQuantity);
+    checkRequestedQuantity(quantity, facts.weightStepG);
+    checkLineQuantity(quantity, facts.stockQuantity, facts.weightStepG);
 
     await client.query('UPDATE cart_items SET quantity = $2 WHERE id = $1', [lineId, quantity]);
     await touch(client, cartId);
@@ -160,17 +163,30 @@ export async function lockExistingCart(db: Queryable, userId: string): Promise<s
 async function productFacts(
   db: Queryable,
   productId: string,
-): Promise<{ isAvailable: boolean; stockQuantity: number | null } | null> {
-  const { rows } = await db.query<{ stock_quantity: number | null; is_available: boolean }>(
+): Promise<{
+  isAvailable: boolean;
+  stockQuantity: number | null;
+  weightStepG: number | null;
+} | null> {
+  const { rows } = await db.query<{
+    stock_quantity: number | null;
+    is_available: boolean;
+    weight_step_g: number | null;
+  }>(
     `WITH RECURSIVE ${VISIBLE_CATEGORY_CTE}
-     SELECT ${sellableStockSql()} AS stock_quantity, ${productIsVisible()} AS is_available
+     SELECT ${sellableStockSql()} AS stock_quantity, ${productIsVisible()} AS is_available,
+            p.weight_step_g
        FROM products p WHERE p.id = $1`,
     [productId],
   );
   const row = rows[0];
   return row === undefined
     ? null
-    : { isAvailable: row.is_available, stockQuantity: row.stock_quantity };
+    : {
+        isAvailable: row.is_available,
+        stockQuantity: row.stock_quantity,
+        weightStepG: row.weight_step_g,
+      };
 }
 
 export async function touch(db: Queryable, cartId: string): Promise<void> {

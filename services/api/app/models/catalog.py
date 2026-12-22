@@ -58,6 +58,9 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description_ru: Mapped[str | None] = mapped_column(Text)
     brand: Mapped[str | None] = mapped_column(String(128))
     unit: Mapped[Unit] = mapped_column(pg_enum(Unit, "unit"), nullable=False)
+    # Grams per step for goods sold by weight (ADR 0020): stock, safety stock and cart quantities
+    # are then grams and the price is per kg. NULL: sold by the piece.
+    weight_step_g: Mapped[int | None] = mapped_column(Integer)
     # Money is integer UZS. Never floats.
     price_uzs: Mapped[int] = mapped_column(BigInteger, nullable=False)
     old_price_uzs: Mapped[int | None] = mapped_column(BigInteger)
@@ -94,6 +97,10 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("safety_stock >= 0", name="safety_stock_non_negative"),
         CheckConstraint(
             "yespos_stock IS NULL OR yespos_stock >= 0", name="yespos_stock_non_negative"
+        ),
+        CheckConstraint(
+            "weight_step_g IS NULL OR (unit = 'kg' AND weight_step_g BETWEEN 10 AND 1000)",
+            name="weight_step_is_for_kg",
         ),
         Index("ix_products_category_id", "category_id"),
         # Catalog listing: active products, filtered by category.

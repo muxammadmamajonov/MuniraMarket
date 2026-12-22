@@ -76,6 +76,7 @@ export function product(overrides: Partial<AdminProduct> = {}): AdminProduct {
     unit: 'kg',
     price_uzs: 30_000,
     old_price_uzs: null,
+    weight_step_g: null,
     stock_quantity: 25,
     safety_stock: 0,
     sellable_quantity: 25,

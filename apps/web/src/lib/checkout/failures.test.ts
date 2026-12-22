@@ -47,7 +47,7 @@ describe('classifyCheckoutError', () => {
           productId: 'p1',
         }),
       ),
-    ).toEqual({ kind: 'insufficient_stock', available: 3 });
+    ).toEqual({ kind: 'insufficient_stock', available: 3, productId: 'p1' });
   });
 
   it.each([
@@ -133,7 +133,7 @@ describe('isRetrySafe', () => {
     expect(isRetrySafe({ kind: 'server' })).toBe(true);
     expect(isRetrySafe({ kind: 'rate_limited', seconds: 5 })).toBe(true);
     expect(isRetrySafe({ kind: 'price_changed', newTotal: 1 })).toBe(false);
-    expect(isRetrySafe({ kind: 'insufficient_stock', available: 1 })).toBe(false);
+    expect(isRetrySafe({ kind: 'insufficient_stock', available: 1, productId: null })).toBe(false);
     expect(isRetrySafe({ kind: 'key_conflict' })).toBe(false);
   });
 });

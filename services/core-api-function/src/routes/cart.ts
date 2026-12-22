@@ -12,6 +12,7 @@ import {
   CartItemNotFoundError,
   CartLimitReachedError,
   InsufficientStockError,
+  InvalidWeightError,
   ProductInactiveError,
   ProductNotFoundError,
   QuantityLimitExceededError,
@@ -36,7 +37,21 @@ export function cartApiError(error: CartError): ApiError {
   if (error instanceof QuantityLimitExceededError) {
     return new ApiError(422, 'validation_error', 'Request validation failed', {
       extra: {
-        details: [{ loc: ['body', 'quantity'], msg: 'Quantity per item cannot exceed 99' }],
+        details: [
+          {
+            loc: ['body', 'quantity'],
+            msg: 'Quantity per item cannot exceed 99 (50 kg by weight)',
+          },
+        ],
+      },
+    });
+  }
+  if (error instanceof InvalidWeightError) {
+    return new ApiError(422, 'validation_error', 'Request validation failed', {
+      extra: {
+        details: [
+          { loc: ['body', 'quantity'], msg: `Quantity must be a multiple of ${error.stepG} g` },
+        ],
       },
     });
   }

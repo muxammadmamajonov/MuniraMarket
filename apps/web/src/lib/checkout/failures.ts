@@ -8,7 +8,8 @@ import { serverFieldErrors, type FormErrors } from './form';
 export type CheckoutFailure =
   /** The total the customer confirmed is no longer what the server would charge. */
   | { kind: 'price_changed'; newTotal: number }
-  | { kind: 'insufficient_stock'; available: number | null }
+  /** `available`: pieces, or grams when the product (if named) is sold by weight. */
+  | { kind: 'insufficient_stock'; available: number | null; productId: string | null }
   | { kind: 'product_inactive' }
   | { kind: 'cart_empty' }
   /** The customer already has the maximum number of unconfirmed (NEW) orders. */
@@ -44,7 +45,11 @@ export function classifyCheckoutError(error: unknown): CheckoutFailure {
         ? { kind: 'server' }
         : { kind: 'price_changed', newTotal: error.totalUzs };
     case 'insufficient_stock':
-      return { kind: 'insufficient_stock', available: error.availableQuantity };
+      return {
+        kind: 'insufficient_stock',
+        available: error.availableQuantity,
+        productId: error.productId,
+      };
     case 'product_inactive':
     case 'product_not_found':
       return { kind: 'product_inactive' };

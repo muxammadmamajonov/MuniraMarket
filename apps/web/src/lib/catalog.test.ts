@@ -4,7 +4,6 @@ import { getDictionary } from '@/i18n';
 import {
   findCategoryPath,
   localizedName,
-  maxQuantityFor,
   parsePage,
   parseSort,
   stockLabel,
@@ -53,22 +52,36 @@ describe('catalog helpers', () => {
   });
 
   it('derives the stock state', () => {
-    expect(stockState({ in_stock: false, stock_quantity: 0 })).toEqual({ kind: 'out' });
-    expect(stockState({ in_stock: true, stock_quantity: 3 })).toEqual({ kind: 'low', count: 3 });
-    expect(stockState({ in_stock: true, stock_quantity: 50 })).toEqual({ kind: 'in' });
-    expect(stockState({ in_stock: true, stock_quantity: null })).toEqual({ kind: 'in' });
+    expect(stockState({ in_stock: false, stock_quantity: 0, weight_step_g: null })).toEqual({
+      kind: 'out',
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 3, weight_step_g: null })).toEqual({
+      kind: 'low',
+      count: 3,
+      weighed: false,
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 1500, weight_step_g: 500 })).toEqual({
+      kind: 'low',
+      count: 1500,
+      weighed: true,
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 3000, weight_step_g: 500 })).toEqual({
+      kind: 'in',
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 50, weight_step_g: null })).toEqual({
+      kind: 'in',
+    });
+    expect(stockState({ in_stock: true, stock_quantity: null, weight_step_g: null })).toEqual({
+      kind: 'in',
+    });
   });
 
   it('labels stock in both languages', () => {
-    expect(stockLabel({ kind: 'out' }, getDictionary('uz'))).toBe('Tugagan');
-    expect(stockLabel({ kind: 'low', count: 2 }, getDictionary('ru'))).toBe('Осталось всего 2');
-  });
-
-  it('caps the stepper at 99 or the tracked stock', () => {
-    expect(maxQuantityFor({ stock_quantity: null })).toBe(99);
-    expect(maxQuantityFor({ stock_quantity: 500 })).toBe(99);
-    expect(maxQuantityFor({ stock_quantity: 4 })).toBe(4);
-    expect(maxQuantityFor({ stock_quantity: 0 })).toBe(1);
+    expect(stockLabel({ kind: 'out' }, getDictionary('uz'), 'uz')).toBe('Tugagan');
+    const low = { kind: 'low', count: 2, weighed: false } as const;
+    expect(stockLabel(low, getDictionary('ru'), 'ru')).toBe('Осталось всего 2');
+    const lowWeight = { kind: 'low', count: 1500, weighed: true } as const;
+    expect(stockLabel(lowWeight, getDictionary('uz'), 'uz')).toBe('Faqat 1,5\u00a0kg qoldi');
   });
 });
 

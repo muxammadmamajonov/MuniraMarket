@@ -48,6 +48,9 @@ export interface ProductsDict {
       category: string;
       categoryPlaceholder: string;
       unit: string;
+      /** Shown for goods priced per kg: how much one tap adds in the store. */
+      weightStep: string;
+      weightStepNone: string;
       price: string;
       oldPrice: string;
       oldPriceHint: string;
@@ -131,6 +134,8 @@ export const productsDict: Record<Locale, ProductsDict> = {
         category: 'Kategoriya',
         categoryPlaceholder: 'Kategoriyani tanlang',
         unit: 'O‘lchov birligi',
+        weightStep: 'Tarozida sotish qadami',
+        weightStepNone: 'Tarozida sotilmaydi (butun kg)',
         price: 'Narxi (so‘m)',
         oldPrice: 'Eski narx (so‘m)',
         oldPriceHint: 'Chegirmani ko‘rsatish uchun: joriy narxdan katta bo‘lishi kerak.',
@@ -226,6 +231,8 @@ export const productsDict: Record<Locale, ProductsDict> = {
         category: 'Категория',
         categoryPlaceholder: 'Выберите категорию',
         unit: 'Единица измерения',
+        weightStep: 'Шаг продажи на вес',
+        weightStepNone: 'Не на вес (целые кг)',
         price: 'Цена (сум)',
         oldPrice: 'Старая цена (сум)',
         oldPriceHint: 'Чтобы показать скидку: должна быть больше текущей цены.',

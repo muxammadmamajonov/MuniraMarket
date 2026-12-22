@@ -1,17 +1,21 @@
 'use client';
 
 import {
+  formatWeight,
   yandexGoCourierUrl,
   type AdminOrderDetail,
   type OrderAddress,
   type OrderStatus,
   type OrderStatusUpdateRequest,
+  type ProductUnit,
 } from '@muniramarket/contracts';
 import { Button, EmptyState, ErrorState, Skeleton, cx, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/context';
+import type { Dictionary } from '@/i18n/dictionaries/types';
 import { formatMessage } from '@/i18n/format';
+import type { Locale } from '@/i18n/locale';
 import { readErrorMessage } from '@/lib/api/error-messages';
 import { ApiRequestError, readJson } from '@/lib/api/errors';
 import { formatDateTime, telHref } from '@/lib/format';
@@ -28,6 +32,18 @@ import { StatusBadge } from './status-badge';
 type Loaded =
   | { key: string; order: AdminOrderDetail; error: null }
   | { key: string; order: null; error: ApiRequestError };
+
+/** `2 dona`, or the weight for goods sold by weight (their quantities are grams). */
+function amount(
+  quantity: number,
+  line: { weighed: boolean; unit: ProductUnit },
+  dict: Dictionary,
+  locale: Locale,
+): string {
+  return line.weighed
+    ? formatWeight(quantity, locale)
+    : `${String(quantity)} ${dict.units[line.unit]}`;
+}
 
 type Notice = { kind: 'conflict' | 'updated'; status: OrderStatus };
 
@@ -115,8 +131,9 @@ function OrderBody({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-sm text-muted-foreground">
-                      {line.quantity} {dict.units[line.unit]} ×{' '}
+                      {amount(line.quantity, line, dict, locale)} ×{' '}
                       {formatUZS(line.unit_price_uzs, locale)}
+                      {line.weighed ? ` / ${dict.units.kg}` : ''}
                     </p>
                     <p
                       className={cx(
@@ -132,7 +149,7 @@ function OrderBody({
                         data-testid="line-adjusted"
                       >
                         {formatMessage(dict.order.adjust.adjustedFrom, {
-                          quantity: `${String(line.original_quantity)} ${dict.units[line.unit]}`,
+                          quantity: amount(line.original_quantity, line, dict, locale),
                         })}
                       </p>
                     ) : null}
@@ -199,7 +216,10 @@ function OrderBody({
                   <p className="font-medium break-words">
                     {locale === 'ru' ? change.name_ru : change.name_uz}:{' '}
                     <span className="tabular">
-                      {change.from_quantity} → {change.to_quantity} {dict.units[change.unit]}
+                      {change.weighed
+                        ? formatWeight(change.from_quantity, locale)
+                        : change.from_quantity}{' '}
+                      → {amount(change.to_quantity, change, dict, locale)}
                     </span>
                   </p>
                   <p className="text-sm text-muted-foreground break-words">

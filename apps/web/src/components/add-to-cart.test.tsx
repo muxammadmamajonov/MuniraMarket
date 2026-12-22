@@ -21,6 +21,7 @@ const product: Parameters<typeof AddToCart>[0]['product'] = {
   id: 'p1',
   price_uzs: 12500,
   in_stock: true,
+  weight_step_g: null,
   stock_quantity: null,
 };
 
@@ -70,6 +71,26 @@ describe('AddToCart', () => {
       'href',
       '/uz/cart',
     );
+  });
+
+  it('sells by weight: one-tap weights, half-kilo steps and the price of the chosen weight', async () => {
+    renderAdd({ price_uzs: 6900, weight_step_g: 500, stock_quantity: 181_000 });
+    const weights = screen.getAllByTestId('quick-weight');
+    expect(weights.map((button) => button.textContent)).toEqual([
+      '500\u00a0g',
+      '1\u00a0kg',
+      '2\u00a0kg',
+      '3\u00a0kg',
+      '5\u00a0kg',
+    ]);
+    fireEvent.click(weights[1] as HTMLElement);
+    expect(weights[1]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Ko‘paytirish' }));
+    expect(screen.getByTestId('weight-price')).toHaveTextContent(/10\s350/);
+    fireEvent.click(screen.getByRole('button', { name: /Savatga qo‘shish/ }));
+    await screen.findByTestId('added-message');
+    const [, init] = session.apiFetch.mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({ product_id: 'p1', quantity: 1500 });
   });
 
   it('is not rendered for an out-of-stock product', () => {

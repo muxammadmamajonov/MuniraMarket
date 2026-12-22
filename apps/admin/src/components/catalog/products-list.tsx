@@ -1,16 +1,18 @@
 'use client';
 
-import type {
-  AdminCategoryList,
-  AdminProduct,
-  AdminProductPage,
-  ProductStatusFilter,
+import {
+  formatWeight,
+  type AdminCategoryList,
+  type AdminProduct,
+  type AdminProductPage,
+  type ProductStatusFilter,
 } from '@muniramarket/contracts';
 import { EmptyState, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useId, useMemo } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
+import type { Locale } from '@/i18n/locale';
 import type { ProductStatusChoice } from '@/i18n/dictionaries/sections/products';
 import { categoryTree, indentedLabel, localName } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
@@ -35,6 +37,12 @@ const CHOICES: readonly ProductStatusChoice[] = [
   'archived',
   'all',
 ];
+
+/** Stock as the shop counts it: pieces, or the weight for goods sold by weight. */
+function stockText(product: AdminProduct, locale: Locale): string {
+  const stock = product.stock_quantity ?? 0;
+  return product.weight_step_g === null ? formatCount(stock) : formatWeight(stock, locale);
+}
 
 export function productHref(locale: string, id: string): string {
   return `/${locale}/catalog/products/${encodeURIComponent(id)}`;
@@ -124,7 +132,7 @@ export function ProductsList() {
       numeric: true,
       nowrap: true,
       cell: (product) =>
-        product.stock_quantity === null ? copy.stockUntracked : formatCount(product.stock_quantity),
+        product.stock_quantity === null ? copy.stockUntracked : stockText(product, locale),
     },
     {
       id: 'status',
@@ -251,7 +259,7 @@ export function ProductsList() {
                           {copy.columns.stock}:{' '}
                           {product.stock_quantity === null
                             ? copy.stockUntracked
-                            : formatCount(product.stock_quantity)}
+                            : stockText(product, locale)}
                         </span>
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">

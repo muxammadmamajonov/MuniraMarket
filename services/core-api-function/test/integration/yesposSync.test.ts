@@ -161,7 +161,8 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await product(2)).toMatchObject({
       name_uz: 'Shakar',
       unit: 'kg',
-      stock_quantity: 30,
+      stock_quantity: 30_700,
+      weight_step_g: 500,
       category: 'boshqa',
     });
     const { rows: categories } = await db.query(

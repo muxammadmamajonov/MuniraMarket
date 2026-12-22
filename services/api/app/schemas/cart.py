@@ -5,11 +5,12 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.cart import MAX_LINE_QUANTITY, CartIssue, LineFacts, evaluate_cart
+from app.domain.cart import MAX_LINE_WEIGHT_G, CartIssue, LineFacts, evaluate_cart
 from app.repositories.cart import CartRecord
 from app.schemas.catalog import ProductSummary
 
-Quantity = Annotated[int, Field(ge=1, le=MAX_LINE_QUANTITY)]
+# Pieces (at most 99: the cart checks it, knowing the product) or grams.
+Quantity = Annotated[int, Field(ge=1, le=MAX_LINE_WEIGHT_G)]
 
 
 class AddCartItemRequest(BaseModel):
@@ -28,14 +29,15 @@ class SetCartItemQuantityRequest(BaseModel):
 class CartLine(BaseModel):
     product: ProductSummary
     quantity: int
-    # Always price x quantity; lines with an ``issue`` are left out of the cart totals.
+    # Price x quantity (per kg x grams for goods sold by weight); lines with an ``issue`` are left
+    # out of the cart totals.
     line_total_uzs: int
     issue: CartIssue | None
 
 
 class Cart(BaseModel):
     items: list[CartLine]
-    # Sum of quantities of valid lines only.
+    # Pieces of valid lines only; a line sold by weight counts as one item.
     item_count: int
     subtotal_uzs: int
     total_uzs: int
@@ -49,6 +51,7 @@ class Cart(BaseModel):
                 quantity=line.quantity,
                 is_available=line.is_available,
                 stock_quantity=line.product.stock_quantity,
+                weighed=line.product.weight_step_g is not None,
             )
             for line in record.lines
         ]

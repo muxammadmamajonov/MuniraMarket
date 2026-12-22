@@ -49,6 +49,11 @@ export interface ProductSummaryRecord {
   name_ru: string;
   name_en: string | null;
   unit: Unit;
+  /**
+   * Grams per step for goods sold by weight (ADR 0020): quantities and stock are grams and the
+   * price is per kg. `null`: sold by the piece.
+   */
+  weight_step_g: number | null;
   price_uzs: number;
   old_price_uzs: number | null;
   stock_quantity: number | null;
@@ -133,12 +138,27 @@ export function productIsVisible(alias = 'p'): string {
 
 /**
  * SQL twin of `sellableQuantity` (ADR 0018): `NULL` while stock is not tracked, else
- * `stock_quantity - safety_stock`, never below 0.
+ * `stock_quantity - safety_stock`, never below 0, in whole steps for goods sold by weight.
  */
 export function sellableStockSql(alias = 'p'): string {
   return (
     `(CASE WHEN ${alias}.stock_quantity IS NULL THEN NULL ` +
-    `ELSE GREATEST(${alias}.stock_quantity - ${alias}.safety_stock, 0) END)`
+    `ELSE GREATEST(${alias}.stock_quantity - ${alias}.safety_stock, 0) ` +
+    `/ COALESCE(${alias}.weight_step_g, 1) * COALESCE(${alias}.weight_step_g, 1) END)`
+  );
+}
+
+/**
+ * SQL: `quantity` of an order line in the measure product `p` is sold in now. A line keeps the
+ * measure it was ordered in (`weighed`: grams, else whole units), and an admin may since have
+ * switched the product to or from sale by weight (ADR 0020). Rounded up, so that converting a
+ * reservation never frees goods that an order still holds.
+ */
+export function inProductMeasure(quantity: string, weighed: string): string {
+  return (
+    `(CASE WHEN p.weight_step_g IS NULL AND ${weighed} THEN ceil(${quantity} / 1000.0)::int4 ` +
+    `WHEN p.weight_step_g IS NOT NULL AND NOT ${weighed} THEN ${quantity} * 1000 ` +
+    `ELSE ${quantity} END)`
   );
 }
 
@@ -156,6 +176,7 @@ export function productSummaryColumns(alias = 'p'): string {
     `${alias}.name_ru`,
     `${alias}.name_en`,
     `${alias}.unit::text AS unit`,
+    `${alias}.weight_step_g`,
     `${alias}.price_uzs`,
     `${alias}.old_price_uzs`,
     `${sellableStockSql(alias)} AS stock_quantity`,
@@ -174,6 +195,7 @@ export function summaryFromRow(row: Record<string, unknown>): ProductSummaryReco
     name_ru: row['name_ru'] as string,
     name_en: row['name_en'] as string | null,
     unit: row['unit'] as Unit,
+    weight_step_g: row['weight_step_g'] as number | null,
     price_uzs: row['price_uzs'] as number,
     old_price_uzs: row['old_price_uzs'] as number | null,
     stock_quantity: row['stock_quantity'] as number | null,
@@ -258,7 +280,7 @@ export async function listProducts(
     );
   }
   if (options.inStockOnly) {
-    conditions.push('(p.stock_quantity IS NULL OR p.stock_quantity > p.safety_stock)');
+    conditions.push(`(p.stock_quantity IS NULL OR ${sellableStockSql()} > 0)`);
   }
   if (options.onSaleOnly === true) conditions.push('p.old_price_uzs > p.price_uzs');
 

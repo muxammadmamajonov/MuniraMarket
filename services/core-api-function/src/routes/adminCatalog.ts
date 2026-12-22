@@ -187,6 +187,8 @@ const Price = int({ ge: 0, le: MAX_PRICE_UZS });
 const Stock = int({ ge: 0, le: MAX_STOCK });
 const SortOrder = int({ ge: MIN_SORT_ORDER, le: MAX_SORT_ORDER });
 const Unit = oneOf(UNITS);
+/** Grams per step of goods sold by weight (ADR 0020). */
+const WeightStep = int({ ge: 10, le: 1000 });
 
 /** PATCH body: refuses `null` for non-nullable fields and an empty body. */
 function patchCheck(nullableFields: ReadonlySet<string>) {
@@ -242,6 +244,8 @@ const ProductCreate = model(
     description_uz: optional(Description),
     description_ru: optional(Description),
     unit: required(Unit),
+    // Sold by weight in steps of this many grams (stock is then grams); null: by the piece.
+    weight_step_g: optional(nullable(WeightStep)),
     price_uzs: required(Price),
     old_price_uzs: optional(nullable(Price)),
     stock_quantity: optional(nullable(Stock)),
@@ -255,6 +259,9 @@ const ProductCreate = model(
     const oldPrice = values['old_price_uzs'] as number | null;
     if (oldPrice !== null && oldPrice <= (values['price_uzs'] as number)) {
       throw new ValueErr('old_price_uzs must be above price_uzs');
+    }
+    if (values['weight_step_g'] !== null && values['unit'] !== 'kg') {
+      throw new ValueErr('weight_step_g needs unit kg');
     }
   },
 );
@@ -270,6 +277,7 @@ const ProductUpdate = model(
     description_uz: optional(Description),
     description_ru: optional(Description),
     unit: optional(nullable(Unit)),
+    weight_step_g: optional(nullable(WeightStep)),
     price_uzs: optional(nullable(Price)),
     old_price_uzs: optional(nullable(Price)),
     stock_quantity: optional(nullable(Stock)),
@@ -284,6 +292,7 @@ const ProductUpdate = model(
       'description_uz',
       'description_ru',
       'old_price_uzs',
+      'weight_step_g',
       'stock_quantity',
       'image_url',
     ]),

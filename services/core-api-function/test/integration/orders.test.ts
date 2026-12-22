@@ -179,6 +179,7 @@ describe.skipIf(!hasDatabase)('orders', () => {
       name_ru: 'Демо tracked',
       name_en: 'Demo tracked (en)',
       unit: 'piece',
+      weighed: false,
       unit_price_uzs: 25_000,
       quantity: 2,
       line_total_uzs: 50_000,

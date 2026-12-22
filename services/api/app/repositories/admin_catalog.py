@@ -33,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import AuditActor, AuditEntity, diff_fields, record_audit
+from app.domain.cart import MAX_LINE_WEIGHT_G
 from app.domain.catalog_csv import (
     MAX_ERRORS,
     PRODUCT_FIELDS,
@@ -46,6 +47,7 @@ from app.domain.catalog_csv import (
     plan_import,
     referenced_slugs,
 )
+from app.models.cart import CartItem
 from app.models.catalog import Category, Product
 from app.models.enums import Unit
 from app.repositories.catalog import search_filter
@@ -66,7 +68,7 @@ CATEGORY_FIELDS: Final = (
 )
 CATEGORY_AUDIT_FIELDS: Final = (*CATEGORY_FIELDS, "is_active")
 # ``PRODUCT_FIELDS`` are the CSV's; an import leaves ``name_en`` alone.
-PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS, "name_en")
+PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS, "name_en", "weight_step_g")
 
 
 class ProductStatusFilter(StrEnum):
@@ -166,6 +168,7 @@ class AdminProductRecord:
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    weight_step_g: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +272,7 @@ def _product_record(product: Product) -> AdminProductRecord:
         description_uz=product.description_uz,
         description_ru=product.description_ru,
         unit=product.unit,
+        weight_step_g=product.weight_step_g,
         price_uzs=product.price_uzs,
         old_price_uzs=product.old_price_uzs,
         stock_quantity=product.stock_quantity,
@@ -635,6 +639,12 @@ class SqlAlchemyAdminCatalogRepository:
                 ):
                     raise ReferencedCategoryNotFoundError("category_id")
                 before = _snapshot_of(product, PRODUCT_WRITE_FIELDS)
+                values = dict(values)
+                # Only goods priced per kg can be sold by weight.
+                if values.get("unit", product.unit) is not Unit.KG:
+                    values["weight_step_g"] = None
+                step = values.get("weight_step_g", product.weight_step_g)
+                await self._convert_measure(product, weighed=step is not None)
                 for name, value in values.items():
                     setattr(product, name, value)
                 changes = diff_fields(before, _snapshot_of(product, PRODUCT_WRITE_FIELDS))
@@ -655,6 +665,31 @@ class SqlAlchemyAdminCatalogRepository:
             if mapped is None:
                 raise
             raise mapped from None
+
+    async def _convert_measure(self, product: Product, *, weighed: bool) -> None:
+        """Switch a (locked) product to or from sale by weight (ADR 0020): its stock figures and the
+        cart lines that hold it go from whole kilograms to grams or back, so nothing changes size.
+        Does nothing when it is already sold that way; the step itself is left to the caller."""
+        if (product.weight_step_g is not None) is weighed:
+            return
+
+        def convert(value: int) -> int:
+            return value * 1000 if weighed else value // 1000
+
+        product.weight_step_g = None
+        product.safety_stock = convert(product.safety_stock)
+        if product.stock_quantity is not None:
+            product.stock_quantity = convert(product.stock_quantity)
+        if product.yespos_stock is not None:
+            product.yespos_stock = convert(product.yespos_stock)
+        quantity = (
+            func.least(CartItem.quantity * 1000, MAX_LINE_WEIGHT_G)
+            if weighed
+            else func.greatest(CartItem.quantity.op("/")(1000), 1)
+        )
+        await self._session.execute(
+            update(CartItem).where(CartItem.product_id == product.id).values(quantity=quantity)
+        )
 
     async def archive_product(
         self, product_id: uuid.UUID, *, actor: AuditActor
@@ -850,6 +885,8 @@ class SqlAlchemyAdminCatalogRepository:
                 existing = await self._session.get(Product, change.product_id)
                 if existing is None:  # pragma: no cover - locked above, never deleted
                     raise ProductNotFoundError()
+                if change.values["unit"] is not Unit.KG:
+                    await self._convert_measure(existing, weighed=False)
                 for name, (_, value) in change.changes.items():
                     setattr(existing, name, value)
                 record_audit(

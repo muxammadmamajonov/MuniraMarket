@@ -6,14 +6,17 @@ from app.domain.cart import (
     CartIssue,
     CartLimitReachedError,
     InsufficientStockError,
+    InvalidWeightError,
     LineFacts,
     QuantityLimitExceededError,
     check_can_add_line,
     check_line_quantity,
+    check_requested_quantity,
     evaluate_cart,
     is_in_stock,
     is_low_stock,
     line_issue,
+    line_total,
     sellable_quantity,
 )
 
@@ -144,3 +147,26 @@ def test_sellable_quantity(stock: int | None, safety: int, expected: int | None)
 )
 def test_is_low_stock(sellable: int | None, expected: bool) -> None:
     assert is_low_stock(sellable) is expected
+
+
+def test_goods_sold_by_weight() -> None:
+    assert sellable_quantity(10_430, 0, 500) == 10_000
+    assert sellable_quantity(480, 0, 500) == 0
+    assert line_total(6_900, 1_500, weighed=True) == 10_350
+    assert line_total(28_605, 100, weighed=True) == 2_861  # half up
+    assert is_low_stock(1_500, 500)
+    assert not is_low_stock(2_000, 500)
+    check_line_quantity(quantity=1_500, stock_quantity=10_000, weight_step_g=500)
+    with pytest.raises(InvalidWeightError):
+        check_line_quantity(quantity=750, stock_quantity=10_000, weight_step_g=500)
+    with pytest.raises(QuantityLimitExceededError):
+        check_line_quantity(quantity=50_500, stock_quantity=None, weight_step_g=500)
+    with pytest.raises(QuantityLimitExceededError):
+        check_requested_quantity(quantity=100, weight_step_g=None)
+    _, totals = evaluate_cart(
+        [
+            LineFacts(6_900, 1_500, is_available=True, stock_quantity=None, weighed=True),
+            LineFacts(12_000, 2, is_available=True, stock_quantity=5),
+        ]
+    )
+    assert (totals.item_count, totals.total_uzs) == (3, 34_350)

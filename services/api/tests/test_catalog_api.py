@@ -182,6 +182,7 @@ async def test_products_defaults_and_page_shape(
         "name_ru",
         "name_en",
         "unit",
+        "weight_step_g",
         "price_uzs",
         "old_price_uzs",
         "stock_quantity",

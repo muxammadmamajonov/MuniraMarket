@@ -33,6 +33,7 @@ export const ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     'name_en',
     'category_id',
     'unit',
+    'weight_step_g',
     'price_uzs',
     'old_price_uzs',
     'stock_quantity',

@@ -1,6 +1,12 @@
 'use client';
 
-import type { OrderDetail, OrderLine, OrderStatus } from '@muniramarket/contracts';
+import {
+  formatQuantity,
+  formatWeight,
+  type OrderDetail,
+  type OrderLine,
+  type OrderStatus,
+} from '@muniramarket/contracts';
 import { Button, EmptyState, ErrorState, Skeleton, formatUZS } from '@muniramarket/ui';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/context';
@@ -74,7 +80,7 @@ function LineRow({ line }: { line: OrderLine }) {
         </p>
         <p className="text-sm text-muted-foreground">
           {formatMessage(dict.orders.detail.lineBreakdown, {
-            quantity: line.quantity,
+            quantity: formatQuantity(line.quantity, line.weighed, locale),
             price: formatUZS(line.unit_price_uzs, locale),
             unit: dict.units[line.unit],
           })}
@@ -85,8 +91,9 @@ function LineRow({ line }: { line: OrderLine }) {
         {line.adjusted ? (
           <p className="text-sm font-medium text-warning" data-testid="order-line-adjusted">
             {formatMessage(dict.orders.detail.lineAdjusted, {
-              original: line.original_quantity,
-              unit: dict.units[line.unit],
+              original: line.weighed
+                ? formatWeight(line.original_quantity, locale)
+                : `${String(line.original_quantity)} ${dict.units[line.unit]}`,
             })}
           </p>
         ) : null}

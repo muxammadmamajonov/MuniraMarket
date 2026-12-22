@@ -46,6 +46,7 @@ ALLOWED_FIELDS: Final[Mapping[str, frozenset[str]]] = {
             "name_en",
             "category_id",
             "unit",
+            "weight_step_g",
             "price_uzs",
             "old_price_uzs",
             "stock_quantity",

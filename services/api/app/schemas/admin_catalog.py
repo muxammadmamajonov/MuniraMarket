@@ -92,6 +92,8 @@ Name = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME_LENGTH),
     AfterValidator(_single_line),
 ]
+# Grams per step of goods sold by weight (ADR 0020).
+WeightStep = Annotated[int, Field(ge=10, le=1000)]
 Description = Annotated[
     Annotated[
         str,
@@ -223,6 +225,8 @@ class ProductCreateRequest(BaseModel):
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit
+    # Sold by weight in steps of this many grams (stock is then grams); null: by the piece.
+    weight_step_g: WeightStep | None = None
     price_uzs: Price
     old_price_uzs: Price | None = Field(default=None, description="null, or above price_uzs")
     stock_quantity: Stock | None = None
@@ -239,6 +243,8 @@ class ProductCreateRequest(BaseModel):
     def _old_price_above_price(self) -> Self:
         if self.old_price_uzs is not None and self.old_price_uzs <= self.price_uzs:
             raise ValueError("old_price_uzs must be above price_uzs")
+        if self.weight_step_g is not None and self.unit is not Unit.KG:
+            raise ValueError("weight_step_g needs unit kg")
         return self
 
 
@@ -251,6 +257,7 @@ class ProductUpdateRequest(_PatchModel):
             "description_uz",
             "description_ru",
             "old_price_uzs",
+            "weight_step_g",
             "stock_quantity",
             "image_url",
         }
@@ -265,6 +272,7 @@ class ProductUpdateRequest(_PatchModel):
     description_uz: Description = None
     description_ru: Description = None
     unit: Unit | None = None
+    weight_step_g: WeightStep | None = None
     price_uzs: Price | None = None
     old_price_uzs: Price | None = None
     stock_quantity: Stock | None = None
@@ -285,6 +293,8 @@ class AdminProduct(BaseModel):
     description_uz: str | None
     description_ru: str | None
     unit: Unit
+    # Grams per step when sold by weight (stock is then grams); null: by the piece.
+    weight_step_g: int | None
     price_uzs: int
     old_price_uzs: int | None
     # Physical stock; null = stock is not tracked for this product.
@@ -315,11 +325,14 @@ class AdminProduct(BaseModel):
             description_uz=record.description_uz,
             description_ru=record.description_ru,
             unit=record.unit,
+            weight_step_g=record.weight_step_g,
             price_uzs=record.price_uzs,
             old_price_uzs=record.old_price_uzs,
             stock_quantity=record.stock_quantity,
             safety_stock=record.safety_stock,
-            sellable_quantity=sellable_quantity(record.stock_quantity, record.safety_stock),
+            sellable_quantity=sellable_quantity(
+                record.stock_quantity, record.safety_stock, record.weight_step_g
+            ),
             image_url=record.image_url,
             sort_order=record.sort_order,
             is_active=record.is_active,

@@ -146,7 +146,7 @@ describe.skipIf(!hasDatabase)('cart', () => {
     await add(free, 99);
     const error = await errorOf(await add(free, 1), 422, 'validation_error');
     expect(error['details']).toEqual([
-      { loc: ['body', 'quantity'], msg: 'Quantity per item cannot exceed 99' },
+      { loc: ['body', 'quantity'], msg: 'Quantity per item cannot exceed 99 (50 kg by weight)' },
     ]);
     for (let i = 1; i < 50; i += 1) {
       await add(await addProduct(db, category, `p${i}`, { stock: null }), 1);

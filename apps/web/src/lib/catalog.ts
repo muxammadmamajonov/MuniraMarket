@@ -1,5 +1,6 @@
 import {
   PRODUCT_SORTS,
+  formatWeight,
   type CategoryNode,
   type Locale,
   type ProductSort,
@@ -89,35 +90,36 @@ export function firstParam(value: string | string[] | undefined): string | undef
 }
 
 /** Stock states shown on cards and the product page. */
-export type StockState = { kind: 'out' } | { kind: 'low'; count: number } | { kind: 'in' };
+export type StockState =
+  | { kind: 'out' }
+  /** `count` pieces, or grams when `weighed`. */
+  | { kind: 'low'; count: number; weighed: boolean }
+  | { kind: 'in' };
 
-/** Below this many units a tracked product is flagged "only N left". */
+/** At or below this many units (steps, for goods sold by weight) a tracked product is flagged "only N left". */
 const LOW_STOCK_THRESHOLD = 5;
 
 export function stockState(
-  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity'>,
+  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity' | 'weight_step_g'>,
 ): StockState {
   if (!product.in_stock) return { kind: 'out' };
   const quantity = product.stock_quantity;
-  if (quantity !== null && quantity <= LOW_STOCK_THRESHOLD) return { kind: 'low', count: quantity };
+  const threshold = LOW_STOCK_THRESHOLD * (product.weight_step_g ?? 1);
+  if (quantity !== null && quantity <= threshold) {
+    return { kind: 'low', count: quantity, weighed: product.weight_step_g !== null };
+  }
   return { kind: 'in' };
 }
 
-export function stockLabel(state: StockState, dict: Dictionary): string {
+export function stockLabel(state: StockState, dict: Dictionary, locale: Locale): string {
   switch (state.kind) {
     case 'out':
       return dict.product.outOfStock;
     case 'low':
-      return formatMessage(dict.product.lowStock, { count: state.count });
+      return state.weighed
+        ? formatMessage(dict.product.lowStockWeight, { weight: formatWeight(state.count, locale) })
+        : formatMessage(dict.product.lowStock, { count: state.count });
     case 'in':
       return dict.product.inStock;
   }
-}
-
-/** Largest quantity the stepper may offer: the 99-per-line cap, or the tracked stock if lower. */
-export const MAX_LINE_QUANTITY = 99;
-
-export function maxQuantityFor(product: Pick<ProductSummary, 'stock_quantity'>): number {
-  const stock = product.stock_quantity;
-  return stock === null ? MAX_LINE_QUANTITY : Math.max(1, Math.min(MAX_LINE_QUANTITY, stock));
 }

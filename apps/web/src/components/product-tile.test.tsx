@@ -103,6 +103,30 @@ describe('ProductTile', () => {
     );
   });
 
+  it('adds, steps and shows goods sold by weight in kilograms', async () => {
+    const potatoes = makeProduct({ weight_step_g: 500, stock_quantity: 1500 });
+    session.apiFetch.mockImplementation(async (_path, init) => {
+      const body =
+        typeof init?.body === 'string' ? (JSON.parse(init.body) as { quantity?: number }) : {};
+      if (init?.method === 'POST' || init?.method === 'PUT') {
+        serverCart = makeCart([makeLine(potatoes, body.quantity ?? 0)]);
+      }
+      return Response.json(serverCart);
+    });
+    renderTile({ weight_step_g: 500, stock_quantity: 1500 });
+    expect(screen.getByText(/Faqat 1,5\skg qoldi/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' }));
+    const group = await screen.findByRole('group', { name: 'Miqdor: Olma' });
+    expect(within(group).getByRole('status')).toHaveTextContent(/^500\sg$/);
+    const more = within(group).getByRole('button', { name: 'Ko‘paytirish: Olma' });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(within(group).getByRole('status')).toHaveTextContent(/^1,5\skg$/);
+    expect(more).toBeDisabled();
+    await waitFor(() => expect(serverCart.items[0]?.quantity).toBe(1500));
+  });
+
   it('turns "Savatga" into a stepper after adding, and steps the quantity', async () => {
     renderTile();
     fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' }));

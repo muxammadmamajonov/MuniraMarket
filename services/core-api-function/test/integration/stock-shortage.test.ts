@@ -145,6 +145,7 @@ describe.skipIf(!hasDatabase)('stock shortages (ADR 0018)', () => {
         name_ru: 'Демо apple',
         name_en: 'Demo apple (en)',
         unit: 'piece',
+        weighed: false,
         from_quantity: 3,
         to_quantity: 1,
         reason: 'Ikkitasi ezilgan',

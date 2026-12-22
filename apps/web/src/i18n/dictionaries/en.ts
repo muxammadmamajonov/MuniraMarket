@@ -121,6 +121,7 @@ export const en: Dictionary = {
     inStock: 'In stock',
     outOfStock: 'Sold out',
     lowStock: 'Only {count} left',
+    lowStockWeight: 'Only {weight} left',
     priceCurrentLabel: 'Price',
     priceOldLabel: 'Old price',
     illustrativePhoto: 'Illustrative picture',
@@ -133,6 +134,8 @@ export const en: Dictionary = {
     added: 'Added to cart',
     viewCart: 'Open cart',
     maxPerOrder: 'Up to {count} per order.',
+    maxPerOrderWeight: 'Up to {weight} per order.',
+    chooseWeight: 'Choose the weight',
     errors: {
       productInactive: 'This product is not on sale right now.',
       insufficientStock: 'Not enough in stock. Available: {available}.',
@@ -306,7 +309,7 @@ export const en: Dictionary = {
       cancelReasonHeading: 'Reason for cancelling',
       cancelledNotice: 'This order has been cancelled.',
       productRemoved: 'No longer in the catalogue',
-      lineAdjusted: 'Short in stock: it was {original} {unit}',
+      lineAdjusted: 'Short in stock: it was {original}',
     },
     cancel: {
       button: 'Cancel order',

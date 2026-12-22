@@ -1,6 +1,17 @@
 'use client';
 
-import type { ProductSummary } from '@muniramarket/contracts';
+import {
+  MAX_LINE_QUANTITY,
+  MAX_LINE_WEIGHT_G,
+  formatQuantity,
+  formatWeight,
+  isWeighed,
+  maxSaleQuantity,
+  quickWeights,
+  salePrice,
+  saleStep,
+  type ProductSummary,
+} from '@muniramarket/contracts';
 import { Button, QuantityStepper, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
@@ -10,14 +21,13 @@ import { addCartItem } from '@/lib/api/cart';
 import { ApiRequestError } from '@/lib/api/errors';
 import { useCartSync, useOptionalCart } from '@/lib/cart';
 import { addToCartErrorMessage } from '@/lib/cart/messages';
-import { MAX_LINE_QUANTITY, maxQuantityFor } from '@/lib/catalog';
 import { retryAfterSeconds } from '@/lib/checkout/failures';
 import { useSession } from '@/lib/session';
 import { useHaptics, useMainButton } from '@/lib/telegram';
 import { useCooldown } from '@/lib/use-cooldown';
 import { CheckIcon } from './icons';
 import { SignInPrompt } from './sign-in-prompt';
-import { FOCUS_RING } from './ui-classes';
+import { FOCUS_RING, PRESS } from './ui-classes';
 
 type Phase =
   | { kind: 'idle' }
@@ -28,19 +38,27 @@ type Phase =
   | { kind: 'error'; message: string };
 
 export interface AddToCartProps {
-  product: Pick<ProductSummary, 'id' | 'price_uzs' | 'in_stock' | 'stock_quantity'>;
+  product: Pick<
+    ProductSummary,
+    'id' | 'price_uzs' | 'in_stock' | 'stock_quantity' | 'weight_step_g'
+  >;
 }
 
 /**
  * Quantity stepper and "Add to cart" button. Inside Telegram the same action is also offered on
  * the native MainButton ("Add to cart — <price>"), which adds the current stepper quantity.
+ * Goods sold by weight also get one-tap weights, and the button says what the chosen weight costs
+ * (rounded like the server does; the cart still shows the server's own figure).
  */
 export function AddToCart({ product }: AddToCartProps) {
   const { dict, locale } = useI18n();
   const session = useSession();
   const haptics = useHaptics();
-  const max = maxQuantityFor(product);
-  const [requested, setRequested] = useState(1);
+  const step = saleStep(product);
+  const max = maxSaleQuantity(product);
+  const weighed = isWeighed(product);
+  const weights = quickWeights(product);
+  const [requested, setRequested] = useState(step);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const { seconds: waitSeconds, start: startCooldown } = useCooldown();
   const syncCart = useCartSync();
@@ -66,11 +84,32 @@ export function AddToCart({ product }: AddToCartProps) {
         setPhase({ kind: 'rate_limited' });
         return;
       }
-      setPhase({ kind: 'error', message: addToCartErrorMessage(error, dict, retry) });
+      setPhase({
+        kind: 'error',
+        message: addToCartErrorMessage(error, dict, { weighed, locale }, retry),
+      });
     }
-  }, [apiFetch, retry, product.id, quantity, haptics, dict, startCooldown, syncCart]);
+  }, [
+    apiFetch,
+    retry,
+    product.id,
+    quantity,
+    weighed,
+    locale,
+    haptics,
+    dict,
+    startCooldown,
+    syncCart,
+  ]);
 
-  const priceText = formatUZS(product.price_uzs, locale);
+  const priceText = formatUZS(
+    weighed ? salePrice(product.price_uzs, quantity, true) : product.price_uzs,
+    locale,
+  );
+  const choose = (next: number) => {
+    setRequested(next);
+    if (phase.kind !== 'pending') setPhase({ kind: 'idle' });
+  };
   useMainButton(
     product.in_stock && authenticated
       ? {
@@ -90,15 +129,31 @@ export function AddToCart({ product }: AddToCartProps) {
     <div className="flex flex-col gap-3">
       {session.status === 'anonymous' || session.status === 'error' ? <SignInPrompt /> : null}
 
+      {weights.length > 1 ? (
+        <div role="group" aria-label={dict.product.chooseWeight} className="flex flex-wrap gap-2">
+          {weights.map((weight) => (
+            <button
+              key={weight}
+              type="button"
+              aria-pressed={weight === quantity}
+              data-testid="quick-weight"
+              onClick={() => choose(weight)}
+              className={`inline-flex min-h-11 min-w-16 items-center justify-center rounded-full bg-surface px-4 text-[15px] font-semibold tabular-nums hover:bg-surface-muted aria-pressed:bg-foreground aria-pressed:text-background ${PRESS} ${FOCUS_RING}`}
+            >
+              {formatWeight(weight, locale)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="flex items-center gap-2.5">
         <QuantityStepper
           value={quantity}
-          min={1}
+          min={step}
           max={max}
-          onChange={(next) => {
-            setRequested(next);
-            if (phase.kind !== 'pending') setPhase({ kind: 'idle' });
-          }}
+          step={step}
+          formatValue={(value) => formatQuantity(value, weighed, locale)}
+          onChange={choose}
           label={dict.product.quantity}
           decreaseLabel={dict.product.decrease}
           increaseLabel={dict.product.increase}
@@ -110,13 +165,27 @@ export function AddToCart({ product }: AddToCartProps) {
           onClick={() => void add()}
           className="min-h-13 min-w-0 flex-1 rounded-2xl text-[17px]"
         >
-          <span className="truncate">{pending ? dict.product.adding : dict.product.addToCart}</span>
+          {weighed && !pending ? (
+            <span className="flex min-w-0 flex-col items-center leading-5">
+              <span className="max-w-full truncate">{dict.product.addToCart}</span>
+              <span data-money data-testid="weight-price" className="text-sm font-medium">
+                {priceText}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate">
+              {pending ? dict.product.adding : dict.product.addToCart}
+            </span>
+          )}
         </Button>
       </div>
 
-      {max < MAX_LINE_QUANTITY && product.stock_quantity !== null ? (
+      {max < (weighed ? MAX_LINE_WEIGHT_G : MAX_LINE_QUANTITY) &&
+      product.stock_quantity !== null ? (
         <p className="text-sm text-muted-foreground">
-          {formatMessage(dict.product.maxPerOrder, { count: max })}
+          {weighed
+            ? formatMessage(dict.product.maxPerOrderWeight, { weight: formatWeight(max, locale) })
+            : formatMessage(dict.product.maxPerOrder, { count: max })}
         </p>
       ) : null}
 
@@ -129,7 +198,11 @@ export function AddToCart({ product }: AddToCartProps) {
             <CheckIcon aria-hidden="true" width={18} height={18} className="text-primary" />
             <span>
               {phase.kind === 'added' ? `${dict.product.added}. ` : ''}
-              {inCart > 0 ? formatMessage(dict.product.inCart, { count: inCart }) : null}
+              {inCart > 0
+                ? formatMessage(dict.product.inCart, {
+                    count: formatQuantity(inCart, weighed, locale),
+                  })
+                : null}
             </span>
             <Link
               href={`/${locale}/cart`}

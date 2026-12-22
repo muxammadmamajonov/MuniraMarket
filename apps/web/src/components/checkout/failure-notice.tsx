@@ -1,5 +1,6 @@
 'use client';
 
+import { formatQuantity } from '@muniramarket/contracts';
 import { formatUZS, Button } from '@muniramarket/ui';
 import Link from 'next/link';
 import { forwardRef } from 'react';
@@ -13,6 +14,8 @@ import { RetryButton } from './retry-button';
 export interface FailureNoticeProps {
   failure: CheckoutFailure | null;
   priceChange: PriceChange | null;
+  /** Products in the cart that are sold by weight (their stock is in grams). */
+  weighedIds: ReadonlySet<string>;
   /** Seconds left of a rate-limit wait; 0 when it is over. */
   cooldown: number;
   busy: boolean;
@@ -27,7 +30,7 @@ export interface FailureNoticeProps {
  * to. Messages say what happened, that entered data is kept, and what to do next.
  */
 export const FailureNotice = forwardRef<HTMLDivElement, FailureNoticeProps>(function FailureNotice(
-  { failure, priceChange, cooldown, busy, onRetry, onConfirmPrice },
+  { failure, priceChange, weighedIds, cooldown, busy, onRetry, onConfirmPrice },
   ref,
 ) {
   const { dict, locale } = useI18n();
@@ -45,7 +48,13 @@ export const FailureNotice = forwardRef<HTMLDivElement, FailureNoticeProps>(func
         message =
           failure.available === null
             ? f.insufficientStockUnknown
-            : formatMessage(f.insufficientStock, { available: failure.available });
+            : formatMessage(f.insufficientStock, {
+                available: formatQuantity(
+                  failure.available,
+                  failure.productId !== null && weighedIds.has(failure.productId),
+                  locale,
+                ),
+              });
         toCart = true;
         break;
       case 'product_inactive':

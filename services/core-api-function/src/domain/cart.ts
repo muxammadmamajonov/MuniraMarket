@@ -6,8 +6,13 @@
  */
 
 export const MAX_LINE_QUANTITY = 99;
+/** The same cap for goods sold by weight, whose quantities are grams (ADR 0020): 50 kg. */
+export const MAX_LINE_WEIGHT_G = 50_000;
 export const MAX_CART_LINES = 50;
-/** A tracked product with this many sellable units or fewer (but some) is "low stock". */
+/**
+ * A tracked product with this many sellable units (weight steps, for goods sold by weight) or
+ * fewer, but some, is "low stock".
+ */
 export const LOW_STOCK_THRESHOLD = 3;
 
 export type CartIssue = 'product_inactive' | 'insufficient_stock';
@@ -23,6 +28,15 @@ export class CartError extends Error {
 export class ProductNotFoundError extends CartError {}
 export class ProductInactiveError extends CartError {}
 export class QuantityLimitExceededError extends CartError {}
+/** Goods sold by weight are ordered in whole steps (0.5 kg, 1 kg, ...). */
+export class InvalidWeightError extends CartError {
+  readonly stepG: number;
+
+  constructor(stepG: number) {
+    super(`quantity must be a multiple of ${stepG} g`);
+    this.stepG = stepG;
+  }
+}
 export class CartLimitReachedError extends CartError {}
 export class CartItemNotFoundError extends CartError {}
 
@@ -39,10 +53,16 @@ export class InsufficientStockError extends CartError {
  * What the online store may sell (ADR 0018): physical stock minus the units kept back for walk-in
  * shoppers, never below 0. `null` (stock not tracked) stays `null`. Every storefront availability
  * rule works on this number; the repositories select it as the summary's `stock_quantity`.
+ * Goods sold by weight: grams, rounded down to whole steps (less than one step cannot be sold).
  */
-export function sellableQuantity(stockQuantity: number | null, safetyStock: number): number | null {
+export function sellableQuantity(
+  stockQuantity: number | null,
+  safetyStock: number,
+  weightStepG: number | null = null,
+): number | null {
   if (stockQuantity === null) return null;
-  return Math.max(stockQuantity - Math.max(safetyStock, 0), 0);
+  const step = weightStepG ?? 1;
+  return Math.floor(Math.max(stockQuantity - Math.max(safetyStock, 0), 0) / step) * step;
 }
 
 /** `null` means stock is not tracked, which counts as always in stock. */
@@ -50,20 +70,48 @@ export function isInStock(stockQuantity: number | null): boolean {
   return stockQuantity === null || stockQuantity > 0;
 }
 
-/** Tracked, with at least one but at most `LOW_STOCK_THRESHOLD` sellable units. */
-export function isLowStock(stockQuantity: number | null): boolean {
-  return stockQuantity !== null && stockQuantity > 0 && stockQuantity <= LOW_STOCK_THRESHOLD;
+/** Tracked, with at least one but at most `LOW_STOCK_THRESHOLD` sellable units (weight steps). */
+export function isLowStock(
+  stockQuantity: number | null,
+  weightStepG: number | null = null,
+): boolean {
+  return (
+    stockQuantity !== null &&
+    stockQuantity > 0 &&
+    stockQuantity <= LOW_STOCK_THRESHOLD * (weightStepG ?? 1)
+  );
+}
+
+/**
+ * Price of one line, integer UZS. `price` is per piece, or per kg for goods sold by weight, whose
+ * quantity is grams: rounded half up. SQL twin: `lineTotalSql`.
+ */
+export function lineTotal(priceUzs: number, quantity: number, weighed: boolean): number {
+  return weighed ? Math.floor((priceUzs * quantity + 500) / 1000) : priceUzs * quantity;
+}
+
+/** One request may ask for at most a full line: more is a malformed request, not a stock question. */
+export function checkRequestedQuantity(quantity: number, weightStepG: number | null): void {
+  if (weightStepG === null && quantity > MAX_LINE_QUANTITY) throw new QuantityLimitExceededError();
 }
 
 /**
  * Validate the *resulting* quantity of one line for an orderable product. Stock is checked first
  * because it carries an actionable number (`available_quantity`).
  */
-export function checkLineQuantity(quantity: number, stockQuantity: number | null): void {
+export function checkLineQuantity(
+  quantity: number,
+  stockQuantity: number | null,
+  weightStepG: number | null = null,
+): void {
+  if (weightStepG !== null && quantity % weightStepG !== 0) {
+    throw new InvalidWeightError(weightStepG);
+  }
   if (stockQuantity !== null && quantity > stockQuantity) {
     throw new InsufficientStockError(stockQuantity);
   }
-  if (quantity > MAX_LINE_QUANTITY) throw new QuantityLimitExceededError();
+  if (quantity > (weightStepG === null ? MAX_LINE_QUANTITY : MAX_LINE_WEIGHT_G))
+    throw new QuantityLimitExceededError();
 }
 
 /** A *new* line is refused once the cart already has the maximum number of lines. */
@@ -84,8 +132,12 @@ export function lineIssue(
 
 /** Facts needed to evaluate one line (`isAvailable`: product and its categories active). */
 export interface LineFacts {
+  /** Per piece, or per kg when `weighed`. */
   priceUzs: number;
+  /** Pieces, or grams when `weighed`. */
   quantity: number;
+  /** Sold by weight (ADR 0020). */
+  weighed: boolean;
   isAvailable: boolean;
   stockQuantity: number | null;
 }
@@ -96,17 +148,18 @@ export interface EvaluatedLine {
 }
 
 export interface CartTotals {
+  /** Pieces, with every line sold by weight counted as one item. */
   itemCount: number;
   subtotalUzs: number;
   totalUzs: number;
   hasIssues: boolean;
 }
 
-/** `lineTotalUzs` is always price x quantity; lines with an issue are excluded later. */
+/** `lineTotalUzs` is always `lineTotal`; lines with an issue are excluded later. */
 export function evaluateLine(facts: LineFacts): EvaluatedLine {
   return {
     issue: lineIssue(facts.isAvailable, facts.stockQuantity, facts.quantity),
-    lineTotalUzs: facts.priceUzs * facts.quantity,
+    lineTotalUzs: lineTotal(facts.priceUzs, facts.quantity, facts.weighed),
   };
 }
 
@@ -126,7 +179,7 @@ export function evaluateCart(lines: readonly LineFacts[]): {
     const result = evaluated[index];
     if (result?.issue === null) {
       valid += 1;
-      itemCount += facts.quantity;
+      itemCount += facts.weighed ? 1 : facts.quantity;
       subtotal += result.lineTotalUzs;
     }
   });
