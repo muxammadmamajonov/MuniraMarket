@@ -11,6 +11,9 @@ packages:
 overrides:
   fflate: 0.7.5
   minimatch@10.2.6: 11.0.1
+  # GHSA-rwwr-mcmf-whxp. Expo's build tooling only (xcode > simple-plist); plist 5 is ESM, which
+  # Node loads through require() since 22.12.
+  simple-plist>plist: 5.2.2
 
 # Dependency build scripts are denied unless listed here explicitly.
 allowBuilds:
