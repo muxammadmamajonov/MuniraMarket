@@ -27,7 +27,7 @@ export default async function OrdersPage({ params, searchParams }: PageProps<'/[
         title={dict.pageTitles.orders}
         parentHref={`/${locale}/profile`}
       />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex flex-col gap-4 py-4">
           <OrderStatusTabs active={statusGroup} />
           <OrdersList

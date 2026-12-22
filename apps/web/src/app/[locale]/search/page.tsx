@@ -32,7 +32,7 @@ export default async function SearchPage({ params, searchParams }: PageProps<'/[
   const dict = getDictionary(locale);
 
   const q = (firstParam(query['q']) ?? '').trim().slice(0, MAX_QUERY);
-  const sort = parseSort(query['sort']);
+  const sort = parseSort(query['sort'], { q });
   const page = parsePage(query['page']);
   const inStock = parseInStock(query['stock']);
   const searched = q.length >= MIN_QUERY;
@@ -51,7 +51,7 @@ export default async function SearchPage({ params, searchParams }: PageProps<'/[
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.search} query={q} wide />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer wide className="flex flex-col gap-4 py-4">
           <SearchForm locale={locale} dict={dict} defaultValue={q} className="md:hidden" />
 
@@ -99,8 +99,9 @@ export default async function SearchPage({ params, searchParams }: PageProps<'/[
                 </>
               ) : (
                 <>
-                  <SessionNotice />
                   <ProductGrid products={results.items} label={dict.search.heading} />
+                  {/* After the goods: arriving late it must not push them down. */}
+                  <SessionNotice />
                 </>
               )}
               <Pagination

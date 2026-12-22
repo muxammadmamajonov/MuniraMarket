@@ -24,8 +24,21 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Workspace packages are consumed as TypeScript source.
   transpilePackages: ['@muniramarket/ui', '@muniramarket/contracts'],
+  // Crawlers get the page's metadata in `<head>` instead of streamed into `<body>`: Google only
+  // accepts a canonical URL there. Setting this replaces Next's own list, so it repeats it.
+  htmlLimitedBots:
+    /Googlebot|Google-InspectionTool|Storebot-Google|Mediapartners-Google|AdsBot-Google|bingbot|BingPreview|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|TelegramBot|SkypeUriPreview|Chrome-Lighthouse/i,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Catalog drawings and brand files change rarely: a repeat visit should not ask for each again.
+      ...['products', 'categories', 'brand'].map((folder) => ({
+        source: `/${folder}/:file*`,
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' },
+        ],
+      })),
+    ];
   },
 };
 

@@ -6,6 +6,7 @@ import { CartProvider } from '@/lib/cart';
 import { makeCart, makeLine, makeProduct } from '@/lib/cart/test-fixtures';
 import { TelegramProvider } from '@/lib/telegram';
 import { ProductTile } from './product-tile';
+import { SignInSheetProvider } from './sign-in-sheet';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -26,7 +27,9 @@ function renderTile(overrides = {}, locale: 'uz' | 'ru' = 'uz') {
     <LocaleProvider locale={locale}>
       <TelegramProvider>
         <CartProvider>
-          <ProductTile product={makeProduct(overrides)} />
+          <SignInSheetProvider>
+            <ProductTile product={makeProduct(overrides)} />
+          </SignInSheetProvider>
         </CartProvider>
       </TelegramProvider>
     </LocaleProvider>,
@@ -64,7 +67,9 @@ describe('ProductTile', () => {
   it('renders the same square tinted placeholder for a product without a photo', () => {
     renderTile({ name_uz: 'Sabzi' });
     expect(screen.getByTestId('no-photo').className).toMatch(/mm-tone-\d/);
-    expect(screen.getByTestId('image-placeholder')).toHaveAccessibleName('Sabzi');
+    // The name is read once, from the text under the photo.
+    expect(screen.getByTestId('image-placeholder')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('link')).toHaveAccessibleName(/^(?!.*Sabzi.*Sabzi).*Sabzi/);
     expect(screen.getByTestId('image-placeholder').parentElement).toHaveClass('aspect-square');
   });
 
@@ -169,10 +174,25 @@ describe('ProductTile', () => {
     expect(within(group).getByRole('button', { name: 'Kamaytirish: Olma' })).toBeEnabled();
   });
 
-  it('keeps the cart control disabled until a session exists', () => {
-    session.status = 'anonymous';
+  it('keeps the cart control disabled while the session is being checked', () => {
+    session.status = 'loading';
     renderTile();
     expect(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' })).toBeDisabled();
+  });
+
+  it('offers to sign in when a signed-out shopper taps "+", and adds nothing', async () => {
+    session.status = 'anonymous';
+    session.apiFetch.mockResolvedValue(Response.json({ telegram_oidc: { enabled: false } }));
+    renderTile();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish: Olma' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(session.apiFetch).not.toHaveBeenCalledWith(
+      '/cart/items',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('says why a change failed, on the card', async () => {

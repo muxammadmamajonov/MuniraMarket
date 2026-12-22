@@ -4,7 +4,8 @@ import type { Dictionary } from '@/i18n';
 import { AccountMenu } from './account-menu';
 import { BackParent } from './back-parent';
 import { CartLink } from './cart-link';
-import { GridIcon, ReceiptIcon } from './icons';
+import { GridIcon, ReceiptIcon, UserIcon } from './icons';
+import { LanguageSwitcher } from './language-switcher';
 import { OfflineBanner } from './offline-banner';
 import { PageContainer } from './page-container';
 import { SearchForm } from './search-form';
@@ -50,7 +51,7 @@ const NAV_LINK =
  *
  * On phones the title (or wordmark) is all it holds: orders, cart and the account live in the
  * bottom tab bar (`bottom-nav.tsx`). From `md` up it is the main navigation (catalog, search,
- * orders, cart and, in a browser, the account), and the page's title moves to its own line under
+ * orders, cart, profile, language and, in a browser, signing out), and the page's title moves to its own line under
  * the bar (the same `h1` stays in the header for screen readers).
  *
  * Telegram fullscreen on a phone: the header is exactly Telegram's own control row
@@ -129,7 +130,11 @@ export function SiteHeader({
                 <span className="max-lg:sr-only">{dict.nav.orders}</span>
               </Link>
               <CartLink className={NAV_LINK} />
+              <Link href={`/${locale}/profile`} aria-label={dict.nav.profile} className={NAV_LINK}>
+                <UserIcon />
+              </Link>
             </nav>
+            <LanguageSwitcher locale={locale} label={dict.language.label} names={dict.language} />
             <AccountMenu />
           </div>
         </PageContainer>

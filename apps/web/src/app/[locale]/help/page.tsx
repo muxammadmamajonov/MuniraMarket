@@ -34,7 +34,7 @@ export default async function HelpPage({ params }: PageProps<'/[locale]/help'>) 
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.help} />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex max-w-2xl flex-col gap-4 py-4">
           <p className="text-muted-foreground">{t.intro}</p>
 

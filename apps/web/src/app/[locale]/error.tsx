@@ -26,7 +26,7 @@ export default function ErrorPage({
   return (
     <>
       <RouteHeader kind="error" />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <ErrorView
           onRetry={() => {
             // Re-run the server render, then clear the boundary once fresh data has arrived.

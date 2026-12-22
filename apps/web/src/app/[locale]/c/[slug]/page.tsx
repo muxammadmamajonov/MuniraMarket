@@ -25,8 +25,10 @@ import {
   parsePage,
   parseSort,
 } from '@/lib/catalog';
-import { pageTitle } from '@/lib/page-metadata';
+import { formatMessage } from '@/i18n/format';
+import { pageTitle, shareCard } from '@/lib/page-metadata';
 import { pageAlternates } from '@/lib/site';
+import { JsonLd, breadcrumbs } from '@/lib/structured-data';
 
 export async function generateMetadata({
   params,
@@ -36,8 +38,18 @@ export async function generateMetadata({
   try {
     const category = findCategoryPath(await fetchCategories(), slug)?.at(-1);
     if (category === undefined) return {};
+    const dict = getDictionary(locale);
+    const name = localizedName(category, locale);
+    const title = pageTitle(dict, name);
+    const description = formatMessage(dict.meta.categoryDescription, { name });
     return {
-      title: pageTitle(getDictionary(locale), localizedName(category, locale)),
+      title,
+      description,
+      openGraph: shareCard(locale, {
+        title,
+        description,
+        ...(category.image_url === null ? {} : { image: { url: category.image_url, alt: name } }),
+      }),
       // Sort, filter and page variations all point at the plain category URL.
       alternates: pageAlternates(locale, `/c/${encodeURIComponent(slug)}`),
     };
@@ -92,8 +104,16 @@ export default async function CategoryPage({
 
   return (
     <>
+      <JsonLd
+        data={breadcrumbs(locale, [
+          [dict.pageTitles.catalog, '/catalog'],
+          ...path.map(
+            (node) => [localizedName(node, locale), `/c/${encodeURIComponent(node.slug)}`] as const,
+          ),
+        ])}
+      />
       <SiteHeader locale={locale} dict={dict} title={name} parentHref={parentHref} wide />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer wide className="flex flex-col gap-4 py-4">
           {/* Other top-level categories stay one tap away; the current branch is highlighted. */}
           <CategoryRail
@@ -134,8 +154,9 @@ export default async function CategoryPage({
             />
           ) : (
             <>
-              <SessionNotice />
               <ProductGrid products={products.items} label={name} />
+              {/* After the goods: arriving late it must not push them down. */}
+              <SessionNotice />
             </>
           )}
 

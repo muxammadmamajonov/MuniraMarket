@@ -4,6 +4,9 @@ export const en: Dictionary = {
   meta: {
     title: 'MuniraMarket',
     description: 'Grocery delivery in Tashkent.',
+    homeTitle: 'Grocery delivery in Tashkent · MuniraMarket',
+    productDescription: '{name}: {price}. {category}. Delivery across Tashkent, pay on receipt.',
+    categoryDescription: '{name}: prices and what is in stock. Delivery across Tashkent.',
   },
   nav: {
     home: 'Home',
@@ -15,6 +18,7 @@ export const en: Dictionary = {
     profile: 'Profile',
     tabBar: 'Sections',
     cartWithCount: 'Cart: {count} items',
+    skipToContent: 'Skip to content',
   },
   home: {
     title: 'MuniraMarket',
@@ -95,6 +99,7 @@ export const en: Dictionary = {
       price_asc: 'Cheapest first',
       price_desc: 'Most expensive first',
       name: 'Name',
+      relevance: 'Best match',
     },
     productsCount: 'Products: {count}',
     emptyCategory: 'There are no products in this category yet.',

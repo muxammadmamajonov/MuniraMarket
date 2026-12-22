@@ -24,7 +24,7 @@ export default async function CatalogPage({ params }: PageProps<'/[locale]/catal
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.catalog} wide />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer wide className="flex flex-col gap-4 py-4">
           <SearchForm locale={locale} dict={dict} className="md:hidden" />
           {categories.length === 0 ? (

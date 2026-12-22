@@ -9,6 +9,7 @@ import { TelegramProvider } from '@/lib/telegram';
 import SearchPage from './page';
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/uz',
   notFound: () => {
     throw new Error('not found');
   },

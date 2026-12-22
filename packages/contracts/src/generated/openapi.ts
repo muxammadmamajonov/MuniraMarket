@@ -2063,7 +2063,7 @@ export interface components {
      * ProductSort
      * @enum {string}
      */
-    ProductSort: 'newest' | 'price_asc' | 'price_desc' | 'name';
+    ProductSort: 'newest' | 'price_asc' | 'price_desc' | 'name' | 'relevance';
     /**
      * ProductStatusFilter
      * @enum {string}
@@ -5721,7 +5721,7 @@ export interface operations {
         in_stock?: boolean;
         /** @description Only products with a crossed-out old price above the current price. */
         on_sale?: boolean;
-        sort?: components['schemas']['ProductSort'];
+        sort?: components['schemas']['ProductSort'] | null;
         page?: number;
         page_size?: number;
       };

@@ -4,6 +4,11 @@ export const uz: Dictionary = {
   meta: {
     title: 'MuniraMarket',
     description: 'Toshkentda oziq-ovqat mahsulotlarini yetkazib berish.',
+    homeTitle: 'Toshkentda oziq-ovqat yetkazib berish · MuniraMarket',
+    productDescription:
+      '{name}: {price}. {category}. Toshkent bo‘ylab yetkazib beramiz, to‘lov mahsulotni olganda.',
+    categoryDescription:
+      '{name}: narxlar va mavjud mahsulotlar. Toshkent bo‘ylab yetkazib beramiz.',
   },
   nav: {
     home: 'Bosh sahifa',
@@ -15,6 +20,7 @@ export const uz: Dictionary = {
     profile: 'Profil',
     tabBar: 'Bo‘limlar',
     cartWithCount: 'Savat: {count} ta mahsulot',
+    skipToContent: 'Asosiy qismga o‘tish',
   },
   home: {
     title: 'MuniraMarket',
@@ -95,6 +101,7 @@ export const uz: Dictionary = {
       price_asc: 'Avval arzonlari',
       price_desc: 'Avval qimmatlari',
       name: 'Nomi bo‘yicha',
+      relevance: 'Eng mosi',
     },
     productsCount: 'Mahsulotlar: {count}',
     emptyCategory: 'Bu kategoriyada hozircha mahsulot yo‘q.',
@@ -298,7 +305,7 @@ export const uz: Dictionary = {
       street: 'Ko‘cha',
       house: 'Uy',
       apartment: 'Xonadon',
-      entrance: 'Kirish',
+      entrance: 'Podyezd',
       floor: 'Qavat',
       landmark: 'Mo‘ljal',
       recipientHeading: 'Qabul qiluvchi',

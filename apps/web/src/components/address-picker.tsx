@@ -440,7 +440,7 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
         aria-labelledby={titleId}
         data-closing={closing}
         className={
-          'relative flex h-dvh w-full flex-col overflow-hidden bg-background ' +
+          'relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground ' +
           'md:h-[min(calc(100%-3rem),44rem)] md:max-w-4xl md:rounded-2xl md:shadow-xl ' +
           // Mobile: slides up like a page; wide screens: a quick fade with a hint of scale.
           'transform-[translateY(0)] opacity-100 transition-[transform,opacity] duration-200 ease-drawer ' +

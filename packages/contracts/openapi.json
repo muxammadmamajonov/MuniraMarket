@@ -2867,7 +2867,8 @@
           "newest",
           "price_asc",
           "price_desc",
-          "name"
+          "name",
+          "relevance"
         ],
         "title": "ProductSort",
         "type": "string"
@@ -8273,8 +8274,15 @@
             "name": "sort",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ProductSort",
-              "default": "newest"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProductSort"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
             }
           },
           {

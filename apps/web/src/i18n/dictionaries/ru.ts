@@ -4,6 +4,9 @@ export const ru: Dictionary = {
   meta: {
     title: 'MuniraMarket',
     description: 'Доставка продуктов по Ташкенту.',
+    homeTitle: 'Доставка продуктов по Ташкенту · MuniraMarket',
+    productDescription: '{name}: {price}. {category}. Доставка по Ташкенту, оплата при получении.',
+    categoryDescription: '{name}: цены и наличие. Доставка по Ташкенту.',
   },
   nav: {
     home: 'Главная',
@@ -15,6 +18,7 @@ export const ru: Dictionary = {
     profile: 'Профиль',
     tabBar: 'Разделы',
     cartWithCount: 'Корзина: {count} шт.',
+    skipToContent: 'Перейти к содержанию',
   },
   home: {
     title: 'MuniraMarket',
@@ -95,6 +99,7 @@ export const ru: Dictionary = {
       price_asc: 'Сначала дешевле',
       price_desc: 'Сначала дороже',
       name: 'По названию',
+      relevance: 'Самые подходящие',
     },
     productsCount: 'Товаров: {count}',
     emptyCategory: 'В этой категории пока нет товаров.',

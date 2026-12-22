@@ -4,6 +4,7 @@ import { LocaleProvider } from '@/i18n/context';
 import { TelegramProvider } from '@/lib/telegram';
 import { installWebApp, makeWebApp, uninstallWebApp } from '@/lib/telegram/test-helpers';
 import { AddToCart } from './add-to-cart';
+import { SignInSheetProvider } from './sign-in-sheet';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -29,7 +30,9 @@ function renderAdd(overrides: Partial<typeof product> = {}) {
   return render(
     <LocaleProvider locale="uz">
       <TelegramProvider>
-        <AddToCart product={{ ...product, ...overrides }} />
+        <SignInSheetProvider>
+          <AddToCart product={{ ...product, ...overrides }} />
+        </SignInSheetProvider>
       </TelegramProvider>
     </LocaleProvider>,
   );
@@ -202,11 +205,15 @@ describe('AddToCart', () => {
     });
   });
 
-  it('disables the button and shows the sign-in prompt when anonymous', () => {
+  it('offers to sign in when a signed-out shopper taps the button', async () => {
     session.status = 'anonymous';
     renderAdd();
-    expect(screen.getByRole('button', { name: 'Savatga qo‘shish' })).toBeDisabled();
-    expect(screen.getByText(/Telegram orqali oching/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Savatga qo‘shish' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Telegram/);
+    expect(session.apiFetch).not.toHaveBeenCalledWith(
+      '/cart/items',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   describe('inside Telegram', () => {

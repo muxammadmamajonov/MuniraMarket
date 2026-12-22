@@ -28,6 +28,12 @@ export interface Dictionary {
   meta: {
     title: string;
     description: string;
+    /** The home page's browser title: what the shop is, then its name. */
+    homeTitle: string;
+    /** `{name}`, `{price}`, `{category}`: search result text of a product without its own. */
+    productDescription: string;
+    /** `{name}` */
+    categoryDescription: string;
   };
   nav: {
     home: string;
@@ -42,6 +48,8 @@ export interface Dictionary {
     tabBar: string;
     /** Cart tab name with the unit count, for screen readers. `{count}` */
     cartWithCount: string;
+    /** The hidden first link of every page, for keyboards. */
+    skipToContent: string;
   };
   home: {
     title: string;

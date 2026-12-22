@@ -8,7 +8,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => nav }));
 
 describe('sortHref', () => {
   it('leaves the default sort and keeps the other params', () => {
-    expect(sortHref('/uz/search', 'newest', { q: 'olma' })).toBe('/uz/search?q=olma');
+    expect(sortHref('/uz/search', 'relevance', { q: 'olma' })).toBe('/uz/search?q=olma');
+    expect(sortHref('/uz/search', 'newest', { q: 'olma' })).toBe('/uz/search?q=olma&sort=newest');
+    expect(sortHref('/uz/c/x', 'newest')).toBe('/uz/c/x');
     expect(sortHref('/uz/c/x', 'price_asc')).toBe('/uz/c/x?sort=price_asc');
   });
 });

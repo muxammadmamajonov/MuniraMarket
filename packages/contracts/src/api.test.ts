@@ -120,7 +120,7 @@ describe('api contract', () => {
   });
 
   it('lists the product sort keys', () => {
-    expect(PRODUCT_SORTS).toEqual(['newest', 'price_asc', 'price_desc', 'name']);
+    expect(PRODUCT_SORTS).toEqual(['newest', 'price_asc', 'price_desc', 'name', 'relevance']);
   });
 
   it('session and cart shapes compile as documented', () => {

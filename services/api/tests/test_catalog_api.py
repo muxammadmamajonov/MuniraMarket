@@ -166,7 +166,7 @@ async def test_products_defaults_and_page_shape(
             "query": None,
             "in_stock_only": False,
             "on_sale_only": False,
-            "sort": ProductSort.NEWEST,
+            "sort": None,
             "page": 1,
             "page_size": 24,
         }
@@ -230,7 +230,7 @@ async def test_products_passes_filters_to_repository(
     assert (body["items"], body["total"], body["total_pages"]) == ([], 0, 0)
 
 
-@pytest.mark.parametrize("sort", ["newest", "price_asc", "price_desc", "name"])
+@pytest.mark.parametrize("sort", ["newest", "price_asc", "price_desc", "name", "relevance"])
 async def test_products_accepts_every_sort(
     client: httpx.AsyncClient, catalog: FakeCatalogRepository, sort: str
 ) -> None:
@@ -336,6 +336,6 @@ async def test_openapi_documents_catalog(client: httpx.AsyncClient) -> None:
     assert parameters["page_size"]["schema"]["maximum"] == 48
     assert parameters["page_size"]["schema"]["default"] == 24
     assert parameters["page"]["schema"]["minimum"] == 1
-    assert {"newest", "price_asc", "price_desc", "name"} == set(
+    assert {"newest", "price_asc", "price_desc", "name", "relevance"} == set(
         spec["components"]["schemas"]["ProductSort"]["enum"]
     )

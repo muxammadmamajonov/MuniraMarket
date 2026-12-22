@@ -23,7 +23,7 @@ export default async function NewAddressPage({
         title={dict.pageTitles.newAddress}
         parentHref={`/${locale}/profile/addresses`}
       />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex max-w-xl flex-col gap-6 py-4">
           <AddressEditorView addressId={null} />
         </PageContainer>

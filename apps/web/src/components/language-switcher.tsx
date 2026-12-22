@@ -4,84 +4,42 @@ import { SUPPORTED_LOCALES, type Locale } from '@muniramarket/contracts';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { persistLocale, switchLocalePath } from '@/i18n/switch-locale';
+import { FOCUS_RING_ON_BRAND, PRESS } from './ui-classes';
 
 export interface LanguageSwitcherProps {
   locale: Locale;
   /** Accessible name of the navigation landmark, e.g. "Language". */
   label: string;
-  /** Native display name of each language. */
+  /** Native display name of each language: the accessible name of its link. */
   names: Record<Locale, string>;
-  /** Short visible labels (for example `UZ`, `RU`) used by the compact variant. */
-  shortNames?: Record<Locale, string>;
-  /**
-   * One button that switches to the other language instead of one link per language: 44px wide, so
-   * it fits a 320px header. The full language name stays its accessible name.
-   */
-  compact?: boolean;
 }
 
 /**
- * Links to the same page in each language. Clicking also stores the choice in the `locale`
- * cookie so the proxy honours it on the next visit to `/`.
+ * UZ / RU / EN on the red header bar of wide screens, where there is no tab bar leading to the
+ * profile's language setting (between the two sizes the header's profile link leads there). Each links to the same page in that language; choosing one also
+ * stores it in the `locale` cookie, so the proxy honours it on the next visit to `/`.
  */
-export function LanguageSwitcher({
-  locale,
-  label,
-  names,
-  shortNames = names,
-  compact = false,
-}: LanguageSwitcherProps) {
+export function LanguageSwitcher({ locale, label, names }: LanguageSwitcherProps) {
   const pathname = usePathname();
-
-  if (compact) {
-    const other = SUPPORTED_LOCALES.find((candidate) => candidate !== locale) ?? locale;
-    return (
-      <nav aria-label={label}>
-        <Link
-          href={switchLocalePath(pathname, other)}
-          lang={other}
-          hrefLang={other}
-          aria-label={names[other]}
-          onClick={() => persistLocale(other)}
-          className={
-            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl px-2.5 text-sm font-semibold ' +
-            'hover:bg-surface-muted transition-[transform,background-color] duration-150 ease-out-strong ' +
-            'active:scale-[0.97] motion-reduce:transition-none ' +
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
-          }
-        >
-          {shortNames[other]}
-        </Link>
-      </nav>
-    );
-  }
-
   return (
-    <nav aria-label={label}>
-      <ul className="flex items-center gap-1">
-        {SUPPORTED_LOCALES.map((target) => {
-          const active = target === locale;
-          return (
-            <li key={target}>
-              <Link
-                href={switchLocalePath(pathname, target)}
-                lang={target}
-                hrefLang={target}
-                aria-current={active ? 'true' : undefined}
-                onClick={() => persistLocale(target)}
-                className={
-                  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl px-3 text-sm font-medium ' +
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ' +
-                  (active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-foreground hover:bg-surface-muted')
-                }
-              >
-                {names[target]}
-              </Link>
-            </li>
-          );
-        })}
+    <nav aria-label={label} className="shrink-0 max-lg:hidden">
+      <ul className="flex items-center">
+        {SUPPORTED_LOCALES.map((target) => (
+          <li key={target}>
+            <Link
+              href={switchLocalePath(pathname, target)}
+              prefetch={false}
+              lang={target}
+              hrefLang={target}
+              aria-label={names[target]}
+              aria-current={target === locale ? 'true' : undefined}
+              onClick={() => persistLocale(target)}
+              className={`inline-flex min-h-11 min-w-10 items-center justify-center rounded-xl px-1.5 text-sm font-semibold uppercase hover:bg-white/12 aria-[current=true]:underline aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-6 ${PRESS} ${FOCUS_RING_ON_BRAND}`}
+            >
+              {target}
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );
