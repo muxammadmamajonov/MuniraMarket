@@ -240,7 +240,8 @@ export const productQuery = {
   q: nullable(str({ strip: true, min: 2, max: 100 })),
   in_stock: withDefault(bool(), false),
   on_sale: withDefault(bool(), false),
-  sort: withDefault(oneOf(PRODUCT_SORTS), 'newest'),
+  // Absent: best match for a search, newest otherwise.
+  sort: withDefault(nullable(oneOf(PRODUCT_SORTS)), null),
   page: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE }), 1),
   page_size: withDefault(int({ ge: 1, le: CATALOG_MAX_PAGE_SIZE }), CATALOG_DEFAULT_PAGE_SIZE),
 };

@@ -6,6 +6,7 @@ import {
   localizedName,
   parsePage,
   parseSort,
+  sortOptions,
   stockLabel,
   stockState,
   listingHref,
@@ -44,6 +45,11 @@ describe('catalog helpers', () => {
     expect(parseSort('price_asc')).toBe('price_asc');
     expect(parseSort('drop table')).toBe('newest');
     expect(parseSort(undefined)).toBe('newest');
+    // Only a search has a best match, and shows it first.
+    expect(parseSort(undefined, { q: 'olma' })).toBe('relevance');
+    expect(parseSort('relevance')).toBe('newest');
+    expect(sortOptions({ q: 'olma' })[0]).toBe('relevance');
+    expect(sortOptions()).not.toContain('relevance');
     expect(parseSort(['name', 'x'])).toBe('name');
     expect(parsePage('3')).toBe(3);
     for (const bad of ['0', '-1', '1.5', 'x', '', undefined, '99999999999999999999']) {
@@ -99,7 +105,7 @@ describe('listing state', () => {
       '/uz/c/fruit?sort=price_asc&stock=1',
     );
     expect(
-      listingHref('/ru/search', { sort: 'newest', inStock: true, page: 3 }, { q: 'olma' }),
+      listingHref('/ru/search', { sort: 'relevance', inStock: true, page: 3 }, { q: 'olma' }),
     ).toBe('/ru/search?q=olma&stock=1&page=3');
   });
 });

@@ -91,7 +91,8 @@ async def list_products(
         bool,
         Query(description="Only products with a crossed-out old price above the current price."),
     ] = False,
-    sort: Annotated[ProductSort, Query()] = ProductSort.NEWEST,
+    # Absent: best match for a search, newest otherwise.
+    sort: Annotated[ProductSort | None, Query()] = None,
     page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,
     page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
 ) -> ProductPage:

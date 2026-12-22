@@ -315,4 +315,33 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     expect(limited.headers.get('cache-control')).toBe('no-store');
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
   });
+
+  it('shows the best match of a search first, sold-out goods after the ones on sale', async () => {
+    const category = await addCategory(db, 'qidiruv');
+    const names: [string, string, number | null][] = [
+      ['chips', "Chips Lay's, smetana va piyoz, 70 g", 5],
+      ['danone', 'Danone piyozli', 5],
+      ['piyoz', 'Piyoz', 0],
+      ['kok-piyoz', 'Ko‘k piyoz', 4],
+      ['sous', 'Sous Tarpiyoz', 9],
+    ];
+    for (const [slug, nameUz, stock] of names) {
+      await addProduct(db, category, slug, { nameUz, nameRu: slug, stock });
+    }
+    const slugs = async (query: string) =>
+      (
+        (await (await call(app, 'GET', `/api/v1/products?category=qidiruv&${query}`)).json()) as {
+          items: { slug: string }[];
+        }
+      ).items.map((item) => item.slug);
+
+    // Whole word, then the start of a word, then inside one; the shorter name first.
+    expect(await slugs('q=piyoz')).toEqual(['kok-piyoz', 'chips', 'piyoz', 'danone', 'sous']);
+    expect(await slugs(`q=${encodeURIComponent('пиёз')}`)).toEqual(await slugs('q=piyoz'));
+    expect(await slugs(`q=${encodeURIComponent('ko’k')}`)).toEqual(['kok-piyoz']);
+    expect(await slugs('q=piyoz&sort=relevance')).toEqual(await slugs('q=piyoz'));
+    // Without a search: newest first, what is sold out last.
+    expect(await slugs('')).toEqual(['sous', 'kok-piyoz', 'danone', 'chips', 'piyoz']);
+    expect(await slugs('sort=relevance')).toEqual(await slugs('sort=newest'));
+  });
 });

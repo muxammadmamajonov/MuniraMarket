@@ -47,7 +47,7 @@ export default async function DealsPage({ params, searchParams }: PageProps<'/[l
         parentHref={`/${locale}`}
         wide
       />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer wide className="flex flex-col gap-4 py-4">
           <CatalogToolbar total={products.total} sort={sort} inStock={inStock} basePath={base} />
 
@@ -64,8 +64,9 @@ export default async function DealsPage({ params, searchParams }: PageProps<'/[l
             />
           ) : (
             <>
-              <SessionNotice />
               <ProductGrid products={products.items} label={t.title} />
+              {/* After the goods: arriving late it must not push them down. */}
+              <SessionNotice />
             </>
           )}
 

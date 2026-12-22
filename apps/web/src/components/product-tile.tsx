@@ -19,10 +19,13 @@ import { useHaptics } from '@/lib/telegram';
 import { MinusIcon, PlusIcon } from './icons';
 import { PHOTO_SIZES } from '@/lib/photo';
 import { ProductImage } from './product-image';
+import { useAskToSignIn } from './sign-in-sheet';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
 export interface ProductTileProps {
   product: ProductSummary;
+  /** On screen from the start (the first cards of a listing): load the photo at once. */
+  priority?: boolean;
 }
 
 /**
@@ -33,11 +36,12 @@ export interface ProductTileProps {
  * removes the line). Goods sold by weight step in grams and read as "1,5 kg". It is a sibling of the product link, never inside it. Quantities come from
  * the shared cart, never computed here.
  */
-export function ProductTile({ product }: ProductTileProps) {
+export function ProductTile({ product, priority = false }: ProductTileProps) {
   const { dict, locale } = useI18n();
   const session = useSession();
   const cart = useCart();
   const haptics = useHaptics();
+  const askToSignIn = useAskToSignIn();
   // The add / stepper swap animates only after the customer has tapped, never when a page of
   // cards (or the cart behind them) first appears.
   const [interacted, setInteracted] = useState(false);
@@ -51,6 +55,7 @@ export function ProductTile({ product }: ProductTileProps) {
   const quantity = cart.quantityOf(product.id);
   const error = cart.errorFor(product.id);
   const usable = session.status === 'authenticated' && !cart.waiting;
+  const signedOut = session.status === 'anonymous' || session.status === 'error';
 
   const change = (next: number) => {
     setInteracted(true);
@@ -78,6 +83,9 @@ export function ProductTile({ product }: ProductTileProps) {
             toneKey={product.category_id}
             sizes={PHOTO_SIZES.tile}
             className="rounded-2xl"
+            priority={priority}
+            // The name is read from the text below; a second copy would only repeat it.
+            decorative
           />
         </div>
         {/* Price first and largest, the unit right after it, an old price (only when the data
@@ -130,8 +138,8 @@ export function ProductTile({ product }: ProductTileProps) {
         ) : quantity === 0 ? (
           <button
             type="button"
-            disabled={!usable}
-            onClick={() => change(step)}
+            disabled={!usable && !signedOut}
+            onClick={signedOut ? askToSignIn : () => change(step)}
             aria-label={`${dict.product.addToCart}: ${name}`}
             className={`${pop}pointer-events-auto inline-flex size-11 items-center justify-center rounded-full bg-background text-primary shadow-[0_2px_8px_rgb(0_0_0/0.16)] ring-1 ring-black/5 enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:ring-white/10 ${PRESS} ${FOCUS_RING}`}
           >

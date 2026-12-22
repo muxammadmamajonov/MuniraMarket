@@ -22,7 +22,7 @@ export default async function CheckoutPage({ params }: PageProps<'/[locale]/chec
   return (
     <>
       <SiteHeader locale={locale} dict={dict} title={dict.pageTitles.checkout} />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex flex-col gap-4 py-4">
           <CheckoutView />
         </PageContainer>

@@ -37,12 +37,26 @@ export function findCategoryPath(tree: CategoryNode[], slug: string): CategoryNo
   return null;
 }
 
-/** Validates the `sort` query parameter; anything unknown falls back to the API default. */
-export function parseSort(value: string | string[] | undefined): ProductSort {
+/** The order a listing has until the shopper picks one: a search (`q`) shows the best match first. */
+export function defaultSort(params: Readonly<Record<string, string>> = {}): ProductSort {
+  return 'q' in params ? 'relevance' : 'newest';
+}
+
+/** The orders offered for a listing, its default first; only a search has a best match. */
+export function sortOptions(params: Readonly<Record<string, string>> = {}): ProductSort[] {
+  const others = PRODUCT_SORTS.filter((sort) => sort !== 'relevance');
+  return 'q' in params ? ['relevance', ...others] : others;
+}
+
+/** Validates the `sort` query parameter; anything unknown falls back to the listing's default. */
+export function parseSort(
+  value: string | string[] | undefined,
+  params: Readonly<Record<string, string>> = {},
+): ProductSort {
   const first = Array.isArray(value) ? value[0] : value;
-  return (PRODUCT_SORTS as readonly string[]).includes(first ?? '')
+  return (sortOptions(params) as readonly string[]).includes(first ?? '')
     ? (first as ProductSort)
-    : 'newest';
+    : defaultSort(params);
 }
 
 /** `?stock=1` turns on the "in stock only" filter; anything else leaves it off. */
@@ -60,7 +74,7 @@ export function listingHref(
   params: Readonly<Record<string, string>> = {},
 ): string {
   const search = new URLSearchParams(params);
-  if (state.sort !== 'newest') search.set('sort', state.sort);
+  if (state.sort !== defaultSort(params)) search.set('sort', state.sort);
   if (state.inStock) search.set('stock', '1');
   if (state.page !== undefined && state.page > 1) search.set('page', String(state.page));
   const text = search.toString();
@@ -98,7 +112,7 @@ export type StockState =
   | { kind: 'in' };
 
 /** At or below this many units (steps, for goods sold by weight) a tracked product is flagged "only N left". */
-const LOW_STOCK_THRESHOLD = 5;
+const LOW_STOCK_THRESHOLD = 3;
 
 export function stockState(
   product: Pick<ProductSummary, 'in_stock' | 'stock_quantity' | 'weight_step_g'>,

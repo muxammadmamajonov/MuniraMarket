@@ -340,6 +340,7 @@ export const PRODUCT_SORTS = [
   'price_asc',
   'price_desc',
   'name',
+  'relevance',
 ] as const satisfies readonly ProductSort[];
 
 /** Compile error here means the API added a sort key that `PRODUCT_SORTS` does not list. */

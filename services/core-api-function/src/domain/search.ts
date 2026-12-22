@@ -40,3 +40,36 @@ export function searchCondition(
     })
     .join(' AND ');
 }
+
+const PUNCTUATION = '[[:space:],.;:()"«»%/+&!?*_-]+';
+
+/**
+ * How well a found product fits the words, as SQL to sort by (lower is better): 0 when every word
+ * is a whole word of the name ("non" in "Patir non"), 1 when every word starts one ("kart" in
+ * "Kartoshka"), 2 when it is only somewhere inside ("non" in "Danone"). Names are compared like
+ * `searchCondition` does: any language, apostrophes ignored, Cyrillic input also as Latin.
+ */
+export function searchRank(query: string, addParam: (value: string) => string): string {
+  const marks = new RegExp(`[${APOSTROPHES}]`, 'g');
+  // Letters, digits and apostrophes only, so no word can carry a LIKE wildcard.
+  const words = query
+    .toLowerCase()
+    .replace(marks, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== '')
+    .slice(0, MAX_WORDS);
+  if (words.length === 0) return '0';
+  const names =
+    `' ' || translate(p.name_uz, ${addParam(APOSTROPHES)}, '') || ' ' || p.name_ru || ' ' || ` +
+    `COALESCE(p.name_en, '') || ' '`;
+  const text = `regexp_replace(lower(${names}), '${PUNCTUATION}', ' ', 'g')`;
+  const every = (end: string): string =>
+    words
+      .map((word) => {
+        const spellings = [...new Set([word, toLatin(word).replace(marks, '')])];
+        const arms = spellings.map((spelling) => `${text} LIKE ${addParam(`% ${spelling}${end}`)}`);
+        return `(${arms.join(' OR ')})`;
+      })
+      .join(' AND ');
+  return `CASE WHEN ${every(' %')} THEN 0 WHEN ${every('%')} THEN 1 ELSE 2 END`;
+}

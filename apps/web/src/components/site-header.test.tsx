@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 describe('SiteHeader', () => {
-  it('has the wordmark linking home, orders and cart, and no language switch (Profile only)', () => {
+  it('has the wordmark linking home, orders, cart, profile and the other languages', () => {
     renderHeader();
     const home = screen.getByRole('link', { name: /MuniraMarket/ });
     expect(home).toHaveAttribute('href', '/uz');
@@ -57,7 +57,8 @@ describe('SiteHeader', () => {
       '/uz/orders',
     );
     expect(screen.getByRole('link', { name: 'Savat' })).toHaveAttribute('href', '/uz/cart');
-    expect(screen.queryByRole('link', { name: 'Русский' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Profil' })).toHaveAttribute('href', '/uz/profile');
+    expect(screen.getByRole('link', { name: 'Русский' })).toHaveAttribute('href', '/ru');
     expect(screen.getByRole('button', { name: 'Chiqish' })).toBeInTheDocument();
   });
 
@@ -139,6 +140,6 @@ describe('SiteHeader', () => {
     renderHeader('ru');
     expect(screen.getByRole('link', { name: 'Корзина' })).toHaveAttribute('href', '/ru/cart');
     expect(screen.getByRole('link', { name: 'Мои заказы' })).toHaveAttribute('href', '/ru/orders');
-    expect(screen.queryByRole('link', { name: 'O‘zbekcha' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute('href', '/ru/profile');
   });
 });

@@ -5,7 +5,7 @@ export default function NotFound() {
   return (
     <>
       <RouteHeader kind="notFound" />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <NotFoundView />
       </main>
     </>

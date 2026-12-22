@@ -1,0 +1,8 @@
+# Static files on Cloudflare (served by the Worker's assets binding, not by next.config.ts headers).
+# Catalog drawings and brand files change rarely: a repeat visit should not ask for each one again.
+/products/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/categories/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/brand/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400

@@ -5,6 +5,7 @@ product is *visible* when it is active and its category is visible. An inactive 
 hides its whole subtree and all products in it.
 """
 
+import re
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, Protocol
 
-from sqlalchemy import CTE, ColumnElement, and_, case, func, null, or_, select, true
+from sqlalchemy import CTE, ColumnElement, and_, case, func, literal, null, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Category, Product
@@ -24,6 +25,7 @@ class ProductSort(StrEnum):
     PRICE_ASC = "price_asc"
     PRICE_DESC = "price_desc"
     NAME = "name"
+    RELEVANCE = "relevance"
 
 
 class CategoryNotFoundError(Exception):
@@ -94,7 +96,7 @@ class CatalogRepository(Protocol):
         query: str | None,
         in_stock_only: bool = False,
         on_sale_only: bool = False,
-        sort: ProductSort,
+        sort: ProductSort | None,
         page: int,
         page_size: int,
     ) -> ProductPageRecord:
@@ -115,6 +117,7 @@ class CatalogRepository(Protocol):
 # Every mark people type for the apostrophe in Uzbek Latin letters.
 APOSTROPHES: Final = "'`\u00b4\u2018\u2019\u02bb\u02bc"
 MAX_SEARCH_WORDS: Final = 8
+_PUNCTUATION: Final = '[[:space:],.;:()"«»%/+&!?*_-]+'
 _DROP_APOSTROPHES = str.maketrans("", "", APOSTROPHES)
 _CYRILLIC_TO_LATIN = str.maketrans(
     dict(zip("абвгдезийклмнопрстуфхыэўқғҳ", "abvgdeziyklmnoprstufxieoqgh", strict=True))
@@ -247,11 +250,58 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
     )
 
 
-def _order_by(sort: ProductSort) -> list[ColumnElement[Any]]:
+def _search_rank(query: str) -> ColumnElement[int]:
+    """How well a found product fits the words (lower is better): 0 when every word is a whole word
+    of the name ("non" in "Patir non"), 1 when every word starts one, 2 when it is only somewhere
+    inside ("non" in "Danone"). Names are compared like ``search_filter`` does."""
+    # Letters and digits only, so no word can carry a LIKE wildcard.
+    bare = query.lower().translate(_DROP_APOSTROPHES)
+    words = [word for word in re.split(r"[\W_]+", bare) if word][:MAX_SEARCH_WORDS]
+    if not words:
+        return literal(0)
+    names = func.concat(
+        " ",
+        func.translate(Product.name_uz, APOSTROPHES, ""),
+        " ",
+        Product.name_ru,
+        " ",
+        func.coalesce(Product.name_en, ""),
+        " ",
+    )
+    text = func.regexp_replace(func.lower(names), _PUNCTUATION, " ", "g")
+
+    def every(end: str) -> ColumnElement[bool]:
+        return and_(
+            *(
+                or_(
+                    *(
+                        text.like(f"% {spelling}{end}")
+                        for spelling in sorted({word, to_latin(word).translate(_DROP_APOSTROPHES)})
+                    )
+                )
+                for word in words
+            )
+        )
+
+    return case((every(" %"), 0), (every("%"), 1), else_=2)
+
+
+def _order_by(sort: ProductSort, query: str | None) -> list[ColumnElement[Any]]:
     """Every ordering ends with ``id`` so pages never overlap or skip equal-keyed rows."""
+    # Sold-out products after the ones that can be bought.
+    sold_out_last = (sellable_stock() == 0).is_(True)
+    if sort is ProductSort.RELEVANCE and query is not None:
+        # A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
+        return [
+            _search_rank(query),
+            sold_out_last,
+            func.length(Product.name_uz),
+            Product.created_at.desc(),
+            Product.id.desc(),
+        ]
     match sort:
-        case ProductSort.NEWEST:
-            return [Product.created_at.desc(), Product.id.desc()]
+        case ProductSort.NEWEST | ProductSort.RELEVANCE:
+            return [sold_out_last, Product.created_at.desc(), Product.id.desc()]
         case ProductSort.PRICE_ASC:
             return [Product.price_uzs.asc(), Product.id.asc()]
         case ProductSort.PRICE_DESC:
@@ -330,7 +380,7 @@ class SqlAlchemyCatalogRepository:
         query: str | None,
         in_stock_only: bool = False,
         on_sale_only: bool = False,
-        sort: ProductSort,
+        sort: ProductSort | None,
         page: int,
         page_size: int,
     ) -> ProductPageRecord:
@@ -383,7 +433,7 @@ class SqlAlchemyCatalogRepository:
             await self._session.execute(
                 select(*PRODUCT_SUMMARY_COLUMNS)
                 .where(*conditions)
-                .order_by(*_order_by(sort))
+                .order_by(*_order_by(sort or ProductSort.RELEVANCE, query))
                 .limit(page_size)
                 .offset(offset)
             )

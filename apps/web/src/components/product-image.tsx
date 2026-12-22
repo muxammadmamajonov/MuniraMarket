@@ -21,8 +21,10 @@ export interface ProductImageProps {
    * tile) with just its contact shadow. Other photos and the placeholder keep their box.
    */
   bare?: boolean;
-  /** Above the fold (the product page photo): load it eagerly. */
+  /** Above the fold: load it eagerly. */
   priority?: boolean;
+  /** The name stands next to the photo in the same link: hide the photo from screen readers. */
+  decorative?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export function ProductImage({
   sizes,
   bare = false,
   priority = false,
+  decorative = false,
 }: ProductImageProps) {
   // Remember which URL failed or loaded, so a different `src` gets a fresh attempt.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -93,7 +96,7 @@ export function ProductImage({
           ref={measure}
           src={src}
           {...(srcSet === undefined ? {} : { srcSet, sizes: sizes ?? '100vw' })}
-          alt={name}
+          alt={decorative ? '' : name}
           width={800}
           height={800}
           loading={priority ? 'eager' : 'lazy'}
@@ -118,7 +121,11 @@ export function ProductImage({
           )}
         />
       ) : (
-        <div role="img" aria-label={name} data-testid="image-placeholder" className="h-full w-full">
+        <div
+          {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+          data-testid="image-placeholder"
+          className="h-full w-full"
+        >
           <NoPhoto tone={toneFor(toneKey)} />
         </div>
       )}

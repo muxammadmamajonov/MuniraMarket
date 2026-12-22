@@ -26,7 +26,7 @@ export default function Loading() {
     <>
       {/* The destination's title when it is known from the URL, an empty slot otherwise. */}
       <RouteHeader />
-      <main className="flex-1" aria-busy="true">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none" aria-busy="true">
         <PageContainer wide className="flex flex-col gap-5 py-4 md:py-7">
           <Skeleton className="h-12 w-full rounded-2xl bg-surface md:hidden" />
           <div className="flex gap-1 overflow-hidden py-1">

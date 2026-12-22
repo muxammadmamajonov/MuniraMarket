@@ -26,7 +26,7 @@ import { useSession } from '@/lib/session';
 import { useHaptics, useMainButton } from '@/lib/telegram';
 import { useCooldown } from '@/lib/use-cooldown';
 import { CheckIcon } from './icons';
-import { SignInPrompt } from './sign-in-prompt';
+import { useAskToSignIn } from './sign-in-sheet';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
 type Phase =
@@ -66,6 +66,8 @@ export function AddToCart({ product }: AddToCartProps) {
 
   const quantity = Math.min(requested, max);
   const authenticated = session.status === 'authenticated';
+  const signedOut = session.status === 'anonymous' || session.status === 'error';
+  const askToSignIn = useAskToSignIn();
   const pending = phase.kind === 'pending';
   const waiting = waitSeconds > 0;
   const canAdd = product.in_stock && authenticated && !pending && !waiting;
@@ -127,8 +129,6 @@ export function AddToCart({ product }: AddToCartProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      {session.status === 'anonymous' || session.status === 'error' ? <SignInPrompt /> : null}
-
       {weights.length > 1 ? (
         <div role="group" aria-label={dict.product.chooseWeight} className="flex max-w-md gap-1.5">
           {weights.map((weight) => (
@@ -161,8 +161,8 @@ export function AddToCart({ product }: AddToCartProps) {
         />
         <Button
           size="lg"
-          disabled={!canAdd}
-          onClick={() => void add()}
+          disabled={!canAdd && !signedOut}
+          onClick={signedOut ? askToSignIn : () => void add()}
           className={`min-h-13 min-w-0 flex-1 rounded-2xl text-[17px] ${weighed ? 'px-3' : ''}`}
         >
           {weighed && !pending ? (

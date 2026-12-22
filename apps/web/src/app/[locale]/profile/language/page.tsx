@@ -21,7 +21,7 @@ export default async function LanguagePage({ params }: PageProps<'/[locale]/prof
         title={dict.pageTitles.language}
         parentHref={`/${locale}/profile`}
       />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer className="flex max-w-xl flex-col gap-6 py-4">
           <LanguageSetting />
         </PageContainer>

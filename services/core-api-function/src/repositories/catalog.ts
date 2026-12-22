@@ -6,9 +6,9 @@
  * therefore hides its whole subtree and all products in it.
  */
 import type { Queryable } from '../db.ts';
-import { searchCondition } from '../domain/search.ts';
+import { searchCondition, searchRank } from '../domain/search.ts';
 
-export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name'] as const;
+export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name', 'relevance'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 export const UNITS = ['piece', 'kg', 'g', 'l', 'ml'] as const;
@@ -204,9 +204,12 @@ export function summaryFromRow(row: Record<string, unknown>): ProductSummaryReco
   };
 }
 
+/** Sold-out products after the ones that can be bought. */
+const SOLD_OUT_LAST = `(${sellableStockSql()} = 0) IS TRUE`;
+
 /** Every ordering ends with `id` so pages never overlap or skip equal-keyed rows. */
-const ORDER_BY: Readonly<Record<ProductSort, string>> = {
-  newest: 'p.created_at DESC, p.id DESC',
+const ORDER_BY: Readonly<Record<Exclude<ProductSort, 'relevance'>, string>> = {
+  newest: `${SOLD_OUT_LAST}, p.created_at DESC, p.id DESC`,
   price_asc: 'p.price_uzs ASC, p.id ASC',
   price_desc: 'p.price_uzs DESC, p.id ASC',
   name: 'p.name_uz ASC, p.id ASC',
@@ -231,7 +234,8 @@ export interface ListProductsOptions {
   inStockOnly: boolean;
   /** Only products whose old price is above the current one (a discount). */
   onSaleOnly?: boolean;
-  sort: ProductSort;
+  /** `null`: best match for a search, newest otherwise. */
+  sort: ProductSort | null;
   page: number;
   pageSize: number;
 }
@@ -293,11 +297,20 @@ export async function listProducts(
   const offset = (options.page - 1) * options.pageSize;
   if (offset >= total) return { items: [], total };
 
+  const sort = options.sort ?? 'relevance';
+  let orderBy: string;
+  if (sort !== 'relevance') orderBy = ORDER_BY[sort];
+  else if (options.query === null) orderBy = ORDER_BY.newest;
+  else {
+    const rank = searchRank(options.query, (value) => `$${params.push(value)}`);
+    // A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
+    orderBy = `${rank}, ${SOLD_OUT_LAST}, length(p.name_uz), p.created_at DESC, p.id DESC`;
+  }
   const limitParam = params.length + 1;
   const { rows } = await db.query(
     `WITH RECURSIVE ${ctes}
      SELECT ${productSummaryColumns()} FROM products p WHERE ${where}
-      ORDER BY ${ORDER_BY[options.sort]}
+      ORDER BY ${orderBy}
       LIMIT $${limitParam} OFFSET $${limitParam + 1}`,
     [...params, options.pageSize, offset],
   );

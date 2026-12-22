@@ -1,5 +1,5 @@
 import { isLocale } from '@muniramarket/contracts';
-import { Price } from '@muniramarket/ui';
+import { Price, formatUZS } from '@muniramarket/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -13,8 +13,10 @@ import { GROUP, ROWS, SECTION_TITLE } from '@/components/ui-classes';
 import { getDictionary } from '@/i18n';
 import { fetchProduct } from '@/lib/api/server';
 import { isIllustrative } from '@/lib/shelf';
-import { pageTitle } from '@/lib/page-metadata';
-import { DEFAULT_SHARE_IMAGE, OG_LOCALE, pageAlternates } from '@/lib/site';
+import { formatMessage } from '@/i18n/format';
+import { pageTitle, shareCard } from '@/lib/page-metadata';
+import { pageAlternates } from '@/lib/site';
+import { JsonLd, breadcrumbs, productData } from '@/lib/structured-data';
 import {
   localizedDescription,
   localizedName,
@@ -32,26 +34,28 @@ export async function generateMetadata({
     const product = await fetchProduct(slug);
     if (product === null) return {};
     const dict = getDictionary(locale);
-    const description = localizedDescription(product, locale);
     const name = localizedName(product, locale);
     const title = pageTitle(dict, name);
-    // The product's own photo when it has one (a bare path resolves against `metadataBase`).
-    const image =
-      product.image_url === null || product.image_url === ''
-        ? DEFAULT_SHARE_IMAGE
-        : { url: product.image_url, alt: name };
+    const unit = dict.units[product.unit];
+    const description =
+      localizedDescription(product, locale) ??
+      formatMessage(dict.meta.productDescription, {
+        name,
+        price: `${formatUZS(product.price_uzs, locale)} / ${unit}`,
+        category: localizedName(product.category, locale),
+      });
     return {
       title,
-      ...(description === null ? {} : { description }),
+      description,
       alternates: pageAlternates(locale, `/p/${encodeURIComponent(slug)}`),
-      openGraph: {
-        type: 'website',
-        siteName: dict.meta.title,
-        locale: OG_LOCALE[locale],
+      openGraph: shareCard(locale, {
         title,
-        ...(description === null ? {} : { description }),
-        images: [image],
-      },
+        description,
+        // The product's own photo when it has one (a bare path resolves against `metadataBase`).
+        ...(product.image_url === null || product.image_url === ''
+          ? {}
+          : { image: { url: product.image_url, alt: name } }),
+      }),
     };
   } catch {
     // A failing API must not break metadata; the page itself reports the error.
@@ -84,6 +88,17 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
 
   return (
     <>
+      <JsonLd data={productData(product, locale)} />
+      <JsonLd
+        data={breadcrumbs(locale, [
+          [dict.pageTitles.catalog, '/catalog'],
+          [
+            localizedName(product.category, locale),
+            `/c/${encodeURIComponent(product.category.slug)}`,
+          ],
+          [name, `/p/${encodeURIComponent(product.slug)}`],
+        ])}
+      />
       {/* The header carries the name as the page's h1 (cut to fit Telegram's top row); the full
           name stays below the photo as part of the buying block. */}
       <SiteHeader
@@ -94,7 +109,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
         ownTitle
         wide
       />
-      <main className="flex-1">
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <PageContainer
           wide
           className="grid gap-5 py-4 md:grid-cols-2 md:gap-10 md:py-8 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:gap-14"
