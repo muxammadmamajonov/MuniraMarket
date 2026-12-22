@@ -232,7 +232,7 @@ async def test_line_cap_overflow_is_a_validation_error(
     body = response.json()["error"]
     assert body["code"] == "validation_error"
     assert body["details"] == [
-        {"loc": ["body", "quantity"], "msg": "Quantity per item cannot exceed 99"}
+        {"loc": ["body", "quantity"], "msg": "Quantity per item cannot exceed 99 (50 kg by weight)"}
     ]
 
 
@@ -243,7 +243,7 @@ async def test_line_cap_overflow_is_a_validation_error(
     "payload",
     [
         {"product_id": str(PRODUCT_ID), "quantity": 0},
-        {"product_id": str(PRODUCT_ID), "quantity": 100},
+        {"product_id": str(PRODUCT_ID), "quantity": 50_001},
         {"product_id": str(PRODUCT_ID), "quantity": -3},
         {"product_id": str(PRODUCT_ID), "quantity": 1.5},
         {"product_id": str(PRODUCT_ID), "quantity": "2x"},
@@ -263,7 +263,7 @@ async def test_add_rejects_invalid_bodies(
 
 
 @pytest.mark.parametrize(
-    "payload", [{"quantity": 0}, {"quantity": 100}, {}, {"quantity": 1, "x": 1}]
+    "payload", [{"quantity": 0}, {"quantity": 50_001}, {}, {"quantity": 1, "x": 1}]
 )
 async def test_set_rejects_invalid_bodies(
     client: httpx.AsyncClient, carts: FakeCartRepository, payload: dict[str, object]
@@ -450,4 +450,4 @@ async def test_openapi_documents_cart(client: httpx.AsyncClient) -> None:
     cart_line = spec["components"]["schemas"]["CartLine"]["properties"]
     assert set(cart_line) == {"product", "quantity", "line_total_uzs", "issue"}
     quantity = spec["components"]["schemas"]["AddCartItemRequest"]["properties"]["quantity"]
-    assert (quantity["minimum"], quantity["maximum"]) == (1, 99)
+    assert (quantity["minimum"], quantity["maximum"]) == (1, 50_000)

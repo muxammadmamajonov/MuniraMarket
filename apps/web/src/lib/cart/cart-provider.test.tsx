@@ -20,7 +20,7 @@ const session = vi.hoisted(() => ({
 vi.mock('@/lib/session', () => ({ useSession: () => session }));
 
 const apple = makeProduct();
-const product: CartProduct = { id: apple.id, stock_quantity: null };
+const product: CartProduct = { id: apple.id, stock_quantity: null, weight_step_g: null };
 
 function Probe({ target = product }: { target?: CartProduct }) {
   const cart = useCart();
@@ -194,7 +194,7 @@ describe('CartProvider', () => {
         ? Response.json(makeCart([makeLine(apple, 2)]))
         : Response.json(makeCart()),
     );
-    renderProvider(<Probe target={{ id: 'p1', stock_quantity: 2 }} />);
+    renderProvider(<Probe target={{ id: 'p1', stock_quantity: 2, weight_step_g: null }} />);
     await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
     fireEvent.click(screen.getByText('three'));
     expect(text('qty')).toBe('2');

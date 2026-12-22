@@ -1149,7 +1149,7 @@ async def test_adjust_errors(
     "body",
     [
         {"quantity": -1, "reason": "Javonda qolmadi"},
-        {"quantity": 100, "reason": "Javonda qolmadi"},
+        {"quantity": 50_001, "reason": "Javonda qolmadi"},
         {"quantity": 1, "reason": "ab"},
         {"quantity": 1, "reason": "x" * 301},
         {"quantity": 1},

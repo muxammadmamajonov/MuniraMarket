@@ -121,6 +121,7 @@ export const uz: Dictionary = {
     inStock: 'Mavjud',
     outOfStock: 'Tugagan',
     lowStock: 'Faqat {count} ta qoldi',
+    lowStockWeight: 'Faqat {weight} qoldi',
     priceCurrentLabel: 'Narxi',
     priceOldLabel: 'Eski narxi',
     illustrativePhoto: 'Rasm namunaviy',
@@ -133,6 +134,8 @@ export const uz: Dictionary = {
     added: 'Savatga qo‘shildi',
     viewCart: 'Savatni ochish',
     maxPerOrder: 'Bir buyurtmada ko‘pi bilan {count} ta.',
+    maxPerOrderWeight: 'Bir buyurtmada ko‘pi bilan {weight}.',
+    chooseWeight: 'Og‘irlikni tanlang',
     errors: {
       productInactive: 'Bu mahsulot hozir sotuvda yo‘q.',
       insufficientStock: 'Omborda yetarli emas. Mavjud: {available}.',
@@ -306,7 +309,7 @@ export const uz: Dictionary = {
       cancelReasonHeading: 'Bekor qilish sababi',
       cancelledNotice: 'Bu buyurtma bekor qilingan.',
       productRemoved: 'Mahsulot katalogdan olingan',
-      lineAdjusted: 'Do‘konda yetmadi: {original} {unit} edi',
+      lineAdjusted: 'Do‘konda yetmadi: {original} edi',
     },
     cancel: {
       button: 'Buyurtmani bekor qilish',

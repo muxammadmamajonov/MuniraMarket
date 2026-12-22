@@ -28,7 +28,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import type pg from 'pg';
 import { AuditEntity, recordAudit } from '../audit.ts';
 import type { Database, Queryable } from '../db.ts';
-import type { LineFacts } from '../domain/cart.ts';
+import { lineTotal, type LineFacts } from '../domain/cart.ts';
 import {
   CartEmptyError,
   IdempotencyKeyConflictError,
@@ -60,7 +60,7 @@ import type { UserRole } from '../http/context.ts';
 import { tashkentDate } from '../domain/tashkentTime.ts';
 import { isoSql } from '../http/serialize.ts';
 import { getCart, type CartLineRecord } from './cart.ts';
-import type { Unit } from './catalog.ts';
+import { inProductMeasure, type Unit } from './catalog.ts';
 
 export const ORDER_STATUS_EVENT = 'order.status_changed';
 /** Staff group alert (ADR 0015): new orders and the statuses the shop floor must react to. */
@@ -130,6 +130,8 @@ export interface OrderItemRecord {
   name_ru: string;
   name_en: string | null;
   unit: Unit;
+  /** Quantities in grams, unit price per kg (ADR 0020). */
+  weighed: boolean;
   unit_price_uzs: number;
   quantity: number;
   line_total_uzs: number;
@@ -145,6 +147,7 @@ export interface AdjustmentRecord {
   name_ru: string;
   name_en: string | null;
   unit: Unit;
+  weighed: boolean;
   from_quantity: number;
   to_quantity: number;
   reason: string;
@@ -225,6 +228,7 @@ export function lineFacts(lines: readonly CartLineRecord[]): LineFacts[] {
   return lines.map((line) => ({
     priceUzs: line.product.price_uzs,
     quantity: line.quantity,
+    weighed: line.product.weight_step_g !== null,
     isAvailable: line.isAvailable,
     stockQuantity: line.product.stock_quantity,
   }));
@@ -483,7 +487,7 @@ export async function adjustItem(
     if (order === null) throw new OrderNotFoundError();
     const found = await client.query<LockedLine>(
       `SELECT id::text AS id, product_id::text AS product_id, sku, name_uz, name_ru,
-              unit::text AS unit, quantity, stock_decremented
+              unit::text AS unit, weighed, quantity, stock_decremented
          FROM order_items WHERE order_id = $1 AND product_id = $2`,
       [order.id, productId],
     );
@@ -498,13 +502,16 @@ export async function adjustItem(
     await client.query(
       `UPDATE order_items
           SET original_quantity = COALESCE(original_quantity, quantity), quantity = $2::int4,
-              line_total_uzs = unit_price_uzs * $2::int4, adjusted_at = now()
+              line_total_uzs = CASE WHEN weighed
+                THEN (unit_price_uzs * $2::int4 + 500) / 1000 ELSE unit_price_uzs * $2::int4 END,
+              adjusted_at = now()
         WHERE id = $1`,
       [line.id, quantity],
     );
     const totals = await client.query<{ subtotal: number; item_count: number }>(
       `SELECT COALESCE(sum(line_total_uzs), 0)::int8 AS subtotal,
-              COALESCE(sum(quantity), 0)::int8 AS item_count
+              COALESCE(sum(CASE WHEN weighed THEN LEAST(quantity, 1) ELSE quantity END), 0)::int8
+                AS item_count
          FROM order_items WHERE order_id = $1`,
       [order.id],
     );
@@ -554,7 +561,7 @@ export async function adjustItem(
     const change = {
       name_uz: line.name_uz,
       name_ru: line.name_ru,
-      unit: line.unit,
+      unit: messageUnit(line),
       from_quantity: line.quantity,
       to_quantity: quantity,
     };
@@ -570,6 +577,11 @@ export async function adjustItem(
 
 // --- internals -----------------------------------------------------------------------------------
 
+/** The unit a chat message shows after a quantity: goods sold by weight are counted in grams. */
+function messageUnit(line: { unit: string; weighed: boolean }): string {
+  return line.weighed ? 'g' : line.unit;
+}
+
 interface LockedLine {
   id: string;
   product_id: string;
@@ -577,6 +589,7 @@ interface LockedLine {
   name_uz: string;
   name_ru: string;
   unit: Unit;
+  weighed: boolean;
   quantity: number;
   stock_decremented: boolean;
 }
@@ -617,7 +630,10 @@ async function releaseStock(
     });
   } else if (line.stock_decremented) {
     // Only what this order actually took goes back (as when cancelling).
-    await returnStock(db, line.product_id, difference, order.id, line.quantity - difference);
+    await returnStock(db, line.product_id, difference, order.id, {
+      kept: line.quantity - difference,
+      weighed: line.weighed,
+    });
   }
 }
 
@@ -751,8 +767,8 @@ async function insertOrder(
       await client.query(
         `INSERT INTO order_items (id, order_id, product_id, sku, name_uz, name_ru, name_en,
                                   unit, unit_price_uzs, quantity, line_total_uzs,
-                                  stock_decremented)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                                  stock_decremented, weighed)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           orderId,
           line.product.id,
@@ -763,8 +779,9 @@ async function insertOrder(
           line.product.unit,
           line.product.price_uzs,
           line.quantity,
-          line.product.price_uzs * line.quantity,
+          lineTotal(line.product.price_uzs, line.quantity, line.product.weight_step_g !== null),
           line.product.stock_quantity !== null,
+          line.product.weight_step_g !== null,
         ],
       );
     }
@@ -834,11 +851,11 @@ async function applyStatus(
 
 /** Return what this order actually took (a product tracked later gains nothing). */
 async function restock(db: Queryable, orderId: string): Promise<void> {
-  const { rows } = await db.query<{ product_id: string; quantity: number }>(
-    `SELECT product_id::text AS product_id, sum(quantity)::int8 AS quantity
+  const { rows } = await db.query<{ product_id: string; quantity: number; weighed: boolean }>(
+    `SELECT product_id::text AS product_id, weighed, sum(quantity)::int8 AS quantity
        FROM order_items
       WHERE order_id = $1 AND product_id IS NOT NULL AND stock_decremented
-      GROUP BY product_id
+      GROUP BY product_id, weighed
       ORDER BY product_id`,
     [orderId],
   );
@@ -847,7 +864,10 @@ async function restock(db: Queryable, orderId: string): Promise<void> {
     rows.map((row) => row.product_id),
   );
   for (const row of rows) {
-    await returnStock(db, row.product_id, row.quantity, orderId, 0);
+    await returnStock(db, row.product_id, row.quantity, orderId, {
+      kept: 0,
+      weighed: row.weighed,
+    });
   }
 }
 
@@ -856,29 +876,33 @@ async function restock(db: Queryable, orderId: string): Promise<void> {
  * most what YesPOS last reported (`yespos_stock`) less what open orders still hold: the other
  * orders, plus `kept` units of this one. When YesPOS had fewer units than the orders reserved,
  * the sync stored 0, and a plain `+ units` would make goods sellable that the shop does not have.
- * Returning never lowers the stock.
+ * Returning never lowers the stock. `units` and `kept` are in the order line's measure
+ * (`weighed`: grams), converted when the product has since changed how it is sold.
  */
 async function returnStock(
   db: Queryable,
   productId: string,
   units: number,
   orderId: string,
-  kept: number,
+  { kept, weighed }: { kept: number; weighed: boolean },
 ): Promise<void> {
+  const [returned, held] = ['$2::int4', '$4::int4'].map((value) =>
+    inProductMeasure(value, '$5::boolean'),
+  );
   await db.query(
     `UPDATE products p
         SET stock_quantity = CASE
-              WHEN p.yespos_stock IS NULL THEN p.stock_quantity + $2::int4
-              ELSE GREATEST(p.stock_quantity, LEAST(p.stock_quantity + $2::int4, p.yespos_stock
-                     - $4::int4 - COALESCE((
-                         SELECT sum(i.quantity)::int4
+              WHEN p.yespos_stock IS NULL THEN p.stock_quantity + ${returned}
+              ELSE GREATEST(p.stock_quantity, LEAST(p.stock_quantity + ${returned}, p.yespos_stock
+                     - ${held} - COALESCE((
+                         SELECT sum(${inProductMeasure('i.quantity', 'i.weighed')})::int4
                            FROM order_items i JOIN orders o ON o.id = i.order_id
                           WHERE i.product_id = p.id AND o.id <> $3::uuid
                             AND o.status NOT IN ('DELIVERED', 'CANCELLED')), 0)))
             END,
             updated_at = now()
       WHERE p.id = $1 AND p.stock_quantity IS NOT NULL`,
-    [productId, units, orderId, kept],
+    [productId, units, orderId, kept, weighed],
   );
 }
 
@@ -977,9 +1001,10 @@ async function staffDetails(
     name_uz: string;
     quantity: number;
     unit: string;
+    weighed: boolean;
     line_total_uzs: number;
   }>(
-    `SELECT name_uz, quantity, unit::text AS unit, line_total_uzs
+    `SELECT name_uz, quantity, unit::text AS unit, weighed, line_total_uzs
        FROM order_items WHERE order_id = $1
       ORDER BY name_uz, id`,
     [orderId],
@@ -990,7 +1015,7 @@ async function staffDetails(
     items: items.rows.map((item) => ({
       name_uz: item.name_uz,
       quantity: item.quantity,
-      unit: item.unit,
+      unit: messageUnit(item),
       line_total_uzs: item.line_total_uzs,
     })),
     subtotal_uzs: row.subtotal_uzs,
@@ -1086,7 +1111,8 @@ export async function loadOrder(db: Queryable, orderId: string): Promise<OrderRe
   if (order === undefined) throw new Error('order not found');
   const items = await db.query<OrderItemRecord>(
     `SELECT product_id::text AS product_id, sku, name_uz, name_ru, name_en,
-            unit::text AS unit, unit_price_uzs, quantity, line_total_uzs, original_quantity
+            unit::text AS unit, weighed, unit_price_uzs, quantity, line_total_uzs,
+            original_quantity
        FROM order_items WHERE order_id = $1
       ORDER BY name_uz, id`,
     [orderId],
@@ -1100,7 +1126,7 @@ export async function loadOrder(db: Queryable, orderId: string): Promise<OrderRe
   );
   const adjustments = await db.query<AdjustmentRecord>(
     `SELECT a.product_id::text AS product_id, i.sku, i.name_uz, i.name_ru, i.name_en,
-            i.unit::text AS unit, a.from_quantity, a.to_quantity, a.reason, a.marked_out_of_stock,
+            i.unit::text AS unit, i.weighed, a.from_quantity, a.to_quantity, a.reason, a.marked_out_of_stock,
             a.actor_role::text AS actor_role, ${isoSql('a.created_at')} AS created_at
        FROM order_item_adjustments a JOIN order_items i ON i.id = a.order_item_id
       WHERE a.order_id = $1

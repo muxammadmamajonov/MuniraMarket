@@ -181,6 +181,8 @@ export interface Dictionary {
     outOfStock: string;
     /** `{count}` */
     lowStock: string;
+    /** `{weight}`: goods sold by weight, e.g. "1,5 kg". */
+    lowStockWeight: string;
     priceCurrentLabel: string;
     priceOldLabel: string;
     /** On a picture that shows the kind of product, not the product itself. */
@@ -196,6 +198,10 @@ export interface Dictionary {
     viewCart: string;
     /** `{count}` */
     maxPerOrder: string;
+    /** `{weight}` */
+    maxPerOrderWeight: string;
+    /** Accessible name of the one-tap weights on the product page. */
+    chooseWeight: string;
     errors: {
       productInactive: string;
       /** `{available}` */

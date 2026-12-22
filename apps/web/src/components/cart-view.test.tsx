@@ -32,6 +32,7 @@ function product(overrides: Partial<ProductSummary> = {}): ProductSummary {
     unit: 'kg',
     price_uzs: 12000,
     old_price_uzs: null,
+    weight_step_g: null,
     stock_quantity: null,
     in_stock: true,
     low_stock: false,

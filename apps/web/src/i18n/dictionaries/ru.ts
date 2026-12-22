@@ -121,6 +121,7 @@ export const ru: Dictionary = {
     inStock: 'В наличии',
     outOfStock: 'Нет в наличии',
     lowStock: 'Осталось всего {count}',
+    lowStockWeight: 'Осталось всего {weight}',
     priceCurrentLabel: 'Цена',
     priceOldLabel: 'Старая цена',
     illustrativePhoto: 'Изображение для примера',
@@ -133,6 +134,8 @@ export const ru: Dictionary = {
     added: 'Добавлено в корзину',
     viewCart: 'Открыть корзину',
     maxPerOrder: 'Не более {count} в одном заказе.',
+    maxPerOrderWeight: 'Не более {weight} в одном заказе.',
+    chooseWeight: 'Выберите вес',
     errors: {
       productInactive: 'Этот товар сейчас недоступен.',
       insufficientStock: 'Недостаточно на складе. Доступно: {available}.',
@@ -304,7 +307,7 @@ export const ru: Dictionary = {
       cancelReasonHeading: 'Причина отмены',
       cancelledNotice: 'Этот заказ отменён.',
       productRemoved: 'Товар удалён из каталога',
-      lineAdjusted: 'Не хватило в магазине: было {original} {unit}',
+      lineAdjusted: 'Не хватило в магазине: было {original}',
     },
     cancel: {
       button: 'Отменить заказ',

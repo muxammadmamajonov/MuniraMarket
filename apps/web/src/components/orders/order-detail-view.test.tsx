@@ -421,6 +421,7 @@ describe('OrderDetailView: worst-case data (break-ui)', () => {
       name_ru: `${String(index)} ${WORST.productNameRu}`.slice(0, 255),
       name_en: null,
       unit: 'kg' as const,
+      weighed: false,
       unit_price_uzs: 199_999_980,
       quantity: 99,
       original_quantity: 99,

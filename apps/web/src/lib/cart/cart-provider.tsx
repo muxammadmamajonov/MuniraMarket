@@ -1,6 +1,11 @@
 'use client';
 
-import type { Cart, ProductSummary } from '@muniramarket/contracts';
+import {
+  isWeighed,
+  maxSaleQuantity,
+  type Cart,
+  type ProductSummary,
+} from '@muniramarket/contracts';
 import {
   createContext,
   useCallback,
@@ -21,15 +26,18 @@ import { useCooldown } from '@/lib/use-cooldown';
 import { addToCartErrorMessage } from './messages';
 
 /** What the cart needs to know about a product to change its quantity. */
-export type CartProduct = Pick<ProductSummary, 'id' | 'stock_quantity'>;
+export type CartProduct = Pick<ProductSummary, 'id' | 'stock_quantity' | 'weight_step_g'>;
 
 export interface CartContextValue {
   /** The server's cart for the signed-in user; `null` until loaded (or when signed out). */
   cart: Cart | null;
-  /** Units in the cart, as counted by the server (lines with an issue are excluded). */
+  /**
+   * Items in the cart, as counted by the server: pieces, a line sold by weight being one item
+   * (lines with an issue are excluded).
+   */
   itemCount: number;
   totalUzs: number;
-  /** Quantity to show for a product: the one being applied right now, else the server's. */
+  /** Quantity (pieces, or grams for goods sold by weight) to show for a product: the one being applied right now, else the server's. */
   quantityOf: (productId: string) => number;
   /**
    * Sets a product's quantity (0 removes it). The new value shows at once; requests for one
@@ -64,7 +72,7 @@ interface Owned {
  * or multiplied on the client.
  */
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { dict } = useI18n();
+  const { dict, locale } = useI18n();
   const session = useSession();
   const haptics = useHaptics();
   const { seconds: waitSeconds, start: startCooldown } = useCooldown();
@@ -81,6 +89,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const desired = useRef(new Map<string, number>());
   const running = useRef(new Set<string>());
+  // Products whose quantities are grams, for the wording of a "not enough stock" answer.
+  const weighed = useRef(new Set<string>());
   // Callers of `settled()` waiting for the last running drain to finish.
   const idleWaiters = useRef<(() => void)[]>([]);
 
@@ -157,7 +167,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
               startCooldown(retryAfterSeconds(error.retryAfter));
               setErrors((all) => ({ ...all, [productId]: dict.product.errors.rateLimited }));
             } else {
-              const message = addToCartErrorMessage(error, dict, retry);
+              const message = addToCartErrorMessage(
+                error,
+                dict,
+                { weighed: weighed.current.has(productId), locale },
+                retry,
+              );
               setErrors((all) => ({ ...all, [productId]: message }));
             }
             break;
@@ -173,14 +188,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [apiFetch, adopt, dict, haptics, retry, startCooldown],
+    [apiFetch, adopt, dict, locale, haptics, retry, startCooldown],
   );
 
   const setQuantity = useCallback(
     (product: CartProduct, quantity: number) => {
-      const ceiling =
-        product.stock_quantity === null ? 99 : Math.max(1, Math.min(99, product.stock_quantity));
-      const next = Math.max(0, Math.min(ceiling, Math.trunc(quantity)));
+      const next = Math.max(0, Math.min(maxSaleQuantity(product), Math.trunc(quantity)));
+      if (isWeighed(product)) weighed.current.add(product.id);
+      else weighed.current.delete(product.id);
       setErrors((all) => (product.id in all ? without(all, product.id) : all));
       setPending((all) => ({ ...all, [product.id]: next }));
       desired.current.set(product.id, next);

@@ -75,6 +75,8 @@ class ProductSummary(BaseModel):
     name_ru: str
     name_en: str | None
     unit: Unit
+    # Sold by weight in steps of this many grams: quantities and stock are grams, price per kg.
+    weight_step_g: int | None
     price_uzs: int
     old_price_uzs: int | None
     # Sellable quantity (stock minus safety stock, >= 0); null = stock is not tracked.
@@ -95,11 +97,12 @@ class ProductSummary(BaseModel):
             name_ru=record.name_ru,
             name_en=record.name_en,
             unit=record.unit,
+            weight_step_g=record.weight_step_g,
             price_uzs=record.price_uzs,
             old_price_uzs=record.old_price_uzs,
             stock_quantity=record.stock_quantity,
             in_stock=is_in_stock(record.stock_quantity),
-            low_stock=is_low_stock(record.stock_quantity),
+            low_stock=is_low_stock(record.stock_quantity, record.weight_step_g),
             image_url=record.image_url,
             category_id=record.category_id,
         )

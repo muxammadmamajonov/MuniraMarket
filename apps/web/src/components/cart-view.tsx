@@ -1,6 +1,13 @@
 'use client';
 
-import type { Cart, CartLine } from '@muniramarket/contracts';
+import {
+  formatQuantity,
+  isWeighed,
+  maxSaleQuantity,
+  saleStep,
+  type Cart,
+  type CartLine,
+} from '@muniramarket/contracts';
 import { Button, ErrorState, QuantityStepper, Skeleton, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,7 +17,7 @@ import { formatMessage } from '@/i18n/format';
 import { getCart, removeCartItem, updateCartItem } from '@/lib/api/cart';
 import { ApiRequestError } from '@/lib/api/errors';
 import { useCartSettled, useCartSync } from '@/lib/cart';
-import { localizedName, maxQuantityFor } from '@/lib/catalog';
+import { localizedName } from '@/lib/catalog';
 import { retryAfterSeconds } from '@/lib/checkout/failures';
 import { useSession } from '@/lib/session';
 import { useMainButton } from '@/lib/telegram';
@@ -75,8 +82,8 @@ export function CartView() {
   }, [status, fetchCart]);
 
   const mutate = useCallback(
-    async (productId: string, action: () => Promise<Cart>) => {
-      setBusyProduct(productId);
+    async (product: CartLine['product'], action: () => Promise<Cart>) => {
+      setBusyProduct(product.id);
       setNotice(null);
       try {
         const updated = await action();
@@ -90,7 +97,7 @@ export function CartView() {
           setNotice({
             kind: 'text',
             text: formatMessage(dict.cart.updateInsufficientStock, {
-              available: error.availableQuantity ?? 0,
+              available: formatQuantity(error.availableQuantity ?? 0, isWeighed(product), locale),
             }),
           });
         } else {
@@ -100,7 +107,7 @@ export function CartView() {
         setBusyProduct(null);
       }
     },
-    [dict, startCooldown, syncCart],
+    [dict, locale, startCooldown, syncCart],
   );
 
   // Telegram: the native MainButton opens the checkout. Only offered for a cart that can be
@@ -161,11 +168,9 @@ export function CartView() {
             line={line}
             busy={busyProduct === line.product.id || waiting}
             onQuantity={(quantity) =>
-              mutate(line.product.id, () => updateCartItem(apiFetch, line.product.id, { quantity }))
+              mutate(line.product, () => updateCartItem(apiFetch, line.product.id, { quantity }))
             }
-            onRemove={() =>
-              mutate(line.product.id, () => removeCartItem(apiFetch, line.product.id))
-            }
+            onRemove={() => mutate(line.product, () => removeCartItem(apiFetch, line.product.id))}
           />
         ))}
       </ul>
@@ -255,7 +260,7 @@ function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
       ? dict.cart.issueInactive
       : line.issue === 'insufficient_stock'
         ? formatMessage(dict.cart.issueInsufficientStock, {
-            available: product.stock_quantity ?? 0,
+            available: formatQuantity(product.stock_quantity ?? 0, isWeighed(product), locale),
           })
         : null;
 
@@ -308,14 +313,16 @@ function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
           <QuantityStepper
             value={line.quantity}
-            min={1}
-            max={Math.max(line.quantity, maxQuantityFor(product))}
+            min={saleStep(product)}
+            max={Math.max(line.quantity, maxSaleQuantity(product))}
+            step={saleStep(product)}
+            formatValue={(value) => formatQuantity(value, isWeighed(product), locale)}
             disabled={busy}
             onChange={onQuantity}
             label={`${dict.product.quantity}: ${name}`}
             decreaseLabel={dict.product.decrease}
             increaseLabel={dict.product.increase}
-            className="h-11 rounded-full border-0 bg-surface-muted [&_button]:rounded-full [&_button]:text-lg"
+            className="h-11 rounded-full! border-0 bg-surface-muted [&_button]:rounded-full [&_button]:text-lg"
           />
           {hasIssue ? null : (
             <span data-money className="text-[17px] font-bold" data-testid="line-total">

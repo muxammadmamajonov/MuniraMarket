@@ -10,7 +10,7 @@
             "type": "string"
           },
           "quantity": {
-            "maximum": 99.0,
+            "maximum": 50000.0,
             "minimum": 1.0,
             "title": "Quantity",
             "type": "integer"
@@ -202,6 +202,10 @@
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
+          },
+          "weighed": {
+            "title": "Weighed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -211,6 +215,7 @@
           "name_ru",
           "name_en",
           "unit",
+          "weighed",
           "from_quantity",
           "to_quantity",
           "reason",
@@ -508,6 +513,17 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "weight_step_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Step G"
           }
         },
         "required": [
@@ -521,6 +537,7 @@
           "description_uz",
           "description_ru",
           "unit",
+          "weight_step_g",
           "price_uzs",
           "old_price_uzs",
           "stock_quantity",
@@ -2125,7 +2142,7 @@
             "type": "boolean"
           },
           "quantity": {
-            "maximum": 99.0,
+            "maximum": 50000.0,
             "minimum": 0.0,
             "title": "Quantity",
             "type": "integer"
@@ -2203,6 +2220,10 @@
           "unit_price_uzs": {
             "title": "Unit Price Uzs",
             "type": "integer"
+          },
+          "weighed": {
+            "title": "Weighed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2212,6 +2233,7 @@
           "name_ru",
           "name_en",
           "unit",
+          "weighed",
           "unit_price_uzs",
           "quantity",
           "line_total_uzs",
@@ -2614,6 +2636,19 @@
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
+          },
+          "weight_step_g": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Step G"
           }
         },
         "required": [
@@ -2750,6 +2785,17 @@
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
+          },
+          "weight_step_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Step G"
           }
         },
         "required": [
@@ -2760,6 +2806,7 @@
           "name_ru",
           "name_en",
           "unit",
+          "weight_step_g",
           "price_uzs",
           "old_price_uzs",
           "stock_quantity",
@@ -2921,6 +2968,17 @@
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
+          },
+          "weight_step_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Step G"
           }
         },
         "required": [
@@ -2931,6 +2989,7 @@
           "name_ru",
           "name_en",
           "unit",
+          "weight_step_g",
           "price_uzs",
           "old_price_uzs",
           "stock_quantity",
@@ -3145,6 +3204,19 @@
                 "type": "null"
               }
             ]
+          },
+          "weight_step_g": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Step G"
           }
         },
         "title": "ProductUpdateRequest",
@@ -3427,7 +3499,7 @@
         "additionalProperties": false,
         "properties": {
           "quantity": {
-            "maximum": 99.0,
+            "maximum": 50000.0,
             "minimum": 1.0,
             "title": "Quantity",
             "type": "integer"

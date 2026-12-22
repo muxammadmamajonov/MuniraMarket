@@ -65,6 +65,8 @@ class ProductSummaryRecord:
     stock_quantity: int | None
     image_url: str | None
     category_id: uuid.UUID
+    # Grams per step when sold by weight (ADR 0020); ``None``: by the piece.
+    weight_step_g: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,10 +200,12 @@ def product_is_visible(visible: CTE) -> ColumnElement[bool]:
 
 def sellable_stock() -> ColumnElement[int | None]:
     """SQL twin of ``app.domain.cart.sellable_quantity``: ``NULL`` while stock is not tracked,
-    else ``stock_quantity - safety_stock``, never below 0 (ADR 0018)."""
+    else ``stock_quantity - safety_stock``, never below 0 (ADR 0018), in whole steps
+    for goods sold by weight (ADR 0020)."""
+    step = func.coalesce(Product.weight_step_g, 1)
     return case(
         (Product.stock_quantity.is_(None), null()),
-        else_=func.greatest(Product.stock_quantity - Product.safety_stock, 0),
+        else_=func.greatest(Product.stock_quantity - Product.safety_stock, 0).op("/")(step) * step,
     )
 
 
@@ -215,6 +219,7 @@ PRODUCT_SUMMARY_COLUMNS = (
     Product.name_ru,
     Product.name_en,
     Product.unit,
+    Product.weight_step_g,
     Product.price_uzs,
     Product.old_price_uzs,
     sellable_stock().label("stock_quantity"),
@@ -233,6 +238,7 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
         name_ru=row.name_ru,
         name_en=row.name_en,
         unit=row.unit,
+        weight_step_g=row.weight_step_g,
         price_uzs=row.price_uzs,
         old_price_uzs=row.old_price_uzs,
         stock_quantity=row.stock_quantity,
@@ -358,7 +364,7 @@ class SqlAlchemyCatalogRepository:
             conditions.append(
                 or_(
                     Product.stock_quantity.is_(None),
-                    Product.stock_quantity > Product.safety_stock,
+                    sellable_stock() > 0,
                 )
             )
         if on_sale_only:

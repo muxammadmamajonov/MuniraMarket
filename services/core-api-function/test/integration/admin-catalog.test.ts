@@ -371,6 +371,7 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
         'description_uz',
         'description_ru',
         'unit',
+        'weight_step_g',
         'price_uzs',
         'old_price_uzs',
         'stock_quantity',

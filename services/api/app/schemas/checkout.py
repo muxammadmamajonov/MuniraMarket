@@ -14,7 +14,7 @@ from typing import Annotated, Any, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.domain.cart import MAX_LINE_QUANTITY, CartIssue
+from app.domain.cart import MAX_LINE_WEIGHT_G, CartIssue
 from app.domain.checkout import QuoteIssue, normalize_uz_phone
 from app.domain.geo import COORDINATE_DECIMALS, snapshot_point
 from app.domain.order_status import (
@@ -147,7 +147,7 @@ class OrderItemAdjustRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # The line's new quantity: 0 (none left) up to its current quantity; never more.
-    quantity: int = Field(ge=0, le=MAX_LINE_QUANTITY)
+    quantity: int = Field(ge=0, le=MAX_LINE_WEIGHT_G)
     # Why (shown in the back office only, never to the customer).
     reason: Reason
     # true: the goods physically ran out, the product's stock becomes 0. false: the units the line
@@ -207,6 +207,8 @@ class OrderLine(BaseModel):
     name_ru: str
     name_en: str | None
     unit: Unit
+    # Sold by weight: ``quantity`` and ``original_quantity`` are grams, the unit price is per kg.
+    weighed: bool
     unit_price_uzs: int
     quantity: int
     line_total_uzs: int
@@ -294,6 +296,7 @@ class OrderDetail(BaseModel):
                     name_ru=item.name_ru,
                     name_en=item.name_en,
                     unit=item.unit,
+                    weighed=item.weighed,
                     unit_price_uzs=item.unit_price_uzs,
                     quantity=item.quantity,
                     line_total_uzs=item.line_total_uzs,
@@ -395,6 +398,7 @@ class AdminOrderAdjustment(BaseModel):
     name_ru: str
     name_en: str | None
     unit: Unit
+    weighed: bool
     from_quantity: int
     to_quantity: int
     reason: str
@@ -440,6 +444,7 @@ class AdminOrderDetail(OrderDetail):
                     name_ru=adjustment.name_ru,
                     name_en=adjustment.name_en,
                     unit=adjustment.unit,
+                    weighed=adjustment.weighed,
                     from_quantity=adjustment.from_quantity,
                     to_quantity=adjustment.to_quantity,
                     reason=adjustment.reason,

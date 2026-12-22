@@ -138,6 +138,7 @@ async function fakeSignedIn(
     unit: 'kg',
     price_uzs: 12_500,
     old_price_uzs: null,
+    weight_step_g: null,
     stock_quantity: null,
     in_stock: true,
     image_url: null,

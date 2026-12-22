@@ -10,11 +10,14 @@ import {
   slugFor,
   SYNC_CATEGORIES,
   unitFor,
+  weightStepFor,
+  wholeGrams,
   wholeStock,
 } from '../domain/yesposCatalog.ts';
 import { categoryFor } from '../domain/yesposCategories.ts';
 import { kindPhotoFor } from '../domain/yesposImages.ts';
 import type { YesposCategory, YesposProductInfo } from '../integrations/yespos/client.ts';
+import { inProductMeasure } from './catalog.ts';
 
 /**
  * Keeps `products` in step with the shop's YesPOS catalogue.
@@ -26,7 +29,7 @@ import type { YesposCategory, YesposProductInfo } from '../integrations/yespos/c
  *   products stay archived, and products without a `yespos_id` are never touched.
  *
  * Stock: YesPOS does not know about online orders until staff ring them up, so the units of
- * every open order are subtracted from its figure; otherwise each run would hand reserved goods
+ * every open order (grams, for goods sold by weight: ADR 0020) are subtracted from its figure; otherwise each run would hand reserved goods
  * back to the storefront. YesPOS's own figure is kept in `yespos_stock` (0 when the product is
  * missing or unpriced there): when it is below what open orders hold, `stock_quantity` is 0 and
  * a cancelled or shortened order may give back only what YesPOS really has (see `orders.ts`).
@@ -85,37 +88,52 @@ export function joinUpstream(
   return [...result.values()];
 }
 
+/** How a new product is sold: by the piece, or by weight with its stock in grams (ADR 0020). */
+function sale(item: UpstreamProduct): { unit: 'kg' | 'piece'; step: number | null; stock: number } {
+  if (unitFor(item.name, item.stock) === 'piece') {
+    return { unit: 'piece', step: null, stock: wholeStock(item.stock) };
+  }
+  const step = weightStepFor(item.price);
+  const grams = wholeGrams(item.stock);
+  return { unit: 'kg', step, stock: grams >= step ? grams : 0 };
+}
+
 /** Worth a new product page: sellable now, recognisable by name, and allowed online. */
 function isListable(item: UpstreamProduct): boolean {
   return (
     item.price > 0 &&
-    wholeStock(item.stock) > 0 &&
+    sale(item).stock > 0 &&
     isPresentableName(item.name) &&
     !isRestricted(item.classcode)
   );
 }
 
 /**
- * Linked products whose price or stock should change. $1 ids, $2 prices, $3 whole stock.
+ * Linked products whose price or stock should change. $1 ids, $2 prices, $3 whole stock, $4 the same
+ * stock in whole grams (for products sold by weight).
  * Not in the answer, or without a price there: the last price stays and the stock becomes 0.
  */
 const CHANGED = `
   WITH upstream AS (
-    SELECT * FROM unnest($1::int[], $2::bigint[], $3::int[]) AS u(yespos_id, price, stock)
+    SELECT * FROM unnest($1::int[], $2::bigint[], $3::int[], $4::int[])
+                    AS u(yespos_id, price, units, grams)
   ), reserved AS (
-    SELECT i.product_id, sum(i.quantity) AS quantity
-      FROM order_items i JOIN orders o ON o.id = i.order_id
+    SELECT i.product_id, sum(${inProductMeasure('i.quantity', 'i.weighed')}) AS quantity
+      FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id
      WHERE o.status NOT IN ('DELIVERED', 'CANCELLED')
      GROUP BY i.product_id
   ), target AS (
     SELECT p.id,
            CASE WHEN u.price > 0 THEN u.price ELSE p.price_uzs END AS price_uzs,
            (CASE WHEN u.price > 0
-                 THEN GREATEST(u.stock - COALESCE(r.quantity, 0), 0) ELSE 0 END)::int AS stock,
-           (CASE WHEN u.price > 0 THEN u.stock ELSE 0 END)::int AS yespos_stock
+                 THEN GREATEST(m.stock - COALESCE(r.quantity, 0), 0) ELSE 0 END)::int AS stock,
+           (CASE WHEN u.price > 0 THEN m.stock ELSE 0 END)::int AS yespos_stock
       FROM products p
       LEFT JOIN upstream u ON u.yespos_id = p.yespos_id
       LEFT JOIN reserved r ON r.product_id = p.id
+     CROSS JOIN LATERAL (
+       SELECT CASE WHEN p.weight_step_g IS NULL THEN u.units ELSE u.grams END AS stock
+     ) m
      WHERE p.yespos_id IS NOT NULL AND p.archived_at IS NULL
   )`;
 const DIFFERS = `(p.price_uzs <> t.price_uzs OR p.stock_quantity IS DISTINCT FROM t.stock
@@ -129,6 +147,7 @@ async function updateLinked(
     items.map((item) => item.yesposId),
     items.map((item) => item.price),
     items.map((item) => wholeStock(item.stock)),
+    items.map((item) => wholeGrams(item.stock)),
   ];
   const { rows } = await client.query<{ id: string }>(
     `${CHANGED}
@@ -147,7 +166,7 @@ async function updateLinked(
             old_price_uzs = CASE WHEN p.old_price_uzs > t.price_uzs THEN p.old_price_uzs END,
             updated_at = now()
        FROM target t
-      WHERE t.id = p.id AND p.id = ANY($4::uuid[]) AND ${DIFFERS}`,
+      WHERE t.id = p.id AND p.id = ANY($5::uuid[]) AND ${DIFFERS}`,
     [...params, rows.map((row) => row.id)],
   );
   return rowCount ?? 0;
@@ -181,15 +200,18 @@ async function createMissing(
   let created = 0;
   for (let start = 0; start < missing.length; start += INSERT_BATCH) {
     const batch = missing.slice(start, start + INSERT_BATCH);
+    const sales = batch.map(sale);
     // ON CONFLICT: the SKU may already belong to a product an admin typed in by hand.
     const { rowCount } = await client.query(
       `INSERT INTO products (yespos_id, sku, slug, name_uz, name_ru, unit, price_uzs,
-                             stock_quantity, yespos_stock, image_url, category_id)
+                             stock_quantity, yespos_stock, image_url, category_id, weight_step_g)
        SELECT n.yespos_id, n.sku, n.slug, n.name_uz, n.name_ru, n.unit::unit, n.price, n.stock,
-              n.stock, n.image_url, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $11))
+              n.stock, n.image_url, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $11)),
+              n.weight_step_g
          FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
-                     $7::bigint[], $8::int[], $9::text[], $10::text[])
-              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, image_url, category)
+                     $7::bigint[], $8::int[], $9::text[], $10::text[], $12::int[])
+              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, image_url, category,
+                   weight_step_g)
          LEFT JOIN categories c ON c.slug = n.category
        ON CONFLICT DO NOTHING`,
       [
@@ -200,12 +222,13 @@ async function createMissing(
         batch.map((item) => slugFor(item.name, item.yesposId)),
         batch.map((item) => displayName(item.name, 'uz')),
         batch.map((item) => displayName(item.name, 'ru')),
-        batch.map((item) => unitFor(item.name, item.stock)),
+        sales.map(({ unit }) => unit),
         batch.map((item) => item.price),
-        batch.map((item) => wholeStock(item.stock)),
+        sales.map(({ stock }) => stock),
         batch.map((item) => kindPhotoFor(item.name)),
         batch.map((item) => categoryFor(item.name, item.classcode)),
         FALLBACK_CATEGORY,
+        sales.map(({ step }) => step),
       ],
     );
     created += rowCount ?? 0;

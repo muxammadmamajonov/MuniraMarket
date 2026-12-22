@@ -157,7 +157,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
                 data-stock={state.kind}
                 className={`inline-flex min-h-8 items-center rounded-full px-3 text-sm font-semibold ${stockTone}`}
               >
-                {stockLabel(state, dict)}
+                {stockLabel(state, dict, locale)}
               </p>
             </div>
 
@@ -167,6 +167,7 @@ export default async function ProductPage({ params }: PageProps<'/[locale]/p/[sl
                 price_uzs: product.price_uzs,
                 in_stock: product.in_stock,
                 stock_quantity: product.stock_quantity,
+                weight_step_g: product.weight_step_g,
               }}
             />
 

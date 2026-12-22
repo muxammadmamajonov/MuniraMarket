@@ -1,18 +1,19 @@
 'use client';
 
-import type { ProductSummary } from '@muniramarket/contracts';
+import {
+  formatQuantity,
+  isWeighed,
+  maxSaleQuantity,
+  saleStep,
+  stepQuantity,
+  type ProductSummary,
+} from '@muniramarket/contracts';
 import { MoneyText, Price, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import { useCart } from '@/lib/cart';
-import {
-  localizedName,
-  maxQuantityFor,
-  previousPrice,
-  stockLabel,
-  stockState,
-} from '@/lib/catalog';
+import { localizedName, previousPrice, stockLabel, stockState } from '@/lib/catalog';
 import { useSession } from '@/lib/session';
 import { useHaptics } from '@/lib/telegram';
 import { MinusIcon, PlusIcon } from './icons';
@@ -28,8 +29,8 @@ export interface ProductTileProps {
  * Grid card in the large-grocery pattern: the photo (or a tinted placeholder) carries the card, the
  * price comes first and largest under it, then the two-line name. No border or box: the image
  * tile is the shape. The cart control sits on the photo's bottom-right corner: a round "+" until
- * the product is in the cart, then a red - qty + pill across the photo (going down from 1
- * removes the line). It is a sibling of the product link, never inside it. Quantities come from
+ * the product is in the cart, then a red - qty + pill across the photo (going below one step
+ * removes the line). Goods sold by weight step in grams and read as "1,5 kg". It is a sibling of the product link, never inside it. Quantities come from
  * the shared cart, never computed here.
  */
 export function ProductTile({ product }: ProductTileProps) {
@@ -45,7 +46,8 @@ export function ProductTile({ product }: ProductTileProps) {
   const name = localizedName(product, locale);
   const state = stockState(product);
   const old = previousPrice(product);
-  const max = maxQuantityFor(product);
+  const step = saleStep(product);
+  const max = maxSaleQuantity(product);
   const quantity = cart.quantityOf(product.id);
   const error = cart.errorFor(product.id);
   const usable = session.status === 'authenticated' && !cart.waiting;
@@ -107,7 +109,9 @@ export function ProductTile({ product }: ProductTileProps) {
           {name}
         </span>
         {state.kind === 'low' ? (
-          <span className="px-0.5 text-xs font-medium text-warning">{stockLabel(state, dict)}</span>
+          <span className="px-0.5 text-xs font-medium text-warning">
+            {stockLabel(state, dict, locale)}
+          </span>
         ) : null}
       </Link>
 
@@ -127,7 +131,7 @@ export function ProductTile({ product }: ProductTileProps) {
           <button
             type="button"
             disabled={!usable}
-            onClick={() => change(1)}
+            onClick={() => change(step)}
             aria-label={`${dict.product.addToCart}: ${name}`}
             className={`${pop}pointer-events-auto inline-flex size-11 items-center justify-center rounded-full bg-background text-primary shadow-[0_2px_8px_rgb(0_0_0/0.16)] ring-1 ring-black/5 enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:ring-white/10 ${PRESS} ${FOCUS_RING}`}
           >
@@ -143,19 +147,22 @@ export function ProductTile({ product }: ProductTileProps) {
             <button
               type="button"
               disabled={!usable}
-              onClick={() => change(quantity - 1)}
-              aria-label={`${quantity <= 1 ? dict.cart.remove : dict.product.decrease}: ${name}`}
+              onClick={() => change(stepQuantity(quantity, step, -1))}
+              aria-label={`${quantity <= step ? dict.cart.remove : dict.product.decrease}: ${name}`}
               className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 ${PRESS} ${FOCUS_RING}`}
             >
               <MinusIcon width={20} height={20} />
             </button>
-            <output aria-live="polite" className="min-w-0 px-1 text-base font-bold tabular-nums">
-              {quantity}
+            <output
+              aria-live="polite"
+              className="min-w-0 px-1 text-base font-bold whitespace-nowrap tabular-nums"
+            >
+              {formatQuantity(quantity, isWeighed(product), locale)}
             </output>
             <button
               type="button"
               disabled={!usable || quantity >= max}
-              onClick={() => change(quantity + 1)}
+              onClick={() => change(stepQuantity(quantity, step, 1))}
               aria-label={`${dict.product.increase}: ${name}`}
               className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 ${PRESS} ${FOCUS_RING}`}
             >

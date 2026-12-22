@@ -46,6 +46,8 @@ export interface ProductOptions {
   nameRu?: string;
   nameEn?: string;
   unit?: string;
+  /** Sold by weight: stock is grams. */
+  weightStepG?: number | null;
   createdAt?: string;
   description?: string | null;
   brand?: string | null;
@@ -64,9 +66,9 @@ export async function addProduct(
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO products (id, category_id, sku, slug, name_uz, name_ru, description_uz,
                            description_ru, brand, unit, price_uzs, old_price_uzs, stock_quantity,
-                           is_active, image_url, created_at, updated_at, name_en)
+                           is_active, image_url, created_at, updated_at, name_en, weight_step_g)
      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $6, $7, $8::unit, $9, $10, $11, $12, $13,
-             COALESCE($14::timestamptz, now()), now(), $15)
+             COALESCE($14::timestamptz, now()), now(), $15, $16)
      RETURNING id::text AS id`,
     [
       categoryId,
@@ -84,6 +86,7 @@ export async function addProduct(
       options.imageUrl ?? null,
       options.createdAt ?? null,
       options.nameEn ?? null,
+      options.weightStepG ?? null,
     ],
   );
   return rows[0]!.id;

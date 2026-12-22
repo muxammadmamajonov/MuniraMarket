@@ -215,6 +215,19 @@ export function wholeStock(stock: number): number {
   return Math.min(Math.max(Math.floor(stock + 1e-6), 0), MAX_STOCK);
 }
 
+/** POS stock in whole grams, for goods sold by weight (ADR 0020); same tolerance and ceiling. */
+export function wholeGrams(stock: number): number {
+  return Math.min(Math.max(Math.floor(stock * 1000 + 1e-3), 0), MAX_STOCK);
+}
+
+/**
+ * First step for a new product sold by weight: half a kilo for cheap staples (potatoes, onions,
+ * rice), 100 g for the dearer goods people buy a little of (nuts, sweets, cheese, sausage).
+ */
+export function weightStepFor(pricePerKg: number): number {
+  return pricePerKg <= 40_000 ? 500 : 100;
+}
+
 /** `adrenaline-rush-0-449-l-yp2`: readable, and unique through the YesPOS id. */
 export function slugFor(name: string, yesposId: number): string {
   const base = latinKey(name).replaceAll(' ', '-').slice(0, MAX_SLUG_BASE).replace(/-+$/, '');

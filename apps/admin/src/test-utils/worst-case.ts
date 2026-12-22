@@ -21,6 +21,7 @@ export const worstProducts: AdminProduct[] = [
     name_en: LONG_NAME,
     price_uzs: 999_999_999_999,
     old_price_uzs: 1_000_000_000_000,
+    weight_step_g: null,
     stock_quantity: 1_000_000,
   }),
   product({

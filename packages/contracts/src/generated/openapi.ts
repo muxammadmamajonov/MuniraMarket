@@ -1089,6 +1089,8 @@ export interface components {
       /** To Quantity */
       to_quantity: number;
       unit: components['schemas']['Unit'];
+      /** Weighed */
+      weighed: boolean;
     };
     /** AdminOrderDetail */
     AdminOrderDetail: {
@@ -1196,6 +1198,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /** AdminProductPage */
     AdminProductPage: {
@@ -1834,6 +1838,8 @@ export interface components {
       unit: components['schemas']['Unit'];
       /** Unit Price Uzs */
       unit_price_uzs: number;
+      /** Weighed */
+      weighed: boolean;
     };
     /** OrderPage */
     OrderPage: {
@@ -1992,6 +1998,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity?: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g?: number | null;
     };
     /** ProductDetail */
     ProductDetail: {
@@ -2035,6 +2043,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /** ProductPage */
     ProductPage: {
@@ -2094,6 +2104,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity: number | null;
       unit: components['schemas']['Unit'];
+      /** Weight Step G */
+      weight_step_g: number | null;
     };
     /**
      * ProductUpdateRequest
@@ -2134,6 +2146,8 @@ export interface components {
       /** Stock Quantity */
       stock_quantity?: number | null;
       unit?: components['schemas']['Unit'] | null;
+      /** Weight Step G */
+      weight_step_g?: number | null;
     };
     /**
      * ReadinessResponse

@@ -11,6 +11,7 @@ import {
 const line = (priceUzs: number, quantity: number, extra: Partial<LineFacts> = {}): LineFacts => ({
   priceUzs,
   quantity,
+  weighed: false,
   isAvailable: true,
   stockQuantity: null,
   ...extra,

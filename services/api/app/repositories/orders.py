@@ -37,13 +37,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
 
-from sqlalchemy import and_, delete, exists, func, select, text, update
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, select, text, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import AuditActor, AuditEntity, record_audit
-from app.domain.cart import LineFacts
+from app.domain.cart import LineFacts, line_total
 from app.domain.checkout import (
     MAX_OPEN_ORDERS,
     CartEmptyError,
@@ -150,6 +150,8 @@ class OrderItemRecord:
     line_total_uzs: int
     # The quantity ordered, once staff lowered the line (``None``: never adjusted).
     original_quantity: int | None = None
+    # Quantities in grams, unit price per kg (ADR 0020).
+    weighed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +170,7 @@ class AdjustmentRecord:
     marked_out_of_stock: bool
     actor_role: UserRole
     created_at: datetime
+    weighed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,9 +327,23 @@ def line_facts(lines: Sequence[CartLineRecord]) -> list[LineFacts]:
             quantity=line.quantity,
             is_available=line.is_available,
             stock_quantity=line.product.stock_quantity,
+            weighed=line.product.weight_step_g is not None,
         )
         for line in lines
     ]
+
+
+def _message_unit(unit: Unit, weighed: bool) -> str:
+    """The unit a chat message shows after a quantity: goods sold by weight are in grams."""
+    return Unit.G.value if weighed else unit.value
+
+
+def _in_product_measure(quantity: int, weighed: bool) -> ColumnElement[int]:
+    """``quantity`` of an order line in the measure the product is sold in now: a line keeps the
+    measure it was ordered in, and an admin may since have switched the product (ADR 0020)."""
+    if weighed:
+        return case((Product.weight_step_g.is_(None), -(-quantity // 1000)), else_=quantity)
+    return case((Product.weight_step_g.is_not(None), quantity * 1000), else_=quantity)
 
 
 def new_order_number(now: datetime) -> str:
@@ -575,7 +592,13 @@ class SqlAlchemyOrderRepository:
                 .values(
                     original_quantity=func.coalesce(OrderItem.original_quantity, from_quantity),
                     quantity=quantity,
-                    line_total_uzs=OrderItem.unit_price_uzs * quantity,
+                    line_total_uzs=case(
+                        (
+                            OrderItem.weighed,
+                            (OrderItem.unit_price_uzs * quantity + 500).op("/")(1000),
+                        ),
+                        else_=OrderItem.unit_price_uzs * quantity,
+                    ),
                     adjusted_at=func.now(),
                 )
             )
@@ -583,7 +606,15 @@ class SqlAlchemyOrderRepository:
                 await self._session.execute(
                     select(
                         func.coalesce(func.sum(OrderItem.line_total_uzs), 0),
-                        func.coalesce(func.sum(OrderItem.quantity), 0),
+                        func.coalesce(
+                            func.sum(
+                                case(
+                                    (OrderItem.weighed, func.least(OrderItem.quantity, 1)),
+                                    else_=OrderItem.quantity,
+                                )
+                            ),
+                            0,
+                        ),
                     ).where(OrderItem.order_id == order.id)
                 )
             ).one()
@@ -632,7 +663,7 @@ class SqlAlchemyOrderRepository:
             change = {
                 "name_uz": item.name_uz,
                 "name_ru": item.name_ru,
-                "unit": item.unit.value,
+                "unit": _message_unit(item.unit, item.weighed),
                 "from_quantity": from_quantity,
                 "to_quantity": quantity,
             }
@@ -699,7 +730,10 @@ class SqlAlchemyOrderRepository:
             await self._session.execute(
                 update(Product)
                 .where(Product.id == item.product_id, Product.stock_quantity.is_not(None))
-                .values(stock_quantity=Product.stock_quantity + difference)
+                .values(
+                    stock_quantity=Product.stock_quantity
+                    + _in_product_measure(difference, item.weighed)
+                )
             )
 
     async def _enqueue_adjusted(
@@ -845,7 +879,12 @@ class SqlAlchemyOrderRepository:
                         unit=line.product.unit,
                         unit_price_uzs=line.product.price_uzs,
                         quantity=line.quantity,
-                        line_total_uzs=line.product.price_uzs * line.quantity,
+                        line_total_uzs=line_total(
+                            line.product.price_uzs,
+                            line.quantity,
+                            weighed=line.product.weight_step_g is not None,
+                        ),
+                        weighed=line.product.weight_step_g is not None,
                         stock_decremented=line.product.stock_quantity is not None,
                     )
                 )
@@ -892,7 +931,7 @@ class SqlAlchemyOrderRepository:
     async def _restock(self, order_id: uuid.UUID) -> None:
         items = (
             await self._session.execute(
-                select(OrderItem.product_id, OrderItem.quantity).where(
+                select(OrderItem.product_id, OrderItem.quantity, OrderItem.weighed).where(
                     OrderItem.order_id == order_id,
                     OrderItem.product_id.is_not(None),
                     # Only what this order actually took: a product that became tracked after the
@@ -901,16 +940,19 @@ class SqlAlchemyOrderRepository:
                 )
             )
         ).all()
-        quantities: dict[uuid.UUID, int] = {}
-        for product_id, quantity in items:
+        quantities: dict[tuple[uuid.UUID, bool], int] = {}
+        for product_id, quantity, weighed in items:
             if product_id is not None:
-                quantities[product_id] = quantities.get(product_id, 0) + quantity
-        await self._lock_products(list(quantities))
-        for product_id in sorted(quantities):
+                key = (product_id, weighed)
+                quantities[key] = quantities.get(key, 0) + quantity
+        await self._lock_products(list({product_id for product_id, _ in quantities}))
+        for (product_id, weighed), quantity in sorted(quantities.items()):
             await self._session.execute(
                 update(Product)
                 .where(Product.id == product_id, Product.stock_quantity.is_not(None))
-                .values(stock_quantity=Product.stock_quantity + quantities[product_id])
+                .values(
+                    stock_quantity=Product.stock_quantity + _in_product_measure(quantity, weighed)
+                )
             )
 
     async def _record_change(
@@ -1005,6 +1047,7 @@ class SqlAlchemyOrderRepository:
                     OrderItem.name_uz,
                     OrderItem.quantity,
                     OrderItem.unit,
+                    OrderItem.weighed,
                     OrderItem.line_total_uzs,
                 )
                 .where(OrderItem.order_id == order_id)
@@ -1017,7 +1060,7 @@ class SqlAlchemyOrderRepository:
                 {
                     "name_uz": item.name_uz,
                     "quantity": item.quantity,
-                    "unit": item.unit.value,
+                    "unit": _message_unit(item.unit, item.weighed),
                     "line_total_uzs": item.line_total_uzs,
                 }
                 for item in items
@@ -1149,6 +1192,7 @@ class SqlAlchemyOrderRepository:
                     OrderItem.name_ru,
                     OrderItem.name_en,
                     OrderItem.unit,
+                    OrderItem.weighed,
                 )
                 .join(OrderItem, OrderItem.id == OrderItemAdjustment.order_item_id)
                 .where(OrderItemAdjustment.order_id == order_id)
@@ -1183,6 +1227,7 @@ class SqlAlchemyOrderRepository:
                     quantity=item.quantity,
                     line_total_uzs=item.line_total_uzs,
                     original_quantity=item.original_quantity,
+                    weighed=item.weighed,
                 )
                 for item in items
             ),
@@ -1204,6 +1249,7 @@ class SqlAlchemyOrderRepository:
                     name_ru=name_ru,
                     name_en=name_en,
                     unit=unit,
+                    weighed=weighed,
                     from_quantity=adjustment.from_quantity,
                     to_quantity=adjustment.to_quantity,
                     reason=adjustment.reason,
@@ -1211,6 +1257,6 @@ class SqlAlchemyOrderRepository:
                     actor_role=adjustment.actor_role,
                     created_at=adjustment.created_at,
                 )
-                for adjustment, sku, name_uz, name_ru, name_en, unit in adjustments
+                for adjustment, sku, name_uz, name_ru, name_en, unit, weighed in adjustments
             ),
         )

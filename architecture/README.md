@@ -24,3 +24,4 @@ outside this repository.
 | [0017](0017-yandex-go-courier-delivery.md)         | On-demand Yandex Go courier delivery              | accepted           |
 | [0018](0018-stock-shortage-and-safety-stock.md)    | Stock shortages: safety stock, picking fixes      | accepted           |
 | [0019](0019-expand-then-contract-migrations.md)    | Expand-then-contract migrations, readiness probes | accepted           |
+| [0020](0020-goods-sold-by-weight.md)               | Goods sold by weight: grams, price per kg         | accepted           |

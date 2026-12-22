@@ -1,5 +1,6 @@
 'use client';
 
+import { isWeighed } from '@muniramarket/contracts';
 import { EmptyState, ErrorState, Skeleton, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -84,6 +85,11 @@ export function CheckoutView() {
   }, [failure, priceChange]);
 
   const ready = load.kind === 'ready' && load.cart.items.length > 0;
+  const weighedIds = new Set(
+    (load.kind === 'ready' ? load.cart.items : [])
+      .filter((line) => isWeighed(line.product))
+      .map((line) => line.product.id),
+  );
   const total =
     priceChange !== null ? priceChange.to : readyQuote === null ? null : readyQuote.total_uzs;
   const totalText = total === null ? null : formatUZS(total, locale);
@@ -191,6 +197,7 @@ export function CheckoutView() {
           ref={noticeRef}
           failure={failure}
           priceChange={priceChange}
+          weighedIds={weighedIds}
           cooldown={cooldown}
           busy={submitting}
           onRetry={() => void flow.submit()}
