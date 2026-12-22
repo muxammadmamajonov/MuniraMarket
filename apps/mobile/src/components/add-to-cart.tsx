@@ -1,10 +1,14 @@
-import type { ProductSummary } from '@muniramarket/contracts';
-import { Pressable, StyleSheet } from 'react-native';
+import {
+  formatQuantity,
+  isWeighed,
+  maxSaleQuantity,
+  type ProductSummary,
+} from '@muniramarket/contracts';
+import { AccessibilityInfo, Pressable, StyleSheet } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { quantityOf, toCartProduct } from '@/lib/cart';
-import { maxQuantityFor } from '@/lib/catalog';
 import { useCart } from '@/state/cart';
 import { Icon } from './icon';
 import { QuantityStepper } from './quantity-stepper';
@@ -17,7 +21,7 @@ const SIZE = 40;
  */
 export function CardCartControl({ product }: { product: ProductSummary }) {
   const palette = usePalette();
-  const { t, name } = useFormat();
+  const { t, locale, name } = useFormat();
   const { cart, dispatch } = useCart();
   const quantity = quantityOf(cart, product.id);
 
@@ -26,7 +30,11 @@ export function CardCartControl({ product }: { product: ProductSummary }) {
   if (quantity === 0) {
     return (
       <Pressable
-        onPress={() => dispatch({ type: 'add', product: toCartProduct(product) })}
+        onPress={() => {
+          dispatch({ type: 'add', product: toCartProduct(product) });
+          // The button is replaced by the stepper, so say what happened.
+          AccessibilityInfo.announceForAccessibility(t.feedback.addedToCart);
+        }}
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={`${t.product.addToCart}: ${name(product)}`}
@@ -42,8 +50,10 @@ export function CardCartControl({ product }: { product: ProductSummary }) {
 
   return (
     <QuantityStepper
+      name={name(product)}
       quantity={quantity}
-      max={maxQuantityFor(product)}
+      max={maxSaleQuantity(product)}
+      valueText={formatQuantity(quantity, isWeighed(product), locale)}
       height={SIZE}
       // `add` on an existing line also replaces its snapshot with the product shown here, so the
       // reducer clamps against the same stock as the stepper's `max` (the stored snapshot may be

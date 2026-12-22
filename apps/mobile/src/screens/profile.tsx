@@ -63,12 +63,14 @@ export function ProfileScreen() {
         <Row
           first
           icon="globe"
+          role="link"
           label={t.profile.website}
           onPress={() => void open(site)}
           trailing={<Icon name="external" size={18} color={palette.textMuted} />}
         />
         <Row
           icon="receipt"
+          role="link"
           label={t.profile.orders}
           onPress={() => void open(`${site}/orders`)}
           trailing={<Icon name="external" size={18} color={palette.textMuted} />}
@@ -108,7 +110,7 @@ function Row({
   trailing?: React.ReactNode;
   onPress: () => void;
   first?: boolean;
-  role?: 'button' | 'radio';
+  role?: 'button' | 'radio' | 'link';
   selected?: boolean;
 }) {
   const palette = usePalette();

@@ -1,5 +1,6 @@
-import type { ProductUnit } from '@muniramarket/contracts';
+import { formatWeight, type ProductUnit } from '@muniramarket/contracts';
 
+import type { StockState } from '@/lib/catalog';
 import { formatMessage } from '@/lib/format-message';
 import { formatUZS } from '@/lib/format-uzs';
 import { localizedName, type LocalizedNames } from '@/lib/localize';
@@ -15,5 +16,10 @@ export function useFormat() {
     name: (item: LocalizedNames) => localizedName(item, locale),
     unit: (unit: ProductUnit) => t.units[unit],
     message: formatMessage,
+    /** "Only 3 left", or the weight that is left for goods sold by the kilogram. */
+    lowStock: ({ count, weighed }: Extract<StockState, { kind: 'low' }>) =>
+      weighed
+        ? formatMessage(t.product.lowStockWeight, { weight: formatWeight(count, locale) })
+        : formatMessage(t.product.lowStock, { count }),
   };
 }

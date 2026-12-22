@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { usePalette } from '@/hooks/use-palette';
@@ -8,7 +9,7 @@ import { Icon } from './icon';
 
 /**
  * Square photo on a soft tile. The box has a fixed aspect ratio, so nothing moves while the image
- * loads; products without a photo show a basket glyph instead.
+ * loads; products without a photo, or whose photo fails to load, show a basket glyph instead.
  */
 export function PhotoTile({
   url,
@@ -23,12 +24,13 @@ export function PhotoTile({
 }) {
   const palette = usePalette();
   const uri = imageSource(url);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const glyph = size === 'lg' ? 72 : size === 'md' ? 40 : 24;
   return (
     <View style={[styles.tile, { backgroundColor: palette.tile }, style]}>
-      {uri === null ? (
+      {uri === null || uri === failedUri ? (
         <View style={styles.placeholder}>
-          <Icon name="basket" size={glyph} color={palette.border} />
+          <Icon name="basket" size={glyph} color={palette.tileGlyph} />
         </View>
       ) : (
         <Image
@@ -38,6 +40,8 @@ export function PhotoTile({
           transition={150}
           cachePolicy="memory-disk"
           recyclingKey={uri}
+          priority={size === 'lg' ? 'high' : 'normal'}
+          onError={() => setFailedUri(uri)}
           accessibilityIgnoresInvertColors
         />
       )}

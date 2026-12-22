@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useAnnounce } from '@/hooks/use-announce';
 import { usePalette } from '@/hooks/use-palette';
 import { useLocale } from '@/state/locale';
 import { SPACE } from '@/theme';
@@ -10,7 +11,12 @@ export function LoadingState() {
   const palette = usePalette();
   const { t } = useLocale();
   return (
-    <View style={styles.center} accessibilityLabel={t.common.loading}>
+    <View
+      style={styles.center}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t.common.loading}
+    >
       <ActivityIndicator color={palette.brandText} size="large" />
     </View>
   );
@@ -24,6 +30,7 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
       title={t.errors.title}
       text={t.errors.message}
       action={{ title: t.errors.retry, onPress: onRetry }}
+      announce
     />
   );
 }
@@ -33,13 +40,17 @@ export function MessageState({
   title,
   text,
   action,
+  announce = false,
 }: {
   icon: IconName;
   title: string;
   text?: string;
   action?: { title: string; onPress: () => void };
+  /** Read it out when it appears, for a state that replaces what the shopper asked for. */
+  announce?: boolean;
 }) {
   const palette = usePalette();
+  useAnnounce(announce ? (text === undefined ? title : `${title}. ${text}`) : null);
   return (
     <View style={styles.center}>
       <View style={[styles.badge, { backgroundColor: palette.surface }]}>
@@ -89,7 +100,6 @@ const styles = StyleSheet.create({
   },
   action: {
     marginTop: SPACE.md,
-    alignSelf: 'stretch',
     maxWidth: 320,
     width: '100%',
   },

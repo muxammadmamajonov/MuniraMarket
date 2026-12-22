@@ -1,6 +1,7 @@
 import type { ProductSummary } from '@muniramarket/contracts';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
@@ -14,21 +15,30 @@ const NAME_LINE = 18;
 
 /**
  * Grocery card: photo on a soft tile with the cart control, then price (bold, first), a two-line
- * name and the unit / stock line. Fixed heights everywhere so lists never jump.
+ * name and the unit / stock line. Fixed heights everywhere so lists never jump. Memoised: a list
+ * re-renders its rows whenever a page is appended.
  */
-export function ProductCard({ product, width }: { product: ProductSummary; width?: number }) {
+export const ProductCard = memo(function ProductCard({
+  product,
+  width,
+}: {
+  product: ProductSummary;
+  width?: number;
+}) {
   const palette = usePalette();
-  const { t, price, name, unit, message } = useFormat();
+  const { t, price, name, unit, message, lowStock } = useFormat();
   const old = previousPrice(product);
   const stock = stockState(product);
   const title = name(product);
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.5;
 
   const stockLine =
     stock.kind === 'out'
       ? t.product.outOfStock
       : stock.kind === 'low'
-        ? message(t.product.lowStock, { count: stock.count })
+        ? lowStock(stock)
         : `1 ${unit(product.unit)}`;
 
   return (
@@ -37,7 +47,15 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
           feedback (and any size set there) would be lost. */}
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`${title}, ${price(product.price_uzs)}`}
+        // The label replaces the texts below, so it has to carry the old price and the stock too.
+        accessibilityLabel={[
+          title,
+          price(product.price_uzs),
+          old === null ? null : message(t.product.previousPrice, { price: price(old) }),
+          stockLine,
+        ]
+          .filter((part) => part !== null)
+          .join(', ')}
         onPress={() => router.push({ pathname: '/product/[slug]', params: { slug: product.slug } })}
         style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
       >
@@ -47,6 +65,9 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
             <Text
               style={[styles.price, { color: old !== null ? palette.brandText : palette.text }]}
               numberOfLines={1}
+              // A cut price is a wrong price: with large text it shrinks to fit instead.
+              adjustsFontSizeToFit={fontScale > 1}
+              minimumFontScale={0.6}
             >
               {price(product.price_uzs)}
             </Text>
@@ -56,7 +77,14 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
               </Text>
             )}
           </View>
-          <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
+          <Text
+            // Accessibility text sizes: full name, no reserved line (cards stand one per row).
+            style={[
+              styles.name,
+              { color: palette.text, minHeight: largeText ? undefined : NAME_LINE * 2 * fontScale },
+            ]}
+            numberOfLines={largeText ? 4 : 2}
+          >
             {title}
           </Text>
           <Text
@@ -83,7 +111,7 @@ export function ProductCard({ product, width }: { product: ProductSummary; width
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
@@ -113,23 +141,25 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
+    // The old price moves to its own line when both do not fit.
+    flexWrap: 'wrap',
+    columnGap: 6,
   },
   price: {
     fontSize: 17,
+    lineHeight: 22,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
-    flexShrink: 1,
+    maxWidth: '100%',
   },
   old: {
     fontSize: 12,
     textDecorationLine: 'line-through',
-    flexShrink: 1,
+    maxWidth: '100%',
   },
   name: {
     fontSize: 14,
     lineHeight: NAME_LINE,
-    minHeight: NAME_LINE * 2,
   },
   meta: {
     fontSize: 12,

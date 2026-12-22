@@ -1,7 +1,16 @@
-import { Link, Stack, router } from 'expo-router';
+import { formatQuantity, isWeighed, maxSaleQuantity } from '@muniramarket/contracts';
+import { Stack, router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useEffect } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -15,10 +24,10 @@ import {
   cartItemCount,
   cartTotal,
   isLineAvailable,
+  lineTotal,
   toCartProduct,
   type CartLine,
 } from '@/lib/cart';
-import { maxQuantityFor } from '@/lib/catalog';
 import { API_ORIGIN } from '@/lib/config';
 import { websiteLocale } from '@/lib/locale';
 import { useCart } from '@/state/cart';
@@ -66,9 +75,13 @@ export function CartScreen() {
                     onPress={confirmClear}
                     hitSlop={10}
                     accessibilityRole="button"
-                    style={styles.headerButton}
+                    style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <Text style={[styles.headerButtonText, { color: palette.brandText }]}>
+                    <Text
+                      style={[styles.headerButtonText, { color: palette.brandText }]}
+                      // Like the system's own bar buttons, it stops growing with the text size.
+                      maxFontSizeMultiplier={1.2}
+                    >
                       {t.cart.clear}
                     </Text>
                   </Pressable>
@@ -105,7 +118,14 @@ export function CartScreen() {
                     {message(t.cart.items, { count })}
                   </Text>
                 </Text>
-                <Text style={[styles.total, { color: palette.text }]}>{price(total)}</Text>
+                <Text
+                  style={[styles.total, { color: palette.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >
+                  {price(total)}
+                </Text>
               </View>
               <Text style={[styles.note, { color: palette.textMuted }]}>
                 {t.cart.estimate} {t.cart.deliveryNote}
@@ -128,11 +148,22 @@ export function CartScreen() {
 
 function CartRow({ line }: { line: CartLine }) {
   const palette = usePalette();
-  const { t, price, name, unit } = useFormat();
+  const { t, locale, price, name, unit } = useFormat();
   const { dispatch } = useCart();
   const { product, quantity } = line;
   const available = isLineAvailable(line);
   const title = name(product);
+  const { fontScale } = useWindowDimensions();
+
+  const open = () => router.push({ pathname: '/product/[slug]', params: { slug: product.slug } });
+  const remove = () => {
+    const drop = () => dispatch({ type: 'remove', productId: product.id });
+    if (!available) return drop();
+    Alert.alert(title, undefined, [
+      { text: t.cart.cancel, style: 'cancel' },
+      { text: t.cart.remove, style: 'destructive', onPress: drop },
+    ]);
+  };
 
   // Re-read the product so the line's price and stock are current. A product that is gone (404)
   // is marked unavailable rather than silently removed.
@@ -148,48 +179,57 @@ function CartRow({ line }: { line: CartLine }) {
 
   return (
     <View style={styles.row}>
-      <Link href={{ pathname: '/product/[slug]', params: { slug: product.slug } }} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel={title} style={styles.thumb}>
-          <PhotoTile url={product.image_url} size="sm" style={!available && styles.dimmed} />
-        </Pressable>
-      </Link>
+      {/* The name beside it is the same link, so screen readers skip the photo. */}
+      <Pressable
+        onPress={open}
+        accessible={false}
+        style={({ pressed }) => [styles.thumb, { opacity: pressed ? 0.8 : 1 }]}
+      >
+        <PhotoTile url={product.image_url} size="sm" style={!available && styles.dimmed} />
+      </Pressable>
       <View style={styles.rowBody}>
-        <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
-          {title}
-        </Text>
-        <Text style={[styles.unitPrice, { color: palette.textMuted }]} numberOfLines={1}>
-          {price(product.price_uzs)} / {unit(product.unit)}
-        </Text>
+        <View style={styles.rowHeader}>
+          <Pressable
+            onPress={open}
+            accessibilityRole="link"
+            style={({ pressed }) => [styles.title, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.name, { color: palette.text }]} numberOfLines={3}>
+              {title}
+            </Text>
+            <Text style={[styles.unitPrice, { color: palette.textMuted }]}>
+              {price(product.price_uzs)} / {unit(product.unit)}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={remove}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.cart.remove}: ${title}`}
+            style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Icon name="trash" size={20} color={palette.textMuted} />
+          </Pressable>
+        </View>
         {available ? (
           <View style={styles.rowFooter}>
-            <View style={styles.stepper}>
+            {/* Wide enough for "10,5 kg" between the buttons, also with larger text. */}
+            <View style={{ width: 140 + 50 * Math.max(0, Math.min(fontScale, 2) - 1) }}>
               <QuantityStepper
+                name={title}
                 quantity={quantity}
-                max={maxQuantityFor(product)}
+                max={maxSaleQuantity(product)}
+                valueText={formatQuantity(quantity, isWeighed(product), locale)}
                 height={40}
                 onIncrement={() => dispatch({ type: 'increment', productId: product.id })}
                 onDecrement={() => dispatch({ type: 'decrement', productId: product.id })}
               />
             </View>
-            <Text style={[styles.lineTotal, { color: palette.text }]} numberOfLines={1}>
-              {price(product.price_uzs * quantity)}
+            <Text style={[styles.lineTotal, { color: palette.text }]}>
+              {price(lineTotal(line))}
             </Text>
           </View>
         ) : (
-          <View style={styles.rowFooter}>
-            <Text style={[styles.unavailable, { color: palette.danger }]}>
-              {t.cart.unavailable}
-            </Text>
-            <Pressable
-              onPress={() => dispatch({ type: 'remove', productId: product.id })}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.cart.remove}: ${title}`}
-              style={styles.remove}
-            >
-              <Icon name="trash" size={20} color={palette.textMuted} />
-            </Pressable>
-          </View>
+          <Text style={[styles.unavailable, { color: palette.danger }]}>{t.cart.unavailable}</Text>
         )}
       </View>
     </View>
@@ -228,6 +268,15 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  rowHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  title: {
+    flex: 1,
+    minHeight: 44,
+    gap: 2,
+  },
   name: {
     fontSize: 15,
     lineHeight: 19,
@@ -241,25 +290,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // With large text the line total moves below the stepper instead of being cut.
+    flexWrap: 'wrap',
     gap: SPACE.sm,
-  },
-  stepper: {
-    width: 124,
   },
   lineTotal: {
     fontSize: 16,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
-    flexShrink: 1,
   },
   unavailable: {
     fontSize: 14,
     fontWeight: '600',
-    flex: 1,
   },
   remove: {
     width: 44,
     height: 44,
+    // The glyph lines up with the first text line and the right edge; the target stays 44pt.
+    marginTop: -12,
+    marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -274,17 +323,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: SPACE.md,
+    flexWrap: 'wrap',
+    columnGap: SPACE.md,
   },
   totalLabel: {
     fontSize: 17,
     fontWeight: '700',
-    flexShrink: 1,
   },
   total: {
     fontSize: 22,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
+    maxWidth: '100%',
   },
   note: {
     fontSize: 13,

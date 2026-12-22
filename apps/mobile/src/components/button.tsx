@@ -44,7 +44,7 @@ export function Button({
       ) : (
         <>
           {icon !== undefined && <Icon name={icon} size={20} color={foreground} />}
-          <Text style={[styles.title, { color: foreground }]} numberOfLines={1}>
+          <Text style={[styles.title, { color: foreground }]} numberOfLines={2}>
             {title}
           </Text>
         </>
@@ -59,6 +59,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     borderCurve: 'continuous',
     paddingHorizontal: 20,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -67,5 +68,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
   },
 });

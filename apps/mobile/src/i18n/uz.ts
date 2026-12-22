@@ -41,6 +41,7 @@ export const uz = {
     sku: 'Artikul',
     notFound: 'Mahsulot topilmadi yoki sotuvdan olingan',
     previousPrice: 'Avvalgi narx {price}',
+    lowStockWeight: 'Faqat {weight} qoldi',
   },
   cart: {
     title: 'Savat',
@@ -88,5 +89,10 @@ export const uz = {
   common: {
     loading: 'Yuklanmoqda…',
     back: 'Orqaga',
+  },
+  feedback: {
+    addedToCart: 'Savatga qo‘shildi',
+    noneInStock: 'Bu yerda hozir mavjud mahsulot yo‘q',
+    showAll: 'Hammasini ko‘rsatish',
   },
 };

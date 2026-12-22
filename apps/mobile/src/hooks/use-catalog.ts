@@ -57,7 +57,16 @@ export function useProductList(filter: ProductListFilter, enabled = true) {
     }
   }
   const total = query.data?.pages[0]?.total ?? null;
-  return { ...query, items, total };
+  /**
+   * For the list's `onEndReached`. After a failed page only the retry button asks again: the
+   * button changes the list height, which fires `onEndReached` and would repeat the request forever.
+   */
+  const loadMore = () => {
+    if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError) {
+      void query.fetchNextPage();
+    }
+  };
+  return { ...query, items, total, loadMore };
 }
 
 export function useProduct(slug: string) {

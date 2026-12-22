@@ -7,22 +7,28 @@ import { Icon } from './icon';
 /**
  * "− qty +" control. `height` keeps it aligned with whatever it replaces (the round "+" button on
  * cards, the full-width button on the product page), so swapping the two never shifts layout.
+ *
+ * For VoiceOver and TalkBack it is one adjustable element ("Apples, 1,5 kg", swipe up or down to
+ * change), not two nameless buttons and a number.
  */
 export function QuantityStepper({
+  name,
   quantity,
   max,
   onIncrement,
   onDecrement,
   height = 44,
-  label,
+  valueText,
 }: {
+  /** What is being counted, for screen readers. */
+  name: string;
   quantity: number;
   max: number;
   onIncrement: () => void;
   onDecrement: () => void;
   height?: number;
-  /** Text after the number, e.g. the unit ("2 kg"). */
-  label?: string;
+  /** How the quantity reads, e.g. "1,5 kg". Default: the number. */
+  valueText?: string;
 }) {
   const palette = usePalette();
   const { t } = useLocale();
@@ -30,8 +36,11 @@ export function QuantityStepper({
   return (
     <View
       style={[styles.row, { height, borderRadius: height / 2, backgroundColor: palette.brand }]}
+      accessible
       accessibilityRole="adjustable"
-      accessibilityValue={{ min: 0, max, now: quantity }}
+      accessibilityLabel={name}
+      // Always text: with only min / max / now, iOS reads the quantity as a percentage.
+      accessibilityValue={{ min: 0, max, now: quantity, text: valueText ?? String(quantity) }}
       accessibilityActions={[
         { name: 'increment', label: t.product.increase },
         { name: 'decrement', label: t.product.decrease },
@@ -44,7 +53,6 @@ export function QuantityStepper({
       <Pressable
         onPress={onDecrement}
         hitSlop={8}
-        accessibilityLabel={t.product.decrease}
         style={({ pressed }) => [styles.button, { width: height, opacity: pressed ? 0.6 : 1 }]}
       >
         <Icon name="minus" size={18} color={palette.onBrand} />
@@ -54,13 +62,12 @@ export function QuantityStepper({
         numberOfLines={1}
         adjustsFontSizeToFit
       >
-        {label === undefined ? quantity : `${quantity} ${label}`}
+        {valueText ?? quantity}
       </Text>
       <Pressable
         onPress={onIncrement}
         disabled={atMax}
         hitSlop={8}
-        accessibilityLabel={t.product.increase}
         style={({ pressed }) => [
           styles.button,
           { width: height, opacity: atMax ? 0.4 : pressed ? 0.6 : 1 },
@@ -76,8 +83,8 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    overflow: 'hidden',
     borderCurve: 'continuous',
+    // No `overflow: hidden`: it would also cut off the buttons' hitSlop, leaving 40pt targets.
   },
   button: {
     alignSelf: 'stretch',

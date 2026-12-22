@@ -1,20 +1,25 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { ProductGrid } from '@/components/product-grid';
-import { ErrorState, LoadingState, MessageState } from '@/components/screen-state';
+import { ProductGrid, ProductGridSkeleton } from '@/components/product-grid';
+import { ErrorState, MessageState } from '@/components/screen-state';
+import { useAnnounce } from '@/hooks/use-announce';
 import { useProductList } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { RADIUS, SPACE, TAP } from '@/theme';
 
 const MIN_QUERY_LENGTH = 2;
+/** The API refuses longer queries, which would look like a connection error. */
+const MAX_QUERY_LENGTH = 100;
 const DEBOUNCE_MS = 350;
 
 export function SearchScreen() {
   const palette = usePalette();
   const { t, message } = useFormat();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
 
@@ -25,6 +30,11 @@ export function SearchScreen() {
 
   const ready = query.length >= MIN_QUERY_LENGTH;
   const list = useProductList({ q: query }, ready);
+  const count =
+    ready && list.total !== null && list.total > 0
+      ? message(t.catalog.count, { count: list.total })
+      : null;
+  useAnnounce(count);
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -32,12 +42,15 @@ export function SearchScreen() {
         <View style={[styles.input, { backgroundColor: palette.surface }]}>
           <Icon name="search" size={20} color={palette.textMuted} />
           <TextInput
-            value={text}
+            ref={input}
+            // No `value`: React would write an older text back while the shopper types fast, and
+            // the letters after the first one got lost. `text` only follows the field.
             onChangeText={setText}
             onSubmitEditing={() => setQuery(text.trim())}
             placeholder={t.search.placeholder}
             placeholderTextColor={palette.textMuted}
             autoFocus
+            maxLength={MAX_QUERY_LENGTH}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
@@ -49,6 +62,7 @@ export function SearchScreen() {
           {text !== '' && (
             <Pressable
               onPress={() => {
+                input.current?.clear();
                 setText('');
                 setQuery('');
               }}
@@ -65,21 +79,41 @@ export function SearchScreen() {
         <ProductGrid
           items={list.items}
           loadingMore={list.isFetchingNextPage}
-          onEndReached={() => {
-            if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-          }}
+          loadMoreFailed={list.isFetchNextPageError}
+          onRetryMore={() => void list.fetchNextPage()}
+          onEndReached={list.loadMore}
+          header={
+            count === null ? undefined : (
+              <Text style={[styles.count, { color: palette.textMuted }]}>{count}</Text>
+            )
+          }
           empty={
             list.isPending ? (
-              <LoadingState />
-            ) : list.isError ? (
-              <ErrorState onRetry={() => void list.refetch()} />
+              <ProductGridSkeleton />
             ) : (
-              <MessageState icon="search" title={message(t.search.empty, { query })} />
+              // Not stretched to the screen height: centred, it would sit behind the keyboard.
+              <View>
+                {list.isError ? (
+                  <ErrorState onRetry={() => void list.refetch()} />
+                ) : (
+                  <MessageState
+                    icon="search"
+                    title={message(t.search.empty, { query })}
+                    action={{
+                      title: t.cart.goToCatalog,
+                      onPress: () => router.navigate('/catalog'),
+                    }}
+                    announce
+                  />
+                )}
+              </View>
             )
           }
         />
       ) : (
-        <MessageState icon="search" title={t.search.hint} />
+        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+          <MessageState icon="search" title={t.search.hint} />
+        </ScrollView>
       )}
     </View>
   );
@@ -101,6 +135,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACE.sm,
     paddingHorizontal: SPACE.md,
+  },
+  count: {
+    fontSize: 13,
   },
   field: {
     flex: 1,

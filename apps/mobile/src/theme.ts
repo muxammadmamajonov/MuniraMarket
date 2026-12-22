@@ -8,6 +8,8 @@ export interface Palette {
   surface: string;
   /** Soft tile behind product and category photos. */
   tile: string;
+  /** Basket glyph on `tile` when there is no photo. */
+  tileGlyph: string;
   text: string;
   textMuted: string;
   border: string;
@@ -29,6 +31,7 @@ export const PALETTES: Record<'light' | 'dark', Palette> = {
     background: '#ffffff',
     surface: '#f4f4f6',
     tile: '#f3f1ee',
+    tileGlyph: '#aca69c',
     text: '#16161a',
     textMuted: '#6b6b76',
     border: '#e4e4e9',
@@ -44,6 +47,7 @@ export const PALETTES: Record<'light' | 'dark', Palette> = {
     background: '#0f0f11',
     surface: '#1c1c20',
     tile: '#25252a',
+    tileGlyph: '#6a6a74',
     text: '#f4f4f6',
     textMuted: '#a3a3ad',
     border: '#2e2e34',

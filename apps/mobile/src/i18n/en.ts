@@ -43,6 +43,7 @@ export const en: Dictionary = {
     sku: 'SKU',
     notFound: 'This product was not found or is no longer sold',
     previousPrice: 'Was {price}',
+    lowStockWeight: 'Only {weight} left',
   },
   cart: {
     title: 'Cart',
@@ -90,5 +91,10 @@ export const en: Dictionary = {
   common: {
     loading: 'Loading…',
     back: 'Back',
+  },
+  feedback: {
+    addedToCart: 'Added to cart',
+    noneInStock: 'Nothing here is in stock right now',
+    showAll: 'Show all products',
   },
 };

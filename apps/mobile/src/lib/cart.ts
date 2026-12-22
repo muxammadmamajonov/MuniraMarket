@@ -1,5 +1,15 @@
-import { isProductUnit, type ProductSummary, type ProductUnit } from '@muniramarket/contracts';
-import { MAX_LINE_QUANTITY, maxQuantityFor } from './catalog';
+import {
+  MAX_LINE_QUANTITY,
+  MAX_LINE_WEIGHT_G,
+  isProductUnit,
+  isWeighed,
+  maxSaleQuantity,
+  salePrice,
+  saleStep,
+  stepQuantity,
+  type ProductSummary,
+  type ProductUnit,
+} from '@muniramarket/contracts';
 
 /**
  * The phase-1 cart lives on the device only (no account, no server cart). Each line keeps a
@@ -16,6 +26,8 @@ export interface CartProduct {
   name_en?: string | null | undefined;
   price_uzs: number;
   unit: ProductUnit;
+  /** Sold by weight in steps of this many grams: quantity and stock are grams, price per kg. */
+  weight_step_g: number | null;
   image_url: string | null;
   stock_quantity: number | null;
   in_stock: boolean;
@@ -23,6 +35,7 @@ export interface CartProduct {
 
 export interface CartLine {
   product: CartProduct;
+  /** Pieces, or grams for goods sold by weight. */
   quantity: number;
 }
 
@@ -56,6 +69,7 @@ export function toCartProduct(product: ProductSummary & { name_en?: string | nul
     name_en: product.name_en ?? null,
     price_uzs: product.price_uzs,
     unit: product.unit,
+    weight_step_g: product.weight_step_g ?? null,
     image_url: product.image_url,
     stock_quantity: product.stock_quantity,
     in_stock: product.in_stock,
@@ -67,7 +81,20 @@ function sameProduct(a: CartProduct, b: CartProduct): boolean {
 }
 
 function clamp(quantity: number, product: CartProduct): number {
-  return Math.max(0, Math.min(Math.trunc(quantity), maxQuantityFor(product)));
+  return Math.max(0, Math.min(Math.trunc(quantity), maxSaleQuantity(product)));
+}
+
+/**
+ * The line's quantity in the measure `next` is sold in. The shop can move a product to or from
+ * sale by weight while it sits in a saved cart: 2 (kg) becomes 2000 (g), not two grams.
+ */
+function quantityFor(line: CartLine, next: CartProduct): number {
+  if (isWeighed(line.product) === isWeighed(next)) return line.quantity;
+  return isWeighed(next) ? line.quantity * 1000 : Math.ceil(line.quantity / 1000);
+}
+
+function next(line: CartLine, product: CartProduct, direction: 1 | -1): number {
+  return stepQuantity(quantityFor(line, product), saleStep(product), direction);
 }
 
 function updateLine(
@@ -94,22 +121,27 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       const existing = state.lines.find((line) => line.product.id === action.product.id);
       if (existing === undefined) {
         if (!action.product.in_stock) return state;
-        return { lines: [...state.lines, { product: action.product, quantity: 1 }] };
+        return {
+          lines: [...state.lines, { product: action.product, quantity: saleStep(action.product) }],
+        };
       }
       return updateLine(state, action.product.id, (line) => ({
         product: action.product,
-        quantity: Math.max(1, clamp(line.quantity + 1, action.product)),
+        quantity: Math.max(
+          saleStep(action.product),
+          clamp(next(line, action.product, 1), action.product),
+        ),
       }));
     }
     case 'increment':
       return updateLine(state, action.productId, (line) => ({
         ...line,
-        quantity: Math.max(line.quantity, clamp(line.quantity + 1, line.product)),
+        quantity: Math.max(line.quantity, clamp(next(line, line.product, 1), line.product)),
       }));
     case 'decrement':
       return updateLine(state, action.productId, (line) => ({
         ...line,
-        quantity: line.quantity - 1,
+        quantity: next(line, line.product, -1),
       }));
     case 'setQuantity':
       if (!Number.isFinite(action.quantity)) return state;
@@ -121,10 +153,14 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return updateLine(state, action.productId, () => null);
     case 'refresh':
       // New price / stock from the API. The line stays even when the product ran out, so the
-      // shopper sees what happened; the quantity is lowered to the new stock, never below 1.
+      // shopper sees what happened; the quantity is lowered to the new stock, never below one
+      // step.
       return updateLine(state, action.product.id, (line) => {
         const product = sameProduct(line.product, action.product) ? line.product : action.product;
-        return { product, quantity: Math.max(1, clamp(line.quantity, product)) };
+        return {
+          product,
+          quantity: Math.max(saleStep(product), clamp(quantityFor(line, product), product)),
+        };
       });
     case 'markUnavailable':
       return updateLine(state, action.productId, (line) =>
@@ -148,15 +184,24 @@ export function isLineAvailable(line: CartLine): boolean {
   return line.product.in_stock;
 }
 
-/** Number of units in purchasable lines (tab badge). */
+/** Items in purchasable lines (tab badge): pieces, a line sold by weight being one item. */
 export function cartItemCount(state: CartState): number {
-  return state.lines.reduce((sum, line) => (isLineAvailable(line) ? sum + line.quantity : sum), 0);
+  return state.lines.reduce(
+    (sum, line) =>
+      isLineAvailable(line) ? sum + (isWeighed(line.product) ? 1 : line.quantity) : sum,
+    0,
+  );
+}
+
+/** Estimated price of one line, in whole so'm. */
+export function lineTotal({ product, quantity }: CartLine): number {
+  return salePrice(product.price_uzs, quantity, isWeighed(product));
 }
 
 /** Estimated total of purchasable lines, in whole so'm. */
 export function cartTotal(state: CartState): number {
   return state.lines.reduce(
-    (sum, line) => (isLineAvailable(line) ? sum + line.product.price_uzs * line.quantity : sum),
+    (sum, line) => (isLineAvailable(line) ? sum + lineTotal(line) : sum),
     0,
   );
 }
@@ -172,7 +217,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseProduct(value: unknown): CartProduct | null {
   if (!isRecord(value)) return null;
   const { id, slug, name_uz, name_ru, name_en, price_uzs, unit, image_url } = value;
-  const { stock_quantity, in_stock } = value;
+  const { stock_quantity, in_stock, weight_step_g } = value;
   if (typeof id !== 'string' || id === '' || typeof slug !== 'string' || slug === '') return null;
   if (typeof name_uz !== 'string' || typeof name_ru !== 'string') return null;
   if (typeof price_uzs !== 'number' || !Number.isSafeInteger(price_uzs) || price_uzs < 0) {
@@ -192,6 +237,11 @@ function parseProduct(value: unknown): CartProduct | null {
     name_en: typeof name_en === 'string' ? name_en : null,
     price_uzs,
     unit,
+    // Absent in carts saved before goods were sold by weight.
+    weight_step_g:
+      typeof weight_step_g === 'number' && Number.isInteger(weight_step_g) && weight_step_g > 0
+        ? weight_step_g
+        : null,
     image_url,
     stock_quantity,
     in_stock,
@@ -200,7 +250,7 @@ function parseProduct(value: unknown): CartProduct | null {
 
 /**
  * Reads a persisted cart. Anything unreadable (corrupt JSON, other version) gives an empty cart;
- * individual malformed lines and duplicates are dropped, quantities are clamped to 1..99.
+ * individual malformed lines and duplicates are dropped, quantities are capped per line.
  */
 export function parseCart(raw: string | null): CartState {
   if (raw === null) return EMPTY_CART;
@@ -222,7 +272,8 @@ export function parseCart(raw: string | null): CartState {
     if (product === null || seen.has(product.id)) continue;
     if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity < 1) continue;
     seen.add(product.id);
-    lines.push({ product, quantity: Math.min(Math.trunc(quantity), MAX_LINE_QUANTITY) });
+    const cap = isWeighed(product) ? MAX_LINE_WEIGHT_G : MAX_LINE_QUANTITY;
+    lines.push({ product, quantity: Math.min(Math.trunc(quantity), cap) });
   }
   return { lines };
 }

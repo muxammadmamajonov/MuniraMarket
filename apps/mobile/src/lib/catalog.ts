@@ -1,4 +1,10 @@
-import type { CategoryNode, ProductSort, ProductSummary } from '@muniramarket/contracts';
+import {
+  isWeighed,
+  saleStep,
+  type CategoryNode,
+  type ProductSort,
+  type ProductSummary,
+} from '@muniramarket/contracts';
 
 /** Products per page in listings. The API allows at most 48. */
 export const PAGE_SIZE = 24;
@@ -39,27 +45,24 @@ export function findCategoryPath(
   return null;
 }
 
-export type StockState = { kind: 'out' } | { kind: 'low'; count: number } | { kind: 'in' };
+export type StockState =
+  | { kind: 'out' }
+  /** `count` pieces, or grams when `weighed`. */
+  | { kind: 'low'; count: number; weighed: boolean }
+  | { kind: 'in' };
 
-/** Below this many units a tracked product is flagged "only N left" (same as the web). */
+/** At or below this many units (steps, for goods sold by weight) a tracked product is flagged "only N left" (same as the web). */
 const LOW_STOCK_THRESHOLD = 5;
 
 export function stockState(
-  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity'>,
+  product: Pick<ProductSummary, 'in_stock' | 'stock_quantity' | 'weight_step_g'>,
 ): StockState {
   if (!product.in_stock) return { kind: 'out' };
   const quantity = product.stock_quantity;
-  if (quantity !== null && quantity <= LOW_STOCK_THRESHOLD) return { kind: 'low', count: quantity };
+  if (quantity !== null && quantity <= LOW_STOCK_THRESHOLD * saleStep(product)) {
+    return { kind: 'low', count: quantity, weighed: isWeighed(product) };
+  }
   return { kind: 'in' };
-}
-
-/** Per-line cap of the storefront cart. */
-export const MAX_LINE_QUANTITY = 99;
-
-/** Largest quantity the stepper offers: the 99-per-line cap, or the tracked stock if lower. */
-export function maxQuantityFor(product: Pick<ProductSummary, 'stock_quantity'>): number {
-  const stock = product.stock_quantity;
-  return stock === null ? MAX_LINE_QUANTITY : Math.max(1, Math.min(MAX_LINE_QUANTITY, stock));
 }
 
 /** The previous price, only when it is really higher than today's. */

@@ -1,19 +1,35 @@
-import type { ProductDetail } from '@muniramarket/contracts';
-import { Link, Stack } from 'expo-router';
+import {
+  formatWeight,
+  isWeighed,
+  maxSaleQuantity,
+  quickWeights,
+  type ProductDetail,
+} from '@muniramarket/contracts';
+import { Link, Stack, router } from 'expo-router';
 import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { PhotoTile } from '@/components/photo-tile';
+import { QuickWeights } from '@/components/quick-weights';
 import { QuantityStepper } from '@/components/quantity-stepper';
-import { ErrorState, LoadingState, MessageState } from '@/components/screen-state';
+import { ErrorState, MessageState } from '@/components/screen-state';
+import { ProductPageSkeleton } from '@/components/skeleton';
 import { useProduct } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
-import { quantityOf, toCartProduct } from '@/lib/cart';
-import { maxQuantityFor, previousPrice, stockState } from '@/lib/catalog';
+import { lineTotal, toCartProduct } from '@/lib/cart';
+import { previousPrice, stockState } from '@/lib/catalog';
 import { localizedDescription } from '@/lib/localize';
 import { useCart } from '@/state/cart';
 import { RADIUS, SPACE, TAP } from '@/theme';
@@ -22,33 +38,63 @@ export function ProductScreen({ slug }: { slug: string }) {
   const product = useProduct(slug);
   const { t } = useFormat();
 
-  if (product.isPending) return <LoadingState />;
-  if (product.isError) return <ErrorState onRetry={() => void product.refetch()} />;
-  if (product.data === null) return <MessageState icon="basket" title={t.product.notFound} />;
+  // `data` first: a failed background refetch sets `isError` too, and must not replace the page.
+  if (product.data === undefined) {
+    if (product.isError) return <ErrorState onRetry={() => void product.refetch()} />;
+    return (
+      <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+        <ProductPageSkeleton />
+      </ScrollView>
+    );
+  }
+  if (product.data === null) {
+    return (
+      <MessageState
+        icon="basket"
+        title={t.product.notFound}
+        action={{ title: t.cart.goToCatalog, onPress: () => router.navigate('/catalog') }}
+        announce
+      />
+    );
+  }
   return <ProductView product={product.data} />;
 }
 
 function ProductView({ product }: { product: ProductDetail }) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
-  const { t, locale, price, name, unit, message } = useFormat();
+  const { t, locale, price, name, unit, message, lowStock } = useFormat();
+  const { fontScale } = useWindowDimensions();
   const { cart, dispatch } = useCart();
-  const quantity = quantityOf(cart, product.id);
+  const line = cart.lines.find((entry) => entry.product.id === product.id);
+  const quantity = line?.quantity ?? 0;
+  const weights = product.in_stock ? quickWeights(product) : [];
   const old = previousPrice(product);
   const stock = stockState(product);
   const description = localizedDescription(product, locale);
   const title = name(product);
+  const detailRow = useDetailRowStyle();
 
   // Keep a cart line's price and stock in step with what this page shows.
   useEffect(() => {
     dispatch({ type: 'refresh', product: toCartProduct(product) });
   }, [dispatch, product]);
 
+  const add = () => {
+    dispatch({ type: 'add', product: toCartProduct(product) });
+    // The button is replaced by the stepper, so say what happened.
+    AccessibilityInfo.announceForAccessibility(t.feedback.addedToCart);
+  };
+  const setWeight = (grams: number) => {
+    if (line === undefined) add();
+    dispatch({ type: 'setQuantity', productId: product.id, quantity: grams });
+  };
+
   const stockText =
     stock.kind === 'out'
       ? t.product.outOfStock
       : stock.kind === 'low'
-        ? message(t.product.lowStock, { count: stock.count })
+        ? lowStock(stock)
         : t.product.inStock;
   const stockColor =
     stock.kind === 'out'
@@ -96,13 +142,13 @@ function ProductView({ product }: { product: ProductDetail }) {
             href={{ pathname: '/category/[slug]', params: { slug: product.category.slug } }}
             asChild
           >
-            <Pressable accessibilityRole="link" style={styles.detailRow}>
+            <Pressable accessibilityRole="link" style={detailRow.row}>
               <Text style={[styles.detailLabel, { color: palette.textMuted }]}>
                 {t.product.category}
               </Text>
               <Text
-                style={[styles.detailValue, styles.link, { color: palette.brandText }]}
-                numberOfLines={1}
+                style={[detailRow.value, styles.link, { color: palette.brandText }]}
+                numberOfLines={2}
               >
                 {name(product.category)}
               </Text>
@@ -135,21 +181,42 @@ function ProductView({ product }: { product: ProductDetail }) {
           },
         ]}
       >
-        {quantity > 0 ? (
-          <QuantityStepper
-            quantity={quantity}
-            max={maxQuantityFor(product)}
-            height={TAP + 4}
-            label={unit(product.unit)}
-            onIncrement={() => dispatch({ type: 'increment', productId: product.id })}
-            onDecrement={() => dispatch({ type: 'decrement', productId: product.id })}
-          />
+        {weights.length > 0 && (
+          <QuickWeights weights={weights} selected={quantity} onSelect={setWeight} />
+        )}
+        {line !== undefined ? (
+          <View style={[styles.inCart, fontScale > 1.5 && styles.inCartStacked]}>
+            <View style={fontScale > 1.5 ? undefined : styles.stepper}>
+              <QuantityStepper
+                name={title}
+                quantity={quantity}
+                max={maxSaleQuantity(product)}
+                height={TAP + 4}
+                valueText={
+                  isWeighed(product)
+                    ? formatWeight(quantity, locale)
+                    : `${quantity} ${unit(product.unit)}`
+                }
+                onIncrement={() => dispatch({ type: 'increment', productId: product.id })}
+                onDecrement={() => dispatch({ type: 'decrement', productId: product.id })}
+              />
+            </View>
+            <Text
+              style={[styles.lineTotal, { color: palette.text }]}
+              accessibilityLabel={`${t.cart.total}: ${price(lineTotal(line))}`}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+            >
+              {price(lineTotal(line))}
+            </Text>
+          </View>
         ) : (
           <Button
             title={product.in_stock ? t.product.addToCart : t.product.outOfStock}
             icon={product.in_stock ? 'cart' : undefined}
             disabled={!product.in_stock}
-            onPress={() => dispatch({ type: 'add', product: toCartProduct(product) })}
+            onPress={add}
           />
         )}
       </View>
@@ -157,12 +224,23 @@ function ProductView({ product }: { product: ProductDetail }) {
   );
 }
 
+/** Label and value side by side; one above the other when the text is too large for that. */
+function useDetailRowStyle() {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
+  return {
+    row: stacked ? styles.detailRowStacked : styles.detailRow,
+    value: stacked ? styles.detailValueStacked : styles.detailValue,
+  };
+}
+
 function DetailRow({ label, value }: { label: string; value: string }) {
   const palette = usePalette();
+  const detailRow = useDetailRowStyle();
   return (
-    <View style={styles.detailRow} accessible>
+    <View style={detailRow.row} accessible>
       <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{label}</Text>
-      <Text style={[styles.detailValue, { color: palette.text }]} numberOfLines={2} selectable>
+      <Text style={[detailRow.value, { color: palette.text }]} numberOfLines={2} selectable>
         {value}
       </Text>
     </View>
@@ -239,14 +317,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACE.md,
   },
+  detailRowStacked: {
+    minHeight: TAP,
+    justifyContent: 'center',
+    gap: SPACE.xs,
+    paddingVertical: SPACE.sm,
+  },
   detailLabel: {
     fontSize: 15,
-    width: 110,
+    flexShrink: 0,
   },
   detailValue: {
     flex: 1,
     fontSize: 15,
     textAlign: 'right',
+  },
+  detailValueStacked: {
+    fontSize: 15,
   },
   link: {
     fontWeight: '600',
@@ -266,5 +353,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.md,
     borderTopWidth: StyleSheet.hairlineWidth,
+    gap: SPACE.md,
+  },
+  inCart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.lg,
+  },
+  inCartStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: SPACE.sm,
+  },
+  stepper: {
+    flex: 1,
+  },
+  lineTotal: {
+    fontSize: 20,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
 });

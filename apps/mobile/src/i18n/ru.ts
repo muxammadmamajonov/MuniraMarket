@@ -43,6 +43,7 @@ export const ru: Dictionary = {
     sku: 'Артикул',
     notFound: 'Товар не найден или снят с продажи',
     previousPrice: 'Старая цена {price}',
+    lowStockWeight: 'Осталось всего {weight}',
   },
   cart: {
     title: 'Корзина',
@@ -90,5 +91,10 @@ export const ru: Dictionary = {
   common: {
     loading: 'Загрузка…',
     back: 'Назад',
+  },
+  feedback: {
+    addedToCart: 'Добавлено в корзину',
+    noneInStock: 'Здесь сейчас ничего нет в наличии',
+    showAll: 'Показать все товары',
   },
 };

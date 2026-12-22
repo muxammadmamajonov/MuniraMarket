@@ -15,7 +15,7 @@ product, cart and the language switch. Android has not been run yet.
   in-stock products for each top-level category. "See all" opens the category.
 - **Catalog**: every top-level category as a picture tile.
 - **Category page**: subcategory chips, an "in stock only" filter and an infinite two-column
-  product grid (three columns on wide screens).
+  product grid (three columns on wide screens, one with accessibility text sizes).
 - **Search**: debounced search (from 2 letters) with the same infinite grid.
 - **Product cards**: photo on a soft tile, price first and bold (old price struck through when it
   is really higher), a two-line name, the unit or stock warning, and a round "+" that turns into a
@@ -28,6 +28,10 @@ product, cart and the language switch. Android has not been run yet.
   checks out on the site with the site's own cart (see phase 2).
 - **Profile**: language switch (O‘zbekcha / Русский / English, saved on the device), links to the
   website and to "My orders" on the website, and a note that sign-in is coming.
+- **Loading and errors**: placeholders in the shape of the content; a failed request shows one
+  "try again" action, and a failed background refresh never replaces what is already on screen.
+- **Large text**: tiles and cards take fewer columns as the system text size grows
+  (`src/lib/layout.ts`), so prices are never cut.
 - Brand colour `#a8121b`, light and dark mode, safe areas, tap targets of 44–48 pt or more,
   VoiceOver / TalkBack labels on all controls.
 

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 
 import { usePalette } from '@/hooks/use-palette';
+import { shouldRetry } from '@/lib/api';
 import { CartProvider } from '@/state/cart';
 import { LocaleProvider, useLocale } from '@/state/locale';
 
@@ -14,7 +15,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: 2, refetchOnWindowFocus: true },
+      queries: { retry: shouldRetry, refetchOnWindowFocus: true },
     },
   });
 }
@@ -66,7 +67,9 @@ function RootStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t.tabs.home }} />
         <Stack.Screen name="product/[slug]" options={{ title: '' }} />
         <Stack.Screen name="category/[slug]" options={{ title: t.catalog.title }} />
-        <Stack.Screen name="search" options={{ title: t.search.title }} />
+        {/* The search field sits right under the header and does not scroll, so the header must take
+            up space. The default iOS 26 glass header floats over the content instead. */}
+        <Stack.Screen name="search" options={{ title: t.search.title, headerTransparent: false }} />
       </Stack>
     </ThemeProvider>
   );

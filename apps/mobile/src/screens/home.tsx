@@ -1,79 +1,95 @@
 import type { CategoryNode } from '@muniramarket/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, router } from 'expo-router';
-import { useState } from 'react';
+import { router, type Href } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
 
+import { Button } from '@/components/button';
 import { CategoryTile } from '@/components/category-tile';
 import { Icon } from '@/components/icon';
 import { ProductCard } from '@/components/product-card';
-import { ErrorState, LoadingState } from '@/components/screen-state';
+import { ErrorState } from '@/components/screen-state';
+import { CategoryTileSkeleton, ProductCardSkeleton, SkeletonGroup } from '@/components/skeleton';
+import { useAnnounce } from '@/hooks/use-announce';
 import { useCategories, useShelf } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
+import { fitColumns, tileWidth } from '@/lib/layout';
 import { RADIUS, SPACE, TAP } from '@/theme';
 
 const PADDING = SPACE.lg;
+const TILE_GAP = SPACE.md;
 const SHELF_CARD_WIDTH = 148;
-/** Home shows this many category tiles; the Catalog tab has all of them. */
+/** Home shows about this many category tiles (whole rows); the Catalog tab has all of them. */
 const HOME_CATEGORY_COUNT = 8;
 /** Shelves are one request each, so only the first categories get one. */
 const MAX_SHELVES = 8;
+const SHELF_SIZE = 12;
+
+/** Shelf card width: grows with the text, but always leaves the next card peeking in. */
+function useShelfCardWidth(): number {
+  const { width, fontScale } = useWindowDimensions();
+  return Math.round(Math.min(SHELF_CARD_WIDTH * Math.max(1, fontScale), width * 0.62));
+}
 
 export function HomeScreen() {
   const palette = usePalette();
   const { t } = useFormat();
   const categories = useCategories();
   const queryClient = useQueryClient();
-  const [refreshing, setRefreshing] = useState(false);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await queryClient.invalidateQueries();
-    setRefreshing(false);
-  };
+  const pull = usePullRefresh(() => queryClient.invalidateQueries());
 
   return (
-    <ScrollView
+    // Shelves mount as they come near the screen, so opening the app does not fire a request and
+    // a row of photos for every category at once.
+    <FlatList
+      data={categories.data?.slice(0, MAX_SHELVES) ?? []}
+      keyExtractor={(category) => category.id}
+      renderItem={({ item }) => <Shelf category={item} />}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={3}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: palette.background }}
       contentContainerStyle={styles.content}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <SearchEntry />
+          <View style={[styles.delivery, { backgroundColor: palette.brandSoft }]}>
+            <Icon name="truck" size={18} color={palette.brandText} />
+            <Text style={[styles.deliveryText, { color: palette.brandText }]}>
+              {t.home.delivery}
+            </Text>
+          </View>
+          {categories.data !== undefined ? (
+            <>
+              <CategoryGrid categories={categories.data} />
+              <ShelvesNotice />
+            </>
+          ) : categories.isError ? (
+            <ErrorState onRetry={() => void categories.refetch()} />
+          ) : (
+            <HomeSkeleton />
+          )}
+        </View>
+      }
       refreshControl={
         <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={palette.brandText}
         />
       }
-    >
-      <SearchEntry />
-      <View style={[styles.delivery, { backgroundColor: palette.brandSoft }]}>
-        <Icon name="truck" size={18} color={palette.brandText} />
-        <Text style={[styles.deliveryText, { color: palette.brandText }]}>{t.home.delivery}</Text>
-      </View>
-
-      {categories.isPending ? (
-        <LoadingState />
-      ) : categories.isError ? (
-        <ErrorState onRetry={() => void categories.refetch()} />
-      ) : (
-        <>
-          <CategoryGrid categories={categories.data} />
-          {categories.data.slice(0, MAX_SHELVES).map((category) => (
-            <Shelf key={category.id} category={category} />
-          ))}
-        </>
-      )}
-    </ScrollView>
+    />
   );
 }
 
@@ -99,13 +115,7 @@ function SearchEntry() {
   );
 }
 
-function SectionHeader({
-  title,
-  href,
-}: {
-  title: string;
-  href: Parameters<typeof Link>[0]['href'];
-}) {
+function SectionHeader({ title, href }: { title: string; href: Href }) {
   const palette = usePalette();
   const { t } = useFormat();
   return (
@@ -113,86 +123,156 @@ function SectionHeader({
       <Text
         style={[styles.sectionTitle, { color: palette.text }]}
         accessibilityRole="header"
-        numberOfLines={1}
+        numberOfLines={2}
       >
         {title}
       </Text>
-      <Link href={href} asChild>
-        <Pressable
-          hitSlop={8}
-          accessibilityRole="link"
-          accessibilityLabel={`${t.home.seeAll}: ${title}`}
-          style={styles.seeAll}
-        >
-          <Text style={[styles.seeAllText, { color: palette.brandText }]}>{t.home.seeAll}</Text>
-          <Icon name="chevronRight" size={14} color={palette.brandText} />
-        </Pressable>
-      </Link>
+      <Pressable
+        onPress={() => router.navigate(href)}
+        hitSlop={8}
+        accessibilityRole="link"
+        accessibilityLabel={`${t.home.seeAll}: ${title}`}
+        style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.seeAllText, { color: palette.brandText }]}>{t.home.seeAll}</Text>
+        <Icon name="chevronRight" size={14} color={palette.brandText} />
+      </Pressable>
     </View>
   );
 }
 
+function useHomeTiles() {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = fitColumns({
+    width,
+    padding: PADDING,
+    gap: TILE_GAP,
+    minTile: 72,
+    fontScale,
+    min: 2,
+    max: width >= 600 ? 6 : 4,
+  });
+  return {
+    count: Math.ceil(HOME_CATEGORY_COUNT / columns) * columns,
+    tile: tileWidth(width, PADDING, TILE_GAP, columns),
+  };
+}
+
 function CategoryGrid({ categories }: { categories: CategoryNode[] }) {
   const { t } = useFormat();
-  const { width } = useWindowDimensions();
-  const columns = width >= 600 ? 6 : 4;
-  const gap = SPACE.md;
-  const tileWidth = Math.floor((width - PADDING * 2 - gap * (columns - 1)) / columns);
+  const { count, tile } = useHomeTiles();
   return (
     <View style={styles.section}>
       <SectionHeader title={t.home.categories} href="/catalog" />
-      <View style={[styles.grid, { gap, paddingHorizontal: PADDING }]}>
-        {categories.slice(0, HOME_CATEGORY_COUNT).map((category) => (
-          <CategoryTile key={category.id} category={category} width={tileWidth} />
+      <View style={styles.grid}>
+        {categories.slice(0, count).map((category) => (
+          <CategoryTile key={category.id} category={category} width={tile} />
         ))}
       </View>
     </View>
   );
 }
 
+/** Category tiles and the first shelf, before the categories have loaded. */
+function HomeSkeleton() {
+  const { count, tile } = useHomeTiles();
+  return (
+    <SkeletonGroup>
+      <View style={styles.header}>
+        <View style={[styles.grid, styles.belowTitle]}>
+          {Array.from({ length: count }, (_, index) => (
+            <CategoryTileSkeleton key={index} width={tile} />
+          ))}
+        </View>
+        <View style={styles.belowTitle}>
+          <ShelfSkeletonRow />
+        </View>
+      </View>
+    </SkeletonGroup>
+  );
+}
+
+function ShelfSkeletonRow() {
+  const cardWidth = useShelfCardWidth();
+  return (
+    <View style={[styles.shelfRow, styles.skeletonRow]}>
+      {[0, 1, 2].map((key) => (
+        <ProductCardSkeleton key={key} width={cardWidth} />
+      ))}
+    </View>
+  );
+}
+
 /** Horizontal row of a category's first products; hidden when the category has none in stock. */
 function Shelf({ category }: { category: CategoryNode }) {
-  const palette = usePalette();
   const { name } = useFormat();
-  const shelf = useShelf(category.slug);
+  const shelf = useShelf(category.slug, SHELF_SIZE);
+  const cardWidth = useShelfCardWidth();
+  const products = shelf.data?.items;
 
-  if (shelf.isError || (shelf.isSuccess && shelf.data.items.length === 0)) return null;
+  // Failed shelves are covered by one notice above them, see ShelvesNotice.
+  if (products === undefined ? shelf.isError : products.length === 0) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, styles.shelf]}>
       <SectionHeader
         title={name(category)}
         href={{ pathname: '/category/[slug]', params: { slug: category.slug } }}
       />
-      {shelf.isPending ? (
-        <View style={[styles.shelfRow, styles.skeletonRow]}>
-          {[0, 1, 2].map((key) => (
-            <View key={key} style={{ width: SHELF_CARD_WIDTH }}>
-              <View style={[styles.skeletonPhoto, { backgroundColor: palette.tile }]} />
-              <View style={styles.skeletonBody}>
-                <View style={[styles.skeletonLine, { backgroundColor: palette.surface }]} />
-                <View
-                  style={[
-                    styles.skeletonLine,
-                    styles.skeletonShort,
-                    { backgroundColor: palette.surface },
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : (
+      {products !== undefined ? (
         <FlatList
           horizontal
-          data={shelf.data.items}
+          data={products}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <ProductCard product={item} width={SHELF_CARD_WIDTH} />}
+          renderItem={({ item }) => <ProductCard product={item} width={cardWidth} />}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.shelfRow}
           initialNumToRender={3}
         />
+      ) : (
+        <SkeletonGroup>
+          <ShelfSkeletonRow />
+        </SkeletonGroup>
       )}
+    </View>
+  );
+}
+
+/** True while at least one shelf has failed and has nothing older to show. */
+function useShelvesFailed(): boolean {
+  const cache = useQueryClient().getQueryCache();
+  return useSyncExternalStore(
+    (onChange) => cache.subscribe(onChange),
+    () =>
+      cache
+        .findAll({ queryKey: ['shelf'] })
+        .some(({ state }) => state.status === 'error' && state.data === undefined),
+  );
+}
+
+/** One notice for all shelves that did not load; the shelves themselves stay hidden. */
+function ShelvesNotice() {
+  const palette = usePalette();
+  const { t } = useFormat();
+  const queryClient = useQueryClient();
+  const failed = useShelvesFailed();
+  useAnnounce(failed ? t.errors.title : null);
+  if (!failed) return null;
+  return (
+    <View style={[styles.notice, { backgroundColor: palette.surface }]}>
+      <Text style={[styles.noticeText, { color: palette.textMuted }]}>
+        {t.errors.title}. {t.errors.message}
+      </Text>
+      <Button
+        title={t.errors.retry}
+        variant="secondary"
+        onPress={() =>
+          void queryClient.resetQueries({
+            queryKey: ['shelf'],
+            predicate: (query) => query.state.status === 'error' && query.state.data === undefined,
+          })
+        }
+      />
     </View>
   );
 }
@@ -201,7 +281,13 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: SPACE.sm,
     paddingBottom: SPACE.xxl,
+  },
+  header: {
     gap: SPACE.xl,
+  },
+  /** Space above, not a list gap: a hidden (empty) shelf must not leave a hole. */
+  shelf: {
+    paddingTop: SPACE.xl,
   },
   search: {
     marginHorizontal: PADDING,
@@ -215,6 +301,7 @@ const styles = StyleSheet.create({
   },
   searchText: {
     fontSize: 16,
+    flexShrink: 1,
   },
   delivery: {
     marginHorizontal: PADDING,
@@ -229,6 +316,7 @@ const styles = StyleSheet.create({
   deliveryText: {
     fontSize: 14,
     fontWeight: '600',
+    flexShrink: 1,
   },
   section: {
     gap: SPACE.md,
@@ -258,7 +346,12 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: SPACE.md,
+    gap: TILE_GAP,
+    paddingHorizontal: PADDING,
+  },
+  belowTitle: {
+    // Room for the section title that will stand above.
+    marginTop: 32 + SPACE.md,
   },
   shelfRow: {
     paddingHorizontal: PADDING,
@@ -268,21 +361,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     overflow: 'hidden',
   },
-  skeletonPhoto: {
-    width: SHELF_CARD_WIDTH,
-    aspectRatio: 1,
+  notice: {
+    marginHorizontal: PADDING,
+    padding: SPACE.lg,
     borderRadius: RADIUS.md,
+    borderCurve: 'continuous',
+    gap: SPACE.md,
   },
-  skeletonBody: {
-    // About the height of a card's price, two-line name and unit line.
-    height: 86,
-  },
-  skeletonLine: {
-    height: 14,
-    borderRadius: 7,
-    marginTop: SPACE.sm,
-  },
-  skeletonShort: {
-    width: '60%',
+  noticeText: {
+    fontSize: 15,
+    lineHeight: 20,
+    textAlign: 'center',
   },
 });

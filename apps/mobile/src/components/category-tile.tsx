@@ -1,18 +1,21 @@
 import type { CategoryNode } from '@muniramarket/contracts';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { SPACE } from '@/theme';
 import { PhotoTile } from './photo-tile';
 
-/** Category picture on a soft tile with the name below (two lines reserved). */
+const NAME_LINE = 16;
+
+/** Category picture on a soft tile with the name below (two lines reserved, three at most). */
 export function CategoryTile({ category, width }: { category: CategoryNode; width: number }) {
   const palette = usePalette();
   const { name } = useFormat();
   const title = name(category);
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
   // A plain Pressable, not `Link asChild`: the Slot drops a style function, and with it the width.
   return (
     <Pressable
@@ -22,7 +25,10 @@ export function CategoryTile({ category, width }: { category: CategoryNode; widt
       style={({ pressed }) => [styles.tile, { width, opacity: pressed ? 0.8 : 1 }]}
     >
       <PhotoTile url={category.image_url} size="sm" />
-      <Text style={[styles.name, { color: palette.text }]} numberOfLines={2}>
+      <Text
+        style={[styles.name, { color: palette.text, minHeight: NAME_LINE * 2 * fontScale }]}
+        numberOfLines={3}
+      >
         {title}
       </Text>
     </Pressable>
@@ -35,8 +41,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 13,
-    lineHeight: 16,
-    minHeight: 32,
+    lineHeight: NAME_LINE,
     fontWeight: '600',
     textAlign: 'center',
   },

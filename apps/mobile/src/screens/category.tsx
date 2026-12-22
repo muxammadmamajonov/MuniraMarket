@@ -1,13 +1,15 @@
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/chip';
-import { ProductGrid } from '@/components/product-grid';
-import { ErrorState, LoadingState, MessageState } from '@/components/screen-state';
+import { ProductGrid, ProductGridSkeleton } from '@/components/product-grid';
+import { ErrorState, MessageState } from '@/components/screen-state';
+import { useAnnounce } from '@/hooks/use-announce';
 import { useCategories, useProductList } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
+import { usePullRefresh } from '@/hooks/use-pull-refresh';
 import { findCategoryPath } from '@/lib/catalog';
 import { SPACE } from '@/theme';
 
@@ -19,11 +21,14 @@ export function CategoryScreen({ slug }: { slug: string }) {
   const [activeSlug, setActiveSlug] = useState(slug);
   const [inStock, setInStock] = useState(false);
   const list = useProductList({ category: activeSlug, inStock });
+  const pull = usePullRefresh(list.refetch);
 
   const path = categories.data ? findCategoryPath(categories.data, slug) : null;
   const node = path?.at(-1);
   const title = node ? name(node) : t.catalog.title;
   const children = node?.children ?? [];
+  const count = list.total === null ? null : message(t.catalog.count, { count: list.total });
+  useAnnounce(count);
 
   const header = (
     <View style={styles.header}>
@@ -57,9 +62,7 @@ export function CategoryScreen({ slug }: { slug: string }) {
           </>
         )}
       </ScrollView>
-      <Text style={[styles.count, { color: palette.textMuted }]}>
-        {list.total === null ? ' ' : message(t.catalog.count, { count: list.total })}
-      </Text>
+      <Text style={[styles.count, { color: palette.textMuted }]}>{count ?? ' '}</Text>
     </View>
   );
 
@@ -70,18 +73,28 @@ export function CategoryScreen({ slug }: { slug: string }) {
         items={list.items}
         header={header}
         loadingMore={list.isFetchingNextPage}
-        onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-        }}
-        refreshing={list.isRefetching && !list.isFetchingNextPage}
-        onRefresh={() => void list.refetch()}
+        loadMoreFailed={list.isFetchNextPageError}
+        onRetryMore={() => void list.fetchNextPage()}
+        onEndReached={list.loadMore}
+        refreshing={pull.refreshing}
+        onRefresh={pull.onRefresh}
         empty={
           list.isPending ? (
-            <LoadingState />
+            <ProductGridSkeleton />
           ) : list.isError ? (
             <ErrorState onRetry={() => void list.refetch()} />
+          ) : inStock ? (
+            <MessageState
+              icon="basket"
+              title={t.feedback.noneInStock}
+              action={{ title: t.feedback.showAll, onPress: () => setInStock(false) }}
+            />
           ) : (
-            <MessageState icon="basket" title={t.catalog.empty} />
+            <MessageState
+              icon="basket"
+              title={t.catalog.empty}
+              action={{ title: t.cart.goToCatalog, onPress: () => router.navigate('/catalog') }}
+            />
           )
         }
       />

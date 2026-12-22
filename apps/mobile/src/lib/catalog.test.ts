@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maxQuantityFor, previousPrice, productQueryString, stockState } from './catalog';
+import { previousPrice, productQueryString, stockState } from './catalog';
 import { formatMessage } from './format-message';
 
 describe('productQueryString', () => {
@@ -20,16 +20,22 @@ describe('productQueryString', () => {
 
 describe('stock helpers', () => {
   it('classifies stock like the web', () => {
-    expect(stockState({ in_stock: false, stock_quantity: 0 })).toEqual({ kind: 'out' });
-    expect(stockState({ in_stock: true, stock_quantity: 3 })).toEqual({ kind: 'low', count: 3 });
-    expect(stockState({ in_stock: true, stock_quantity: null })).toEqual({ kind: 'in' });
-  });
-
-  it('caps the stepper at stock or 99', () => {
-    expect(maxQuantityFor({ stock_quantity: null })).toBe(99);
-    expect(maxQuantityFor({ stock_quantity: 4 })).toBe(4);
-    expect(maxQuantityFor({ stock_quantity: 0 })).toBe(1);
-    expect(maxQuantityFor({ stock_quantity: 500 })).toBe(99);
+    expect(stockState({ in_stock: false, stock_quantity: 0, weight_step_g: null })).toEqual({
+      kind: 'out',
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 3, weight_step_g: null })).toEqual({
+      kind: 'low',
+      count: 3,
+      weighed: false,
+    });
+    expect(stockState({ in_stock: true, stock_quantity: 1500, weight_step_g: 500 })).toEqual({
+      kind: 'low',
+      count: 1500,
+      weighed: true,
+    });
+    expect(stockState({ in_stock: true, stock_quantity: null, weight_step_g: null })).toEqual({
+      kind: 'in',
+    });
   });
 
   it('shows a previous price only when it is higher', () => {

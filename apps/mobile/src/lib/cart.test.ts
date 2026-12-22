@@ -20,6 +20,7 @@ function product(overrides: Partial<CartProduct> = {}): CartProduct {
     name_en: null,
     price_uzs: 12500,
     unit: 'kg',
+    weight_step_g: null,
     image_url: '/products/olma.webp',
     stock_quantity: null,
     in_stock: true,
@@ -132,6 +133,45 @@ describe('cartReducer', () => {
     expect(state.lines[0]?.product.in_stock).toBe(false);
     expect(cartTotal(state)).toBe(0);
     expect(cartReducer(state, { type: 'markUnavailable', productId: 'p1' })).toBe(state);
+  });
+});
+
+describe('goods sold by weight', () => {
+  const potatoes = product({ id: 'w1', price_uzs: 6900, weight_step_g: 500, stock_quantity: 1500 });
+
+  it('steps in grams up to the stock and disappears below one step', () => {
+    let state = cartReducer(EMPTY_CART, { type: 'add', product: potatoes });
+    expect(quantityOf(state, 'w1')).toBe(500);
+    for (let tap = 0; tap < 4; tap += 1) {
+      state = cartReducer(state, { type: 'increment', productId: 'w1' });
+    }
+    expect(quantityOf(state, 'w1')).toBe(1500);
+    expect(cartItemCount(state)).toBe(1);
+    expect(cartTotal(state)).toBe(10_350);
+    for (let tap = 0; tap < 3; tap += 1) {
+      state = cartReducer(state, { type: 'decrement', productId: 'w1' });
+    }
+    expect(state.lines).toEqual([]);
+  });
+
+  it('turns kilograms of a cart saved earlier into grams, and back', () => {
+    const before = product({ id: 'w1', price_uzs: 6900, stock_quantity: 9 });
+    const now = product({ ...before, weight_step_g: 500, stock_quantity: 9000 });
+    const { weight_step_g: _, ...legacy } = before;
+    const saved = parseCart(
+      JSON.stringify({ version: 1, lines: [{ product: legacy, quantity: 2 }] }),
+    );
+    expect(saved.lines[0]?.product.weight_step_g).toBeNull();
+    const state = cartReducer(saved, { type: 'refresh', product: now });
+    expect(quantityOf(state, 'w1')).toBe(2000);
+    expect(cartTotal(state)).toBe(13_800);
+    expect(quantityOf(cartReducer(saved, { type: 'add', product: now }), 'w1')).toBe(2500);
+    expect(quantityOf(cartReducer(state, { type: 'refresh', product: before }), 'w1')).toBe(2);
+  });
+
+  it('keeps more than 99 grams when the cart is read back', () => {
+    const state = withLines([potatoes, 1500]);
+    expect(parseCart(serializeCart(state))).toEqual(state);
   });
 });
 

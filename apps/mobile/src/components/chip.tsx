@@ -41,7 +41,7 @@ export function Chip({
 
 const styles = StyleSheet.create({
   chip: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: RADIUS.pill,
     flexDirection: 'row',
