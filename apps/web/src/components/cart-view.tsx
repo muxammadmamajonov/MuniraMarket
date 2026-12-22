@@ -322,7 +322,7 @@ function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
             label={`${dict.product.quantity}: ${name}`}
             decreaseLabel={dict.product.decrease}
             increaseLabel={dict.product.increase}
-            className="h-11 rounded-full border-0 bg-surface-muted [&_button]:rounded-full [&_button]:text-lg"
+            className="h-11 rounded-full! border-0 bg-surface-muted [&_button]:rounded-full [&_button]:text-lg"
           />
           {hasIssue ? null : (
             <span data-money className="text-[17px] font-bold" data-testid="line-total">

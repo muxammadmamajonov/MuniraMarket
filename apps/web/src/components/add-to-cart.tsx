@@ -130,7 +130,7 @@ export function AddToCart({ product }: AddToCartProps) {
       {session.status === 'anonymous' || session.status === 'error' ? <SignInPrompt /> : null}
 
       {weights.length > 1 ? (
-        <div role="group" aria-label={dict.product.chooseWeight} className="flex flex-wrap gap-2">
+        <div role="group" aria-label={dict.product.chooseWeight} className="flex max-w-md gap-1.5">
           {weights.map((weight) => (
             <button
               key={weight}
@@ -138,7 +138,7 @@ export function AddToCart({ product }: AddToCartProps) {
               aria-pressed={weight === quantity}
               data-testid="quick-weight"
               onClick={() => choose(weight)}
-              className={`inline-flex min-h-11 min-w-16 items-center justify-center rounded-full bg-surface px-4 text-[15px] font-semibold tabular-nums hover:bg-surface-muted aria-pressed:bg-foreground aria-pressed:text-background ${PRESS} ${FOCUS_RING}`}
+              className={`inline-flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-surface px-1 text-[15px] whitespace-nowrap font-semibold tabular-nums hover:bg-surface-muted aria-pressed:bg-foreground aria-pressed:text-background ${PRESS} ${FOCUS_RING}`}
             >
               {formatWeight(weight, locale)}
             </button>
@@ -157,17 +157,17 @@ export function AddToCart({ product }: AddToCartProps) {
           label={dict.product.quantity}
           decreaseLabel={dict.product.decrease}
           increaseLabel={dict.product.increase}
-          className="h-13 shrink-0 rounded-full border-0 bg-surface px-1 [&_button]:rounded-full"
+          className="h-13 shrink-0 rounded-full! border-0 bg-surface px-1 [&_button]:rounded-full"
         />
         <Button
           size="lg"
           disabled={!canAdd}
           onClick={() => void add()}
-          className="min-h-13 min-w-0 flex-1 rounded-2xl text-[17px]"
+          className={`min-h-13 min-w-0 flex-1 rounded-2xl text-[17px] ${weighed ? 'px-3' : ''}`}
         >
           {weighed && !pending ? (
             <span className="flex min-w-0 flex-col items-center leading-5">
-              <span className="max-w-full truncate">{dict.product.addToCart}</span>
+              <span className="max-w-full truncate text-base">{dict.product.addToCart}</span>
               <span data-money data-testid="weight-price" className="text-sm font-medium">
                 {priceText}
               </span>
