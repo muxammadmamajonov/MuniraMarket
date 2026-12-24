@@ -1,7 +1,12 @@
 import { ApiError, notFound } from '../errors.ts';
 import { deps } from '../http/context.ts';
 import { createYesposClient, YesposError } from '../integrations/yespos/client.ts';
-import { applyYesposCatalog, isPartialList, joinUpstream } from '../repositories/yesposSync.ts';
+import {
+  applyYesposCatalog,
+  isPartialList,
+  joinUpstream,
+  unreadableProducts,
+} from '../repositories/yesposSync.ts';
 import { drainOutbox } from '../scheduler/drain.ts';
 import { requireServiceWithoutActor } from '../security/serviceAuth.ts';
 import { errorFields } from '../logging.ts';
@@ -71,7 +76,7 @@ export function register(router: Router): void {
       // Before the transaction, so no lock or connection is held while YesPOS is answering.
       const [catalog, info] = await Promise.all([client.listCatalog(), client.productsInfo()]);
       items = joinUpstream(catalog.products, info.items);
-      untouched = [...catalog.unreadable.ids, ...info.unreadable.ids];
+      untouched = unreadableProducts(catalog, info);
       const unreadable = catalog.unreadable.count + info.unreadable.count;
       if (unreadable > 0) {
         logger.error('YesPOS sent records that cannot be read', {

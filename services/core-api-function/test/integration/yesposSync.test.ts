@@ -34,6 +34,7 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   let upstreamStatus: number;
   /** Raw records sent next to `items`, and what the price list says about its own size. */
   let extraProducts: unknown[];
+  let extraCategories: unknown[];
   let extraInfo: unknown[];
   let pagination: Record<string, number> | undefined;
   let app: Hono<AppBindings>;
@@ -51,7 +52,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       }));
       return Response.json({
         code: 0,
-        data: [{ id: 1, parent: 0, name: 'Root', products: [...products, ...extraProducts] }],
+        data: [
+          { id: 1, parent: 0, name: 'Root', products: [...products, ...extraProducts] },
+          ...extraCategories,
+        ],
       });
     }
     if (url.endsWith('/marketplace/products/info')) {
@@ -70,6 +74,7 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     await resetDatabase(db);
     upstreamStatus = 200;
     extraProducts = [];
+    extraCategories = [];
     extraInfo = [];
     pagination = undefined;
     items = [
@@ -447,6 +452,20 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await sync()).toMatchObject({ status: 'ok', updated: 1 });
     expect(await product(1)).toMatchObject({ price_uzs: 9000, stock_quantity: 12 });
     expect(await product(2)).toMatchObject({ price_uzs: 15000 });
+  });
+
+  it('leaves the products of an unreadable category as they were', async () => {
+    items.push(...[3, 4, 5, 6].map((id) => ({ id, name: `Choy ${id}`, price: 5000, stock: 5 })));
+    await sync();
+    items.splice(0, 1);
+    extraCategories = [{ id: 2, parent: 0, name: 'Suv', products: 'x' }];
+    extraInfo = [{ product_id: 1, price: 9500, stock: 3 }];
+    expect(await sync()).toMatchObject({ status: 'ok', updated: 0 });
+    expect(await product(1)).toMatchObject({ price_uzs: 9000, stock_quantity: 12 });
+    // Once every category is readable, a product without one is sold out as before.
+    extraCategories = [];
+    expect(await sync()).toMatchObject({ status: 'ok', updated: 1 });
+    expect(await product(1)).toMatchObject({ price_uzs: 9000, stock_quantity: 0 });
   });
 
   it('changes nothing when the price list says it is only a part', async () => {
