@@ -40,7 +40,7 @@ export function CartLink({ className }: { className: string }) {
           </span>
         ) : null}
       </span>
-      <span className="max-lg:sr-only">{dict.nav.cart}</span>
+      <span className="max-xl:sr-only">{dict.nav.cart}</span>
     </Link>
   );
 }

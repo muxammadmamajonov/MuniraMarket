@@ -139,7 +139,7 @@ export function SiteHeader({
             <nav aria-label={dict.nav.mainNavigation} className="flex shrink-0 items-center">
               <Link href={`/${locale}/orders`} aria-label={dict.nav.orders} className={NAV_LINK}>
                 <ReceiptIcon />
-                <span className="max-lg:sr-only">{dict.nav.orders}</span>
+                <span className="max-xl:sr-only">{dict.nav.orders}</span>
               </Link>
               <CartLink className={NAV_LINK} />
               <Link href={`/${locale}/profile`} aria-label={dict.nav.profile} className={NAV_LINK}>
