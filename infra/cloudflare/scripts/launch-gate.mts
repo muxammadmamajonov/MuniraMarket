@@ -9,7 +9,7 @@
  * It checks what the repository and the deploy environment can prove; everything that needs a
  * human (DNS, BotFather, devices, restore drill) stays in the checklist.
  */
-import { isImagePreviewEnabled } from '../../../apps/admin/src/lib/config.ts';
+import { PHOTO_ORIGIN } from '../../../apps/admin/src/lib/config.ts';
 import { buildContentSecurityPolicy } from '../../../apps/admin/src/lib/csp.ts';
 import { LEGAL_CONTENT_STATUS } from '../../../apps/web/src/lib/legal/status.ts';
 import { validateDeployEnv } from '../deploy-env.mts';
@@ -26,16 +26,12 @@ for (const problem of validateDeployEnv('production', process.env)) {
   blockers.push(`deploy env: ${problem.variable} ${problem.message}`);
 }
 
-// The admin may only load external images once their host is allow-listed in its CSP.
+// The admin loads images from itself and from the photo host, nothing else.
 const adminImages =
   /img-src ([^;]*)/.exec(buildContentSecurityPolicy({ nonce: 'AAAAAAAAAAAAAAAAAAAAAA==' }))?.[1] ??
   '';
-const externalImageHost = adminImages.split(/\s+/).some((v) => v.startsWith('https://'));
-if (isImagePreviewEnabled() && !externalImageHost) {
-  blockers.push('admin: image preview is enabled but no image host is allow-listed in img-src');
-}
-if (adminImages.split(/\s+/).some((v) => v === 'https:' || v === '*')) {
-  blockers.push('admin: img-src allows any https host');
+if (adminImages !== `'self' data: ${PHOTO_ORIGIN}`) {
+  blockers.push(`admin: img-src must be 'self' data: ${PHOTO_ORIGIN}, not ${adminImages}`);
 }
 
 if (blockers.length > 0) {

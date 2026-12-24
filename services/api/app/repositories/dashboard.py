@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Protocol
 
-from sqlalchemy import BigInteger, Numeric, cast, func, select
+from sqlalchemy import BigInteger, Numeric, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.order_status import OrderStatus
 from app.domain.tashkent import tashkent_date, tashkent_instant
+from app.models.notification import NotificationOutbox, StaffNotificationChat
 from app.models.order import Order, OrderStatusHistory
+from app.repositories.orders import STAFF_ALERT_EVENT
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +22,11 @@ class DashboardRecord:
     gmv_today_uzs: int
     average_order_value_uzs: int
     cancelled_today: int
+    # A staff group is connected (ADR 0015).
+    staff_chat_connected: bool
+    # When the latest finished order alert was given up on, unless a group was connected since;
+    # ``None`` when it arrived.
+    staff_alert_failed_at: datetime | None
 
 
 class DashboardRepository(Protocol):
@@ -45,6 +52,7 @@ class SqlAlchemyDashboardRepository:
           half up (``round`` on numeric) and ``0`` without such orders.
         * ``new_orders``: every order currently ``NEW``, whenever it was placed.
         * ``cancelled_today``: cancellations recorded today (whenever the order was placed).
+        * ``staff_*``: the staff group and how the latest finished order alert ended.
         """
         day, start, end = tashkent_day_bounds(now)
         today = (Order.created_at >= start) & (Order.created_at < end)
@@ -74,6 +82,25 @@ class SqlAlchemyDashboardRepository:
             )
             .scalar_subquery()
         )
+        connected_at = select(StaffNotificationChat.connected_at).scalar_subquery()
+        latest_alert = (
+            select(NotificationOutbox.processed_at, NotificationOutbox.outcome)
+            .where(
+                NotificationOutbox.event_type == STAFF_ALERT_EVENT,
+                NotificationOutbox.processed_at.is_not(None),
+            )
+            .order_by(NotificationOutbox.created_at.desc(), NotificationOutbox.id.desc())
+            .limit(1)
+            .subquery()
+        )
+        failed_at = (
+            select(latest_alert.c.processed_at)
+            .where(
+                latest_alert.c.outcome != "delivered",
+                or_(connected_at.is_(None), latest_alert.c.processed_at > connected_at),
+            )
+            .scalar_subquery()
+        )
         row = (
             await self._session.execute(
                 select(
@@ -87,6 +114,8 @@ class SqlAlchemyDashboardRepository:
                         BigInteger,
                     ).label("aov"),
                     cancelled_today.label("cancelled_today"),
+                    connected_at.is_not(None).label("connected"),
+                    failed_at.label("failed_at"),
                 )
             )
         ).one()
@@ -97,4 +126,6 @@ class SqlAlchemyDashboardRepository:
             gmv_today_uzs=row.gmv,
             average_order_value_uzs=row.aov,
             cancelled_today=row.cancelled_today,
+            staff_chat_connected=row.connected,
+            staff_alert_failed_at=row.failed_at,
         )

@@ -31,7 +31,10 @@ import {
   MAX_SLUG_LENGTH,
   MAX_SORT_ORDER,
   MAX_STOCK,
+  MAX_WEIGHT_STEP_G,
   MIN_SORT_ORDER,
+  MIN_WEIGHT_STEP_G,
+  parseAwareIsoMicros,
   UNITS,
 } from '../domain/catalogCsv.ts';
 import {
@@ -40,9 +43,12 @@ import {
   CategoryCycleError,
   CategoryNotEmptyError,
   CategoryNotFoundError,
+  CategorySlugLockedError,
   InvalidOldPriceError,
+  ManagedByPosError,
   PRODUCT_STATUS_FILTERS,
   ProductArchivedError,
+  ProductChangedError,
   ProductNotFoundError,
   ReferencedCategoryNotFoundError,
   SkuTakenError,
@@ -54,6 +60,7 @@ import {
   bool,
   int,
   internalError,
+  INVALID,
   json,
   model,
   noContent,
@@ -96,6 +103,35 @@ export function toApiError(error: unknown): unknown {
         details: [{ loc: ['body', 'old_price_uzs'], msg: 'old_price_uzs must be above price_uzs' }],
       },
     });
+  }
+  if (error instanceof ManagedByPosError) {
+    return new ApiError(
+      409,
+      'managed_by_pos',
+      'YesPOS owns the price and stock of this product; change them at the till',
+      {
+        extra: {
+          details: error.fields.map((field) => ({
+            loc: ['body', field],
+            msg: 'Managed by YesPOS',
+          })),
+        },
+      },
+    );
+  }
+  if (error instanceof ProductChangedError) {
+    return new ApiError(
+      409,
+      'product_changed',
+      'The product changed since it was read; load it again',
+    );
+  }
+  if (error instanceof CategorySlugLockedError) {
+    return new ApiError(
+      409,
+      'category_slug_locked',
+      'The YesPOS sync files products under this slug',
+    );
   }
   if (error instanceof CategoryNotFoundError)
     return new ApiError(404, 'category_not_found', 'Category not found');
@@ -187,13 +223,22 @@ const Price = int({ ge: 0, le: MAX_PRICE_UZS });
 const Stock = int({ ge: 0, le: MAX_STOCK });
 const SortOrder = int({ ge: MIN_SORT_ORDER, le: MAX_SORT_ORDER });
 const Unit = oneOf(UNITS);
+/** Pydantic `AwareDatetime`, as epoch microseconds. */
+const AwareDatetime: V<bigint> = (value, loc, issues) => {
+  const micros = typeof value === 'string' ? parseAwareIsoMicros(value) : null;
+  if (micros !== null) return micros;
+  issues.push({ loc: [...loc], msg: 'Input should be a valid datetime with a time zone' });
+  return INVALID;
+};
 /** Grams per step of goods sold by weight (ADR 0020). */
-const WeightStep = int({ ge: 10, le: 1000 });
+const WeightStep = int({ ge: MIN_WEIGHT_STEP_G, le: MAX_WEIGHT_STEP_G });
 
 /** PATCH body: refuses `null` for non-nullable fields and an empty body. */
 function patchCheck(nullableFields: ReadonlySet<string>) {
   return ({ values, fieldsSet }: ModelResult): void => {
-    if (fieldsSet.size === 0) throw new ValueErr('send at least one field');
+    if (![...fieldsSet].some((name) => name !== 'expected_updated_at')) {
+      throw new ValueErr('send at least one field');
+    }
     for (const name of fieldsSet) {
       if (values[name] === null && !nullableFields.has(name))
         throw new ValueErr(`${name} cannot be null`);
@@ -285,9 +330,15 @@ const ProductUpdate = model(
     image_url: optional(ImageUrl),
     sort_order: optional(nullable(SortOrder)),
     is_active: optional(nullable(bool)),
+    // Sell a product staff marked out of stock again.
+    clear_stock_hold: optional(nullable(bool)),
+    // The product's `updated_at` as last read; `product_changed` when it differs.
+    expected_updated_at: optional(nullable(AwareDatetime)),
   },
   patchCheck(
     new Set([
+      'clear_stock_hold',
+      'expected_updated_at',
       'name_en',
       'description_uz',
       'description_ru',

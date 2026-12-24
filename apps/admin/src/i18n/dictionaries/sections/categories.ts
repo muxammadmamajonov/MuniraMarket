@@ -9,6 +9,11 @@ export interface CategoriesDict {
   productCount: string;
   childCount: string;
   toggleLabel: string;
+  hide: string;
+  show: string;
+  hidden: string;
+  shown: string;
+  noChanges: string;
   edit: string;
   remove: string;
   created: string;
@@ -31,6 +36,7 @@ export interface CategoriesDict {
     submitEdit: string;
   };
   delete: { title: string; description: string; confirm: string };
+  deactivate: { title: string; description: string; confirm: string };
 }
 
 export const categoriesDict: Record<Locale, CategoriesDict> = {
@@ -43,6 +49,11 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
     productCount: 'Mahsulotlar: {count}',
     childCount: 'Ichki kategoriyalar: {count}',
     toggleLabel: '{name}: faollik',
+    hide: 'Yashirish',
+    show: 'Ko‘rsatish',
+    hidden: 'Kategoriya do‘kondan yashirildi.',
+    shown: 'Kategoriya do‘konda ko‘rinadi.',
+    noChanges: 'O‘zgarishlar yo‘q.',
     edit: 'Tahrirlash',
     remove: 'O‘chirish',
     created: 'Kategoriya yaratildi.',
@@ -60,7 +71,7 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       sortOrder: 'Saralash tartibi',
       isActive: 'Do‘konda ko‘rsatilsin',
       imageUrl: 'Rasm manzili',
-      imageHint: 'Faqat https:// bilan boshlanadigan manzil.',
+      imageHint: 'https:// bilan boshlanadigan manzil yoki do‘kon rasmi (/categories/…).',
       submitNew: 'Yaratish',
       submitEdit: 'Saqlash',
     },
@@ -69,6 +80,12 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       description:
         '«{name}» kategoriyasi o‘chiriladi. Bu amalni qaytarib bo‘lmaydi. Ichida mahsulot yoki ichki kategoriya bo‘lsa, o‘chirilmaydi.',
       confirm: 'O‘chirish',
+    },
+    deactivate: {
+      title: 'Kategoriyani yashirish',
+      description:
+        '«{name}» va uning ichidagi barcha kategoriya va mahsulotlar do‘konda ko‘rinmay qoladi. Keyin qayta yoqish mumkin.',
+      confirm: 'Yashirish',
     },
   },
   ru: {
@@ -80,6 +97,11 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
     productCount: 'Товаров: {count}',
     childCount: 'Вложенных: {count}',
     toggleLabel: '{name}: активность',
+    hide: 'Скрыть',
+    show: 'Показать',
+    hidden: 'Категория скрыта из магазина.',
+    shown: 'Категория видна в магазине.',
+    noChanges: 'Изменений нет.',
     edit: 'Изменить',
     remove: 'Удалить',
     created: 'Категория создана.',
@@ -97,7 +119,7 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       sortOrder: 'Порядок сортировки',
       isActive: 'Показывать в магазине',
       imageUrl: 'Адрес изображения',
-      imageHint: 'Только адрес, начинающийся с https://.',
+      imageHint: 'Адрес, начинающийся с https://, или фото магазина (/categories/…).',
       submitNew: 'Создать',
       submitEdit: 'Сохранить',
     },
@@ -106,6 +128,12 @@ export const categoriesDict: Record<Locale, CategoriesDict> = {
       description:
         'Категория «{name}» будет удалена. Это действие нельзя отменить. Если в ней есть товары или вложенные категории, удалить её не получится.',
       confirm: 'Удалить',
+    },
+    deactivate: {
+      title: 'Скрыть категорию',
+      description:
+        '«{name}» и все вложенные категории и товары пропадут из магазина. Потом их можно включить снова.',
+      confirm: 'Скрыть',
     },
   },
 };

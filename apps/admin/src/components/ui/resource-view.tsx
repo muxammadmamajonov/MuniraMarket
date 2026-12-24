@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n/context';
 import { readErrorMessage } from '@/lib/api/error-messages';
 import { useSession } from '@/lib/session';
 import type { ApiResource } from '@/lib/use-api-resource';
+import { Alert } from './alert';
 import { LINK_BUTTON } from './classes';
 import { SupportCode } from './support-code';
 import { cx } from '@muniramarket/ui';
@@ -50,7 +51,8 @@ export interface ResourceViewProps<T> {
 /**
  * The four states every data screen has: skeleton while loading, permission denied (API 403),
  * error with retry (network / 5xx / 429 / anything else), and the content. While a refresh for a
- * changed filter is in flight the previous content stays, dimmed, with `aria-busy`.
+ * changed filter is in flight the previous content stays, dimmed, with `aria-busy`. When only a
+ * reload failed, the content stays too, under a note with a retry.
  */
 export function ResourceView<T>({
   resource,
@@ -94,6 +96,20 @@ export function ResourceView<T>({
 
   return (
     <div aria-busy={resource.fetching} className={cx('mm-enter', resource.fetching && 'mm-busy')}>
+      {resource.error === null ? null : (
+        <Alert
+          tone="warning"
+          testId="resource-stale"
+          className="mb-4 flex flex-wrap items-center gap-3"
+        >
+          <span className="min-w-0 flex-1 basis-56">
+            {dict.errors.stale} {readErrorMessage(dict, resource.error)}
+          </span>
+          <Button variant="secondary" onClick={resource.reload}>
+            {dict.errors.retry}
+          </Button>
+        </Alert>
+      )}
       {resource.data === null ? null : children(resource.data)}
     </div>
   );

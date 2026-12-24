@@ -19,12 +19,12 @@ import {
 } from '@/lib/orders';
 import { useSession } from '@/lib/session';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
+import { OrderThumbs } from './order-thumbs';
 import { StatusBadge } from './status-badge';
 import { PageHeader } from './ui/page-header';
 import { CHIP, CHIP_OFF, CHIP_ON, CHIP_RAIL, LINK_BUTTON, ROW_LINK } from './ui/classes';
 import { DataTable, type Column } from './ui/data-table';
 import { FilterSheet } from './ui/filter-sheet';
-import { ProductPhoto } from './ui/product-photo';
 
 type Loaded =
   | { key: string; page: OrderPage; error: null }
@@ -77,7 +77,14 @@ function Pagination({
       className="flex flex-wrap items-center justify-between gap-3"
     >
       {hasPrevious ? (
-        <Link href={ordersHref(locale, { status, page: page - 1 })} rel="prev" className={link}>
+        <Link
+          href={ordersHref(locale, {
+            status,
+            page: Math.min(page - 1, Math.max(totalPages, 1)),
+          })}
+          rel="prev"
+          className={link}
+        >
           {dict.orders.pagination.previous}
         </Link>
       ) : (
@@ -101,23 +108,6 @@ function Pagination({
   );
 }
 
-/** Up to three product cut-outs, overlapping, so an order is recognisable at a glance. */
-function Thumbnails({ order }: { order: OrderPage['items'][number] }) {
-  // An order without thumbnails keeps one placeholder, so the numbers stay in one column.
-  const shown = order.thumbnails.length === 0 ? [null] : order.thumbnails.slice(0, 3);
-  return (
-    <span aria-hidden="true" className="flex w-24 shrink-0 -space-x-3">
-      {shown.map((thumb, index) => (
-        <ProductPhoto
-          key={`${thumb?.product_id ?? 'none'}-${String(index)}`}
-          src={thumb?.image_url ?? null}
-          className="w-10 rounded-[10px] ring-2 ring-surface"
-        />
-      ))}
-    </span>
-  );
-}
-
 function OrdersTable({ orders }: { orders: OrderPage['items'] }) {
   const { dict, locale } = useI18n();
   const columns = dict.orders.columns;
@@ -128,13 +118,14 @@ function OrdersTable({ orders }: { orders: OrderPage['items'] }) {
       primary: true,
       cell: (order) => (
         <span className="flex items-center gap-3">
-          <Thumbnails order={order} />
           <Link
             href={orderHref(locale, order.id)}
-            className="min-h-6 font-semibold tabular underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+            className="min-h-6 whitespace-nowrap font-semibold tabular underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus"
           >
             {order.number}
           </Link>
+          {/* After the number: all numbers start in one line, however many photos follow. */}
+          <OrderThumbs thumbnails={order.thumbnails} />
         </span>
       ),
     },
@@ -173,9 +164,10 @@ function OrdersTable({ orders }: { orders: OrderPage['items'] }) {
       rowKey={(order) => order.id}
       mobileRow={(order) => (
         <Link href={orderHref(locale, order.id)} className={ROW_LINK}>
-          <Thumbnails order={order} />
+          <OrderThumbs thumbnails={order.thumbnails} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold tabular">{order.number}</span>
+            {/* Staff read the number out: it is never cut. */}
+            <span className="font-semibold whitespace-nowrap tabular">{order.number}</span>
             <span className="text-[13px] text-muted-foreground tabular">
               {formatDateTime(order.created_at)}
             </span>

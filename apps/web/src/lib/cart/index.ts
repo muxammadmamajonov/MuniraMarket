@@ -3,6 +3,7 @@ export {
   useCart,
   useCartSettled,
   useCartSync,
+  useCartWrite,
   useOptionalCart,
   type CartContextValue,
   type CartProduct,

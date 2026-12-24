@@ -30,6 +30,7 @@ beforeEach(() => {
   session.applyUser.mockReset();
   nav.replace.mockReset();
   document.cookie = 'locale=; Max-Age=0; Path=/';
+  window.history.replaceState(null, '', '/');
 });
 
 describe('LanguageSetting', () => {
@@ -49,6 +50,13 @@ describe('LanguageSetting', () => {
     expect(session.apiFetch).not.toHaveBeenCalled();
     expect(document.cookie).toContain('locale=ru');
     expect(nav.replace).toHaveBeenCalledWith('/ru/profile/language');
+  });
+
+  it('keeps the query of the page', () => {
+    window.history.replaceState(null, '', '/uz/profile/language?from=bot');
+    renderSetting();
+    fireEvent.click(screen.getByRole('radio', { name: 'Русский' }));
+    expect(nav.replace).toHaveBeenCalledWith('/ru/profile/language?from=bot');
   });
 
   it('signed in: saved to the account (the bot uses it too), then the URL follows', async () => {

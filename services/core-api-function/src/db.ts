@@ -35,6 +35,20 @@ export function createPool(connectionString: string): pg.Pool {
   });
 }
 
+// Lock timeout, statement timeout, deadlock, shutdown or restart, too many connections.
+const PASSING_SQLSTATES = new Set(['55P03', '57014', '40P01', '57P01', '57P02', '57P03', '53300']);
+const NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND']);
+// What `pg` throws without a code.
+const POOL_MESSAGE = /^(timeout exceeded when trying to connect|Connection terminated)/;
+
+/** Whether the database was busy or away, so that the same request may work a little later. */
+export function isDatabaseUnavailable(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code } = error as { code?: unknown };
+  if (typeof code !== 'string') return POOL_MESSAGE.test(error.message);
+  return PASSING_SQLSTATES.has(code) || code.startsWith('08') || NETWORK_CODES.has(code);
+}
+
 export interface TxOptions {
   statementTimeoutMs?: number;
   idleInTransactionTimeoutMs?: number;

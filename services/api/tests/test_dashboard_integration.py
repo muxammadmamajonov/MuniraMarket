@@ -14,6 +14,7 @@ import pytest_asyncio
 
 from app.domain.order_status import OrderStatus
 from app.models.enums import PaymentMethod, UserRole
+from app.models.notification import NotificationOutbox, StaffNotificationChat
 from app.models.order import Order, OrderStatusHistory
 from app.repositories.dashboard import SqlAlchemyDashboardRepository, tashkent_day_bounds
 from app.repositories.users import UserRecord
@@ -137,6 +138,7 @@ async def test_empty_dashboard(board: Board) -> None:
         "gmv_today_uzs": 0,
         "average_order_value_uzs": 0,
         "cancelled_today": 0,
+        "staff_alerts": {"connected": False, "last_failure_at": None},
     }
 
 
@@ -197,6 +199,7 @@ async def test_figures_around_local_midnight(board: Board) -> None:
         # 133 333 / 2 = 66 666.5, rounded half up.
         "average_order_value_uzs": 66_667,
         "cancelled_today": 2,
+        "staff_alerts": {"connected": False, "last_failure_at": None},
     }
 
     # Same data, the clock one second before local midnight: "today" is the previous day.
@@ -208,6 +211,44 @@ async def test_figures_around_local_midnight(board: Board) -> None:
     assert yesterday["average_order_value_uzs"] == 50_000
     assert yesterday["cancelled_today"] == 1
     assert yesterday["new_orders"] == 3
+
+
+async def test_staff_alerts_show_how_the_latest_one_ended(board: Board) -> None:
+    async def alert(minutes: int, outcome: str) -> datetime:
+        at = NOW + timedelta(minutes=minutes)
+        async with board.factory() as session:
+            session.add(
+                NotificationOutbox(
+                    event_type="order.staff_alert",
+                    payload={},
+                    created_at=at,
+                    processed_at=at,
+                    outcome=outcome,
+                )
+            )
+            await session.commit()
+        return at
+
+    async def shown() -> tuple[bool, datetime | None]:
+        alerts = (await board.get()).json()["staff_alerts"]
+        failed = alerts["last_failure_at"]
+        return alerts["connected"], failed and datetime.fromisoformat(failed)
+
+    failed_at = await alert(0, "failed")
+    assert await shown() == (False, failed_at)
+    # A group connected since: the old failure is no news.
+    async with board.factory() as session:
+        session.add(
+            StaffNotificationChat(
+                id=1, chat_id=-1001234567890, connected_at=NOW + timedelta(minutes=5)
+            )
+        )
+        await session.commit()
+    assert await shown() == (True, None)
+    blocked_at = await alert(10, "recipient_blocked")
+    assert await shown() == (True, blocked_at)
+    await alert(20, "delivered")
+    assert await shown() == (True, None)
 
 
 async def test_average_rounds_half_up_and_down(board: Board) -> None:

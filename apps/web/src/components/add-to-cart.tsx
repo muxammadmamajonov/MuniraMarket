@@ -19,7 +19,7 @@ import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
 import { addCartItem } from '@/lib/api/cart';
 import { ApiRequestError } from '@/lib/api/errors';
-import { useCartSync, useOptionalCart } from '@/lib/cart';
+import { useCartWrite, useOptionalCart } from '@/lib/cart';
 import { addToCartErrorMessage } from '@/lib/cart/messages';
 import { retryAfterSeconds } from '@/lib/checkout/failures';
 import { useSession } from '@/lib/session';
@@ -61,7 +61,7 @@ export function AddToCart({ product }: AddToCartProps) {
   const [requested, setRequested] = useState(step);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const { seconds: waitSeconds, start: startCooldown } = useCooldown();
-  const syncCart = useCartSync();
+  const writeCart = useCartWrite();
   const inCart = useOptionalCart()?.quantityOf(product.id) ?? 0;
 
   const quantity = Math.min(requested, max);
@@ -76,7 +76,7 @@ export function AddToCart({ product }: AddToCartProps) {
   const add = useCallback(async () => {
     setPhase({ kind: 'pending' });
     try {
-      syncCart(await addCartItem(apiFetch, { product_id: product.id, quantity }));
+      await writeCart(() => addCartItem(apiFetch, { product_id: product.id, quantity }));
       setPhase({ kind: 'added' });
       haptics.notify('success');
     } catch (error) {
@@ -101,13 +101,10 @@ export function AddToCart({ product }: AddToCartProps) {
     haptics,
     dict,
     startCooldown,
-    syncCart,
+    writeCart,
   ]);
 
-  const priceText = formatUZS(
-    weighed ? salePrice(product.price_uzs, quantity, true) : product.price_uzs,
-    locale,
-  );
+  const priceText = formatUZS(salePrice(product.price_uzs, quantity, weighed), locale);
   const choose = (next: number) => {
     setRequested(next);
     if (phase.kind !== 'pending') setPhase({ kind: 'idle' });

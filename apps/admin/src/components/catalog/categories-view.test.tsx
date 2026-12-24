@@ -105,9 +105,48 @@ describe('CategoriesView', () => {
       is_active: true,
       image_url: null,
     });
+    // Hiding takes the whole branch off the shop: it is asked first.
     fireEvent.click(await screen.findByRole('button', { name: 'Фрукты: активность' }));
+    const hide = await screen.findByRole('dialog', { name: 'Скрыть категорию' });
+    expect(hide).toHaveTextContent('«Фрукты» и все вложенные категории и товары пропадут');
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
+    fireEvent.click(within(hide).getByTestId('confirm-action'));
     await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
     expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ is_active: false });
+    expect(await screen.findByText('Категория скрыта из магазина.')).toBeInTheDocument();
+  });
+
+  it('shows a hidden category again without asking', async () => {
+    const api = installFakeApi(sessionHandler('admin'), (call) =>
+      call.method === 'PATCH'
+        ? json(category())
+        : call.path === '/api/v1/admin/categories'
+          ? json({ items: [category({ is_active: false })] })
+          : undefined,
+    );
+    renderAdmin(<CategoriesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Фрукты: активность' }));
+    expect(await screen.findByText('Категория видна в магазине.')).toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ is_active: true });
+  });
+
+  it('saves nothing when nothing changed, and shows a locked slug at its field', async () => {
+    const api = installFakeApi(sessionHandler('admin'), list, (call) =>
+      call.method === 'PATCH' ? apiError(409, 'category_slug_locked') : undefined,
+    );
+    renderAdmin(<CategoriesView />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Изменить' }))[0]!);
+    fireEvent.click(await screen.findByTestId('category-save'));
+    expect(await screen.findByText('Изменений нет.')).toBeInTheDocument();
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Изменить' })[0]!);
+    fireEvent.change(await screen.findByTestId('category-slug'), { target: { value: 'new-slug' } });
+    fireEvent.click(screen.getByTestId('category-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('category-slug')).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ slug: 'new-slug' });
   });
 
   it('shows the English name and saves a changed one', async () => {
@@ -127,9 +166,8 @@ describe('CategoriesView', () => {
     fireEvent.change(input, { target: { value: ' Fruits ' } });
     fireEvent.click(screen.getByTestId('category-save'));
     await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
-    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
-      name_ru: 'Фрукты',
-      name_en: 'Fruits',
+    expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+      name_en: 'Fruits', // only what changed, so another admin's edit is not undone
     });
   });
 });

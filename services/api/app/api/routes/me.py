@@ -24,8 +24,14 @@ from app.repositories.addresses import (
 from app.repositories.users import UNSET, ProfileUpdate
 from app.schemas.addresses import SavedAddress, SavedAddressList, SavedAddressRequest
 from app.schemas.users import SetLanguageRequest, UpdateProfileRequest, UserEnvelope, UserPublic
-from app.security.rate_limit import PREFERENCES_WRITE
+from app.security.rate_limit import PREFERENCES_READ, PREFERENCES_WRITE
 
+PREFERENCES_READ_LIMIT = rate_limit(
+    PREFERENCES_READ.scope,
+    PREFERENCES_READ.limit,
+    PREFERENCES_READ.window_seconds,
+    key="user",
+)
 PREFERENCES_WRITE_LIMIT = rate_limit(
     PREFERENCES_WRITE.scope,
     PREFERENCES_WRITE.limit,
@@ -116,7 +122,8 @@ def _is_default(payload: SavedAddressRequest) -> bool | None:
 @router.get(
     "/addresses",
     response_model=SavedAddressList,
-    responses=error_responses(401, 403, 503),
+    responses=error_responses(401, 403, 429, 503),
+    dependencies=[Depends(PREFERENCES_READ_LIMIT)],
 )
 async def list_addresses(user: CurrentUserDep, addresses: AddressRepositoryDep) -> SavedAddressList:
     """The saved addresses: the default first, then the most recently updated."""

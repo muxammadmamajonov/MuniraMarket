@@ -32,6 +32,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   const db = testDatabase()!;
   let items: Item[];
   let upstreamStatus: number;
+  /** Raw records sent next to `items`, and what the price list says about its own size. */
+  let extraProducts: unknown[];
+  let extraInfo: unknown[];
+  let pagination: Record<string, number> | undefined;
   let app: Hono<AppBindings>;
 
   const fetchYespos = async (input: string | URL | Request): Promise<Response> => {
@@ -45,7 +49,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
         sku: sku === undefined ? String(id) : sku,
         classcode,
       }));
-      return Response.json({ code: 0, data: [{ id: 1, parent: 0, name: 'Root', products }] });
+      return Response.json({
+        code: 0,
+        data: [{ id: 1, parent: 0, name: 'Root', products: [...products, ...extraProducts] }],
+      });
     }
     if (url.endsWith('/marketplace/products/info')) {
       const data = items.map(({ id, price, stock }) => ({
@@ -54,7 +61,7 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
         stock,
         low_stock: 0,
       }));
-      return Response.json({ code: 0, data });
+      return Response.json({ code: 0, data: [...data, ...extraInfo], pagination });
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -62,6 +69,9 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   beforeEach(async () => {
     await resetDatabase(db);
     upstreamStatus = 200;
+    extraProducts = [];
+    extraInfo = [];
+    pagination = undefined;
     items = [
       { id: 1, name: ' COCA-COLA  Zero 0.5 л ', price: 9000, stock: 12 },
       { id: 2, name: 'SHAKAR KG', price: 14000, stock: 30.7 },
@@ -145,6 +155,8 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       created: 2,
       updated: 0,
       unchanged: 0,
+      hidden: 0,
+      skipped: 0,
     });
     expect(await product(1)).toMatchObject({
       sku: '1',
@@ -181,8 +193,13 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       created: 0,
       updated: 0,
       unchanged: 2,
+      hidden: 0,
+      skipped: 0,
     });
-    const audit = await db.query('SELECT action, entity_id, actor_user_id, details FROM audit_log');
+    const audit = await db.query(
+      `SELECT action, entity_id, actor_user_id, details FROM audit_log
+        WHERE action <> 'category.create'`,
+    );
     expect(audit.rows).toEqual([
       {
         action: 'catalog.import',
@@ -269,11 +286,186 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(await product(1)).toMatchObject({ stock_quantity: 3 });
   });
 
+  describe('out-of-stock hold', () => {
+    const markOut = (orderId: string) =>
+      adjustItem(db, orderId, PRODUCT_ID.value, {
+        quantity: 0,
+        reason: 'x',
+        markOutOfStock: true,
+        actor: ADMIN,
+      });
+
+    beforeEach(async () => {
+      await sync();
+      PRODUCT_ID.value = (await product(1))!.id as string;
+      const id = await order(1, 3, 'NEW');
+      await sync();
+      await markOut(id);
+    });
+
+    it('keeps a product staff marked out of stock at 0 on the next runs', async () => {
+      expect(await product(1)).toMatchObject({ stock_quantity: 0, out_of_stock_hold: 12 });
+      expect(await sync()).toMatchObject({ updated: 0 });
+      expect(await product(1)).toMatchObject({ stock_quantity: 0, out_of_stock_hold: 12 });
+    });
+
+    it('ringing up sold units lowers the hold, and only a delivery releases it', async () => {
+      items[0]!.stock = 9;
+      await sync();
+      expect(await product(1)).toMatchObject({
+        stock_quantity: 0,
+        out_of_stock_hold: 9,
+        yespos_stock: 9,
+      });
+      items[0]!.stock = 10;
+      await sync();
+      expect(await product(1)).toMatchObject({ stock_quantity: 10, out_of_stock_hold: null });
+      const { rows } = await db.query(
+        `SELECT details FROM audit_log WHERE action = 'product.update'
+          ORDER BY created_at DESC LIMIT 1`,
+      );
+      expect(rows[0]).toEqual({
+        details: {
+          changes: {
+            stock_quantity: { from: 0, to: 10 },
+            out_of_stock_hold: { from: 9, to: null },
+          },
+          source: 'yespos',
+          sku: '1',
+        },
+      });
+    });
+
+    it('survives an answer without the product', async () => {
+      items.push(...[3, 4, 5, 6].map((id) => ({ id, name: `Choy ${id}`, price: 5000, stock: 5 })));
+      await sync();
+      const [first] = items.splice(0, 1);
+      await sync();
+      expect(await product(1)).toMatchObject({ stock_quantity: 0, out_of_stock_hold: 12 });
+      items.push(first!);
+      await sync();
+      expect(await product(1)).toMatchObject({ stock_quantity: 0, out_of_stock_hold: 12 });
+    });
+
+    it('is not lifted by a cancelled order', async () => {
+      const other = await order(1, 2, 'NEW');
+      await cancel(other);
+      expect(await product(1)).toMatchObject({ stock_quantity: 0, out_of_stock_hold: 12 });
+    });
+  });
+
+  it('writes who changed a price, and leaves updated_at to the admin panel', async () => {
+    await sync();
+    await db.query('UPDATE products SET old_price_uzs = 9500 WHERE yespos_id = 1');
+    const before = await product(1);
+    items[0] = { ...items[0]!, price: 10000, stock: 4 };
+    items[1] = { ...items[1]!, stock: 20 };
+    await sync();
+    const after = await product(1);
+    expect(after!['updated_at']).toEqual(before!['updated_at']);
+    const { rows } = await db.query(
+      `SELECT entity_id, actor_user_id, details FROM audit_log WHERE action = 'product.update'`,
+    );
+    // The stock moves all day: only the price is worth a row.
+    expect(rows).toEqual([
+      {
+        entity_id: after!['id'],
+        actor_user_id: null,
+        details: {
+          changes: {
+            price_uzs: { from: 9000, to: 10000 },
+            old_price_uzs: { from: 9500, to: null },
+          },
+          source: 'yespos',
+          sku: '1',
+        },
+      },
+    ]);
+  });
+
+  it('writes the categories it creates to the audit log', async () => {
+    await sync();
+    await sync();
+    const { rows } = await db.query(
+      `SELECT details->'changes'->'slug'->>'to' AS slug, details->>'source' AS source
+         FROM audit_log WHERE action = 'category.create' ORDER BY slug`,
+    );
+    expect(rows).toEqual(
+      ['bolalar', 'boshqa', 'gazaklar', 'konserva-souslar', 'uy-gigiyena'].map((slug) => ({
+        slug,
+        source: 'yespos',
+      })),
+    );
+  });
+
+  it('adds goods that look like alcohol or tobacco hidden', async () => {
+    items = [
+      { id: 1, name: 'Suv 1 l', price: 3000, stock: 5 },
+      { id: 2, name: 'Пиво Сарбаст 0.5', price: 9000, stock: 5 },
+      { id: 3, name: 'Winston blue', price: 20000, stock: 5 },
+    ];
+    expect(await sync()).toMatchObject({ created: 3, hidden: 2 });
+    expect(await product(1)).toMatchObject({ is_active: true });
+    expect(await product(2)).toMatchObject({ is_active: false });
+    expect(await product(3)).toMatchObject({ is_active: false });
+    // Shown by an admin: the next run does not hide it again.
+    await db.query('UPDATE products SET is_active = true WHERE yespos_id = 2');
+    await sync();
+    expect(await product(2)).toMatchObject({ is_active: true });
+  });
+
+  it('gives a product a SKU of its own when the till has none that fits', async () => {
+    items = [
+      { id: 1, name: 'Suv bir', price: 3000, stock: 5, sku: '478/00 1' },
+      { id: 2, name: 'Suv ikki', price: 3000, stock: 5, sku: '4780' },
+      { id: 3, name: 'Suv uch', price: 3000, stock: 5, sku: '4780' },
+      { id: 4, name: 'Suv tort', price: 3000, stock: 5, sku: null },
+    ];
+    expect(await sync()).toMatchObject({ created: 4, skipped: 0 });
+    const skus = await Promise.all([1, 2, 3, 4].map(async (id) => (await product(id))!['sku']));
+    expect(skus).toEqual(['YP-1', '4780', 'YP-3', 'YP-4']);
+  });
+
+  it('counts a product it could not add', async () => {
+    await sync();
+    await db.query(
+      `INSERT INTO products (category_id, sku, slug, name_uz, name_ru, unit, price_uzs)
+       SELECT id, v.sku, v.sku, 'Qo‘lda', 'Вручную', 'piece', 1000
+         FROM (SELECT id FROM categories LIMIT 1) c, (VALUES ('77'), ('YP-77')) v(sku)`,
+    );
+    items.push({ id: 77, name: 'SKU band', price: 5000, stock: 5 });
+    expect(await sync()).toMatchObject({ created: 0, skipped: 1 });
+  });
+
+  it('one unreadable record does not stop the rest, and its product stays as it was', async () => {
+    items.push(...[3, 4, 5].map((id) => ({ id, name: `Choy ${id}`, price: 5000, stock: 5 })));
+    await sync();
+    const [coke] = items.splice(0, 1);
+    extraProducts = [{ id: 1, name: coke!.name }, { id: 'x' }, null];
+    extraInfo = [{ product_id: 1, price: 'free', stock: 3 }];
+    items[0]!.price = 15000;
+    expect(await sync()).toMatchObject({ status: 'ok', updated: 1 });
+    expect(await product(1)).toMatchObject({ price_uzs: 9000, stock_quantity: 12 });
+    expect(await product(2)).toMatchObject({ price_uzs: 15000 });
+  });
+
+  it('changes nothing when the price list says it is only a part', async () => {
+    await sync();
+    items[0]!.price = 1;
+    pagination = { page: 1, limit: 2, total_items: 3, total_pages: 2 };
+    expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 2 });
+    expect(await product(1)).toMatchObject({ price_uzs: 9000 });
+    pagination = { page: 1, limit: 0, total_items: 2, total_pages: 1 };
+    expect(await sync()).toMatchObject({ status: 'ok', updated: 1 });
+  });
+
   it('sells out what YesPOS dropped or left without a price, keeping the last price', async () => {
     items.push({ id: 3, name: 'Choy', price: 5000, stock: 5 });
+    const others = [4, 5].map((id) => ({ id, name: `Kofe ${id}`, price: 7000, stock: 5 }));
+    items.push(...others);
     await sync();
-    items = [items[0]!, { ...items[1]!, price: 0 }];
-    expect(await sync()).toMatchObject({ updated: 2, unchanged: 1 });
+    items = [items[0]!, { ...items[1]!, price: 0 }, ...others];
+    expect(await sync()).toMatchObject({ updated: 2, unchanged: 3 });
     expect(await product(2)).toMatchObject({ price_uzs: 14000, stock_quantity: 0 });
     expect(await product(3)).toMatchObject({ price_uzs: 5000, stock_quantity: 0 });
   });
@@ -281,8 +473,8 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   it('changes nothing when the answer lost most of the catalogue', async () => {
     items = [1, 2, 3, 4, 5].map((id) => ({ id, name: `Choy ${id}`, price: 5000, stock: 5 }));
     await sync();
-    items = items.slice(0, 2);
-    expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 2 });
+    items = items.slice(0, 3); // 60%: more than half, still not the catalogue
+    expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 3 });
     items = [];
     expect(await sync()).toEqual({ status: 'incomplete_upstream', upstream: 0 });
     expect(await product(5)).toMatchObject({ stock_quantity: 5 });
@@ -313,8 +505,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     );
     items[0]!.price = 1;
     items.push({ id: 77, name: 'SKU band', price: 5000, stock: 5 });
-    expect(await sync()).toMatchObject({ created: 0, updated: 0 });
+    expect(await sync()).toMatchObject({ created: 1, updated: 0, skipped: 0 });
     expect(await product(1)).toMatchObject({ price_uzs: 9000 });
+    // The till's SKU is taken: the new product gets one made from its YesPOS id.
+    expect(await product(77)).toMatchObject({ sku: 'YP-77', price_uzs: 5000 });
     const manual = await db.query(`SELECT price_uzs, yespos_id FROM products WHERE sku = '77'`);
     expect(manual.rows).toEqual([{ price_uzs: 1000, yespos_id: null }]);
   });

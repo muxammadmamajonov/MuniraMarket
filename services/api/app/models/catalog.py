@@ -76,6 +76,9 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Whole stock YesPOS reported at the last sync (0: missing or unpriced there); NULL when the
     # sync does not manage the product. Caps what a cancelled order gives back (migration 0012).
     yespos_stock: Mapped[int | None] = mapped_column(Integer)
+    # Set when staff found the shelf empty at picking (ADR 0018): ``yespos_stock`` at that moment.
+    # The product stays at stock 0 until YesPOS reports more than this, or an admin lifts it.
+    out_of_stock_hold: Mapped[int | None] = mapped_column(Integer)
     image_url: Mapped[str | None] = mapped_column(String(2048))
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
@@ -97,6 +100,10 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("safety_stock >= 0", name="safety_stock_non_negative"),
         CheckConstraint(
             "yespos_stock IS NULL OR yespos_stock >= 0", name="yespos_stock_non_negative"
+        ),
+        CheckConstraint(
+            "out_of_stock_hold IS NULL OR out_of_stock_hold >= 0",
+            name="out_of_stock_hold_non_negative",
         ),
         CheckConstraint(
             "weight_step_g IS NULL OR (unit = 'kg' AND weight_step_g BETWEEN 10 AND 1000)",

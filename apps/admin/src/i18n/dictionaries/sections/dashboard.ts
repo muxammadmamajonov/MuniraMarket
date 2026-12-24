@@ -14,6 +14,8 @@ export interface DashboardDict {
   cancelledToday: string;
   recentTitle: string;
   recentAll: string;
+  /** The staff Telegram group gets no new-order messages. */
+  staffAlerts: { notConnected: string; failing: string };
 }
 
 export const dashboardDict: Record<Locale, DashboardDict> = {
@@ -31,6 +33,12 @@ export const dashboardDict: Record<Locale, DashboardDict> = {
     cancelledToday: 'Bugun bekor qilinganlar',
     recentTitle: 'So‘nggi buyurtmalar',
     recentAll: 'Barchasi',
+    staffAlerts: {
+      notConnected:
+        'Xodimlar guruhi ulanmagan: yangi buyurtmalar haqida Telegramga xabar bormaydi. Administrator botni guruhga qo‘shib, o‘sha yerda /connect_orders yozsin.',
+      failing:
+        'Xodimlar guruhiga oxirgi xabar yetib bormadi ({date}). Bot guruhda borligini tekshiring va guruhda /connect_orders yozing.',
+    },
   },
   ru: {
     title: 'Показатели за сегодня',
@@ -46,5 +54,11 @@ export const dashboardDict: Record<Locale, DashboardDict> = {
     cancelledToday: 'Отменено сегодня',
     recentTitle: 'Последние заказы',
     recentAll: 'Все',
+    staffAlerts: {
+      notConnected:
+        'Группа сотрудников не подключена: сообщения о новых заказах в Telegram не приходят. Администратору нужно добавить бота в группу и написать там /connect_orders.',
+      failing:
+        'Последнее сообщение в группу сотрудников не дошло ({date}). Проверьте, что бот есть в группе, и напишите там /connect_orders.',
+    },
   },
 };

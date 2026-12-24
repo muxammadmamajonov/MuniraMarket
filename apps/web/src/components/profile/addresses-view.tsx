@@ -3,9 +3,10 @@
 import type { SavedAddress } from '@muniramarket/contracts';
 import { ErrorState, Skeleton } from '@muniramarket/ui';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import type { Dictionary } from '@/i18n';
+import { en } from '@/i18n/dictionaries/en';
 import { ru } from '@/i18n/dictionaries/ru';
 import { uz } from '@/i18n/dictionaries/uz';
 import { formatMessage } from '@/i18n/format';
@@ -26,7 +27,7 @@ type Load = { kind: 'loading' } | { kind: 'ready'; items: SavedAddress[] } | { k
 /** The tile glyph follows the label: home, work, or a plain pin for anything else. */
 export function labelKind(
   label: string | null,
-  dicts: readonly Dictionary[] = [uz, ru],
+  dicts: readonly Dictionary[] = [uz, ru, en],
 ): 'home' | 'work' | 'other' {
   const value = label?.trim().toLocaleLowerCase() ?? '';
   if (value === '') return 'other';
@@ -52,6 +53,16 @@ export function AddressesView() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<'deleted' | 'failed' | null>(null);
   const hintId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+  const addRef = useRef<HTMLAnchorElement>(null);
+  const focusAfterDelete = useRef(false);
+
+  // The deleted row took the focus with it: hand it to the list, or to "add" when none is left.
+  useEffect(() => {
+    if (!focusAfterDelete.current) return;
+    focusAfterDelete.current = false;
+    (listRef.current ?? addRef.current)?.focus({ preventScroll: true });
+  }, [load]);
 
   const fetchAll = useCallback(async () => {
     setLoad({ kind: 'loading' });
@@ -73,20 +84,28 @@ export function AddressesView() {
     if (load.kind !== 'ready') return;
     const before = load.items;
     setOpenId(null);
+    focusAfterDelete.current =
+      document.activeElement?.closest('[data-address-id]')?.getAttribute('data-address-id') ===
+      address.id;
     // Optimistic: the row is gone at once; it comes back if the API refuses.
     setLoad({ kind: 'ready', items: before.filter((item) => item.id !== address.id) });
     try {
       await deleteSavedAddress(apiFetch, address.id);
-      setNotice('deleted');
+    } catch (error) {
+      if (!(error instanceof ApiRequestError && error.code === 'address_not_found')) {
+        if (error instanceof ApiRequestError && error.code === 'session_required') retry();
+        setLoad({ kind: 'ready', items: before });
+        setNotice('failed');
+        return;
+      }
+    }
+    setNotice('deleted');
+    try {
       // The API may have promoted another address to default: show its truth.
       setLoad({ kind: 'ready', items: await listSavedAddresses(apiFetch) });
     } catch (error) {
-      if (error instanceof ApiRequestError && error.code === 'address_not_found') {
-        setNotice('deleted');
-        return;
-      }
-      setLoad({ kind: 'ready', items: before });
-      setNotice('failed');
+      // The address is gone all the same: keep the list without it.
+      if (error instanceof ApiRequestError && error.code === 'session_required') retry();
     }
   };
 
@@ -133,7 +152,12 @@ export function AddressesView() {
           title={t.emptyTitle}
           description={t.emptyHint}
           action={
-            <Link href={addHref} className={LINK_BUTTON_PRIMARY} data-testid="address-add">
+            <Link
+              ref={addRef}
+              href={addHref}
+              className={LINK_BUTTON_PRIMARY}
+              data-testid="address-add"
+            >
               <PlusIcon width={20} height={20} aria-hidden="true" />
               {t.add}
             </Link>
@@ -150,10 +174,12 @@ export function AddressesView() {
         {t.rowActionsHint}
       </p>
       <ul
+        ref={listRef}
+        tabIndex={-1}
         aria-label={dict.pageTitles.addresses}
         aria-describedby={hintId}
         data-testid="address-list"
-        className={`${GROUP} flex flex-col overflow-hidden`}
+        className={`${GROUP} flex flex-col overflow-hidden outline-none`}
       >
         {items.map((item) => {
           const title = savedAddressTitle(item, dict.address);
@@ -163,6 +189,7 @@ export function AddressesView() {
             <li
               key={item.id}
               data-testid="address-row"
+              data-address-id={item.id}
               className="relative before:absolute before:top-0 before:right-0 before:left-[58px] before:z-10 before:h-px before:bg-hairline first:before:hidden"
             >
               <SwipeRow

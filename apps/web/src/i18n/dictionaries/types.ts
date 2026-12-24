@@ -661,8 +661,6 @@ export interface Dictionary {
     emptyDoneHint: string;
     emptyCancelled: string;
     emptyCancelledHint: string;
-    /** Extra items beyond the thumbnails, e.g. `+3`. */
-    moreItems: string;
   };
   /**
    * Page titles shown in the header slot (Telegram's own top row in fullscreen), so they must be

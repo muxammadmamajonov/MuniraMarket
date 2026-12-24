@@ -79,17 +79,28 @@ Client: `src/integrations/yespos/` (docs: https://github.com/yestask91-byte/mark
 `POST internal/scheduler/yespos/sync`):
 
 - YesPOS owns the **price and stock** of every product with a `yespos_id` and overwrites them on
-  each run. Correct a wrong count or price in the POS: a change made in the admin panel, including
-  "out of stock" on an order line, lasts only until the next run.
+  each run. Correct a wrong count or price in the POS: the admin panel refuses to change them
+  (`409 managed_by_pos`), and a CSV import ignores them (`managed_by_pos_ignored` counts the rows).
+- "Out of stock" on an order line holds: the product stays at 0 (`products.out_of_stock_hold`)
+  until YesPOS reports more than it did then, which means a delivery, or until an admin lifts the
+  hold on the product page. Units rung up meanwhile lower the held figure, they never release it.
 - The admin panel owns everything else: names, category, photo, unit, visibility, safety stock. The
   sync fills them in once, when it creates the product. To hide a product, deactivate or archive it.
+  The slugs of the categories the sync files products under cannot be changed
+  (`409 category_slug_locked`); their names can.
 - A new product appears once it has a price, at least one whole unit in stock and a readable name.
-  Alcohol and tobacco (by tax code) never appear. The first category is a guess from the tax code
-  and the name (`src/domain/yesposCategories.ts`).
+  Alcohol and tobacco by tax code are never created. A name that reads like either is created
+  hidden, for an admin to look at and switch on (`looksRestricted` in
+  `src/domain/yesposCatalog.ts`). The first category is a guess from the tax code and the name
+  (`src/domain/yesposCategories.ts`).
 - Stock shown = POS stock rounded down, minus the units of open orders. Staff must ring an order
   up in the POS by the time it is marked delivered, or its units go back on sale.
 - Dropped from YesPOS, or left without a price: stock 0, last price kept. An answer with fewer
-  than half of the linked products changes nothing.
+  than 80% of the linked products, or one whose pagination says there is more, changes nothing and
+  is logged as an error. A single record that cannot be read is skipped and its product left alone.
+- New products and changed prices are in the audit log with the source `yespos`. Price and stock
+  updates do not move `products.updated_at`, so they never make an admin's open form or an
+  exported file out of date.
 
 Orders are not sent to YesPOS yet; see the open questions below.
 

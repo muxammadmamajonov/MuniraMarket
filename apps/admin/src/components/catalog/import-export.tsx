@@ -15,7 +15,7 @@ import { todayInTashkent } from '@/lib/time';
 import { useSession } from '@/lib/session';
 import { useSingleFlight } from '@/lib/use-single-flight';
 import { Alert } from '../ui/alert';
-import { CARD, INPUT } from '../ui/classes';
+import { CARD } from '../ui/classes';
 import { DataTable, type Column } from '../ui/data-table';
 import { PageHeader } from '../ui/page-header';
 
@@ -34,6 +34,8 @@ function Summary({ result }: { result: CsvImportResult }) {
     [copy.updates, result.updates, 'csv-updates'],
     [copy.unchanged, result.unchanged, 'csv-unchanged'],
   ];
+  const managed = result.managed_by_pos_ignored;
+  if (managed > 0) rows.push([copy.managedIgnored, managed, 'csv-managed']);
   return (
     <section className={CARD} aria-label={copy.title}>
       <h3 className="text-lg leading-6 font-bold tracking-[-0.01em]">{copy.title}</h3>
@@ -47,6 +49,11 @@ function Summary({ result }: { result: CsvImportResult }) {
           </div>
         ))}
       </dl>
+      {managed > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {formatMessage(copy.managedIgnoredHint, { count: formatCount(managed) })}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -54,6 +61,7 @@ function Summary({ result }: { result: CsvImportResult }) {
 function ErrorTable({ result }: { result: CsvImportResult }) {
   const { dict } = useI18n();
   const copy = dict.csv.errors;
+  const rows = result.errors;
   const codes: Record<string, string | undefined> = copy.codes satisfies Record<CsvRowCode, string>;
   const columns: Array<Column<CsvRowError>> = [
     {
@@ -90,8 +98,9 @@ function ErrorTable({ result }: { result: CsvImportResult }) {
       <DataTable
         caption={copy.table}
         columns={columns}
-        rows={result.errors}
-        rowKey={(error) => `${String(error.row)}|${error.column ?? ''}|${error.code}`}
+        rows={rows}
+        // One cell can have the same problem reported twice: the place in the list is the identity.
+        rowKey={(error) => String(rows.indexOf(error))}
         rowTestId="csv-error-row"
       />
     </section>
@@ -105,6 +114,9 @@ export function ImportExportView() {
   const { apiFetch } = useSession();
   const fileInput = useRef<HTMLInputElement>(null);
   const inputId = useId();
+  const labelId = useId();
+  const buttonId = useId();
+  const chosenId = useId();
   const hintId = useId();
   const download = useSingleFlight();
   const check = useSingleFlight();
@@ -193,7 +205,9 @@ export function ImportExportView() {
       if (!response.ok) {
         setChecked(null);
         setResult(null);
-        setFailure(writeErrorMessage(dict, response.error));
+        // Without an answer from the API an apply may still have been saved.
+        const unknown = !dryRun && (response.error.isNetworkError || response.error.status >= 500);
+        setFailure(unknown ? copy.applyUnknown : writeErrorMessage(dict, response.error));
         return;
       }
       const data = response.data;
@@ -255,30 +269,48 @@ export function ImportExportView() {
         </h2>
         <p className="text-muted-foreground">{copy.columnsHint}</p>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={inputId} className="font-medium">
+          <span id={labelId} className="font-medium">
             {copy.upload.fileLabel}
-          </label>
-          <input
-            ref={fileInput}
-            id={inputId}
-            type="file"
-            accept=".csv,text/csv"
-            data-testid="csv-file"
-            disabled={busy}
-            aria-describedby={hintId}
-            aria-invalid={fileError !== null}
-            onChange={(event) => onFile(event.target.files?.[0] ?? null)}
-            className={`${INPUT} py-2`}
-          />
+          </span>
+          <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2">
+            {/* The browser words its own file button, in its own language. The real input stays for
+                the keyboard and screen readers; the label next to it is what is seen. */}
+            <input
+              ref={fileInput}
+              id={inputId}
+              type="file"
+              accept=".csv,text/csv"
+              data-testid="csv-file"
+              disabled={busy}
+              aria-labelledby={`${labelId} ${buttonId}`}
+              aria-describedby={`${chosenId} ${hintId}`}
+              aria-invalid={fileError !== null}
+              onChange={(event) => onFile(event.target.files?.[0] ?? null)}
+              className="peer sr-only"
+            />
+            <label
+              id={buttonId}
+              htmlFor={inputId}
+              className="inline-flex min-h-11 cursor-pointer items-center rounded-2xl border border-border bg-surface px-4 font-semibold hover:bg-surface-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+            >
+              {file === null ? copy.upload.choose : copy.upload.chooseOther}
+            </label>
+            <span
+              id={chosenId}
+              className="min-w-0 flex-1 basis-40 text-sm break-words [overflow-wrap:anywhere]"
+            >
+              {file === null
+                ? copy.upload.none
+                : formatMessage(copy.upload.chosen, {
+                    name: file.name,
+                    size: formatBytes(file.size),
+                  })}
+            </span>
+          </div>
           <p id={hintId} className="text-sm text-muted-foreground">
             {copy.upload.hint}
           </p>
           {fileError === null ? null : <Alert tone="error">{fileError}</Alert>}
-          {file === null ? null : (
-            <p className="text-sm break-words [overflow-wrap:anywhere]">
-              {formatMessage(copy.upload.chosen, { name: file.name, size: formatBytes(file.size) })}
-            </p>
-          )}
         </div>
 
         <div className="flex flex-wrap gap-2">

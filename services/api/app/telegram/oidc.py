@@ -71,6 +71,11 @@ class OidcError(Exception):
         super().__init__(reason)
         self.reason = reason
 
+    @property
+    def telegram_unavailable(self) -> bool:
+        """Telegram did not answer: the person can try again later."""
+        return re.fullmatch(r"(token_endpoint|jwks)_(unreachable|5\d\d)", self.reason) is not None
+
 
 @dataclass(frozen=True, slots=True)
 class OidcEndpoints:

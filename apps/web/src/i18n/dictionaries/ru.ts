@@ -585,7 +585,6 @@ export const ru: Dictionary = {
     emptyDoneHint: 'Здесь хранятся доставленные заказы.',
     emptyCancelled: 'Нет отменённых заказов',
     emptyCancelledHint: 'Всё в порядке: ни один заказ не отменён.',
-    moreItems: '+{count}',
   },
   pageTitles: {
     catalog: 'Каталог',

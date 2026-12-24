@@ -41,16 +41,21 @@ class FakeProvider {
   readonly nonceForCode = new Map<string, string>();
   readonly exchanges: Array<Record<string, string>> = [];
   fail = false;
+  /** Telegram is down: no answer, or this status. */
+  down: 'token' | 'jwks' | 502 | null = null;
   now = 0;
 
   fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     if (url === `${ISSUER}/.well-known/jwks.json`) {
+      if (this.down === 'jwks') throw new TypeError('fetch failed');
       return Response.json({ keys: [this.signer.publicJwk] });
     }
     if (url === `${ISSUER}/token` && init?.method === 'POST') {
       const form = Object.fromEntries(new URLSearchParams(String(init.body)));
       this.exchanges.push(form);
+      if (this.down === 'token') throw new TypeError('fetch failed');
+      if (this.down === 502) return new Response('bad gateway', { status: 502 });
       if (this.fail) return new Response('denied', { status: 400 });
       const code = form['code'] ?? '';
       return Response.json({
@@ -243,6 +248,17 @@ describe.skipIf(!hasDatabase)('Telegram OIDC sign-in and back-office sessions', 
         details: [{ loc: ['query', 'state'], msg: 'String should have at most 64 characters' }],
       },
     });
+  });
+
+  it('says that Telegram is unavailable when it does not answer', async () => {
+    for (const down of ['token', 502, 'jwks'] as const) {
+      fake.down = down;
+      expect((await callback(await start())).headers.get('location'), String(down)).toBe(
+        '/uz/auth/telegram?status=unavailable',
+      );
+    }
+    fake.down = null;
+    expect(setCookies(await callback(await start())).has('mm_session')).toBe(true);
   });
 
   it('refuses a blocked user', async () => {

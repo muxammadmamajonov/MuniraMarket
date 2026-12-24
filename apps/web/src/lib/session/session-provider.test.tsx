@@ -2,6 +2,11 @@ import type { SessionResponse } from '@muniramarket/contracts';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  readDeliveryAddress,
+  resetDeliveryAddressMemory,
+  writeDeliveryAddress,
+} from '@/lib/address/storage';
 import { resetNetworkStatus } from '@/lib/network-status';
 import { TelegramProvider } from '@/lib/telegram';
 import { installWebApp, makeWebApp, uninstallWebApp } from '@/lib/telegram/test-helpers';
@@ -302,6 +307,23 @@ describe('SessionProvider', () => {
     expect(logout?.method).toBe('POST');
     expect(logout?.headers.get('x-csrf-token')).toBe('csrf-L');
     expect(screen.getByTestId('status')).toHaveTextContent('anonymous');
+  });
+
+  it('logout forgets the delivery address kept on this device', async () => {
+    mockFetch((call) =>
+      call.url.endsWith('/auth/session')
+        ? Response.json(session('csrf-L'))
+        : new Response(null, { status: 204 }),
+    );
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
+    const home = { lat: 41.3, lon: 69.2, street: 'Navoiy', house: '3' };
+    const details = { apartment: '', entrance: '', floor: '', landmark: '' };
+    writeDeliveryAddress({ ...home, ...details });
+    expect(readDeliveryAddress()).not.toBeNull();
+    await act(() => latest.logout());
+    expect(readDeliveryAddress()).toBeNull();
+    resetDeliveryAddressMemory();
   });
 
   it('startTelegramLogin posts return_to and resolves with the authorization URL', async () => {

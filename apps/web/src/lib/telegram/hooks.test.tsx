@@ -63,6 +63,57 @@ describe('useBackButton', () => {
     expect(webApp.BackButton.onClick).not.toHaveBeenCalled();
   });
 
+  it('gives a press to the dialog opened last only, then back to the page under it', () => {
+    const webApp = makeWebApp();
+    installWebApp(webApp);
+    // Telegram calls every registered listener on one press.
+    const listeners = new Set<() => void>();
+    vi.mocked(webApp.BackButton.onClick).mockImplementation((cb) => void listeners.add(cb));
+    vi.mocked(webApp.BackButton.offClick).mockImplementation((cb) => void listeners.delete(cb));
+    const press = () => {
+      for (const listener of [...listeners]) listener();
+    };
+    const page = vi.fn();
+    const dialog = vi.fn();
+    const { rerender, unmount } = renderHook(
+      ({ open }) => {
+        useBackButton({ visible: true, onClick: page });
+        useBackButton({ visible: open, onClick: dialog });
+      },
+      { wrapper, initialProps: { open: false } },
+    );
+
+    rerender({ open: true });
+    press();
+    expect(dialog).toHaveBeenCalledOnce();
+    expect(page).not.toHaveBeenCalled();
+
+    rerender({ open: false });
+    // The page still needs its button.
+    expect(webApp.BackButton.hide).not.toHaveBeenCalled();
+    press();
+    expect(page).toHaveBeenCalledOnce();
+    expect(dialog).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(webApp.BackButton.hide).toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('keeps the dialog on top when the page under it stops using the button', () => {
+    const webApp = makeWebApp();
+    installWebApp(webApp);
+    const { rerender } = renderHook(
+      ({ page }) => {
+        useBackButton({ visible: page, onClick: vi.fn() });
+        useBackButton({ visible: true, onClick: vi.fn() });
+      },
+      { wrapper, initialProps: { page: true } },
+    );
+    rerender({ page: false });
+    expect(webApp.BackButton.hide).not.toHaveBeenCalled();
+  });
+
   it('is a no-op outside Telegram', () => {
     expect(() =>
       renderHook(() => useBackButton({ visible: true, onClick: vi.fn() }), { wrapper }),

@@ -32,10 +32,17 @@ function Details({ entry }: { entry: AuditEntry }) {
   const lines = auditDetailLines(entry.details);
   if (lines.length === 0) return <span className="text-muted-foreground">{copy.noDetails}</span>;
   const extra: Record<string, string | undefined> = copy.extra;
-  const show = (value: string | number | boolean | null | undefined): string => {
+  const fields: Record<string, string | undefined> = copy.fields;
+  // Values the API stores as codes, in words; an unknown code is shown as it is.
+  const words: Record<string, Record<string, string | undefined> | undefined> = {
+    status: dict.status,
+    role: dict.roles,
+    unit: dict.units,
+  };
+  const show = (key: string, value: string | number | boolean | null | undefined): string => {
     if (value === null || value === undefined || value === '') return dict.common.noValue;
     if (typeof value === 'boolean') return value ? dict.common.yes : dict.common.no;
-    return String(value);
+    return words[key]?.[String(value)] ?? String(value);
   };
   return (
     <ul className="flex flex-col gap-0.5 text-sm">
@@ -44,17 +51,17 @@ function Details({ entry }: { entry: AuditEntry }) {
           key={`${line.change ? 'c' : 'x'}-${line.key}`}
           className="break-words [overflow-wrap:anywhere]"
         >
-          <span className="font-mono text-muted-foreground">
-            {line.change ? line.key : (extra[line.key] ?? line.key)}
+          <span className="text-muted-foreground">
+            {(line.change ? fields[line.key] : extra[line.key]) ?? line.key}
           </span>
           :{' '}
           {line.change ? (
             <>
-              <span>{show(line.from)}</span> {copy.arrow}{' '}
-              <span className="font-medium">{show(line.to)}</span>
+              <span>{show(line.key, line.from)}</span> {copy.arrow}{' '}
+              <span className="font-medium">{show(line.key, line.to)}</span>
             </>
           ) : (
-            <span>{show(line.to)}</span>
+            <span>{show(line.key, line.to)}</span>
           )}
         </li>
       ))}
@@ -195,29 +202,31 @@ export function AuditView() {
       )}
 
       <ResourceView resource={resource} loadingLabel={copy.loading}>
-        {(data) =>
-          data.items.length === 0 ? (
-            <EmptyState title={filtered ? copy.emptyFiltered : copy.empty} />
-          ) : (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground tabular">
-                {formatMessage(dict.common.total, { count: formatCount(data.total) })}
-              </p>
-              <DataTable
-                caption={copy.table}
-                columns={columns}
-                rows={data.items}
-                rowKey={(entry) => entry.id}
-                rowTestId="audit-row"
-              />
-              <Pagination
-                page={page}
-                totalPages={data.total_pages}
-                hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
-              />
-            </div>
-          )
-        }
+        {(data) => (
+          <div className="flex flex-col gap-4">
+            {data.items.length === 0 ? (
+              <EmptyState title={filtered ? copy.emptyFiltered : copy.empty} />
+            ) : (
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground tabular">
+                  {formatMessage(dict.common.total, { count: formatCount(data.total) })}
+                </p>
+                <DataTable
+                  caption={copy.table}
+                  columns={columns}
+                  rows={data.items}
+                  rowKey={(entry) => entry.id}
+                  rowTestId="audit-row"
+                />
+              </div>
+            )}
+            <Pagination
+              page={page}
+              totalPages={data.total_pages}
+              hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
+            />
+          </div>
+        )}
       </ResourceView>
     </div>
   );

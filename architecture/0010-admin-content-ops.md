@@ -41,7 +41,7 @@ and several of them race with checkout.
   refuse Unicode format characters (`Cf`: bidi overrides such as U+202E, zero-width characters,
   U+FEFF), so two names cannot look identical while differing and text cannot be shown reversed;
   names also refuse line separators and invisible filler letters. JSON and CSV share the check.
-- **CSV import is all-or-nothing.** Upsert by SKU; the file (≤ 1 MiB, ≤ 2000 rows, UTF-8, strict
+- **CSV import is all-or-nothing.** Upsert by SKU; the file (≤ 3 MiB, ≤ 5000 rows, UTF-8, strict
   dialect, exact header) is validated completely first and every problem is reported per row and
   column; if anything is wrong nothing is written. A dry run validates without writing. Applying
   re-validates under product row locks in one transaction. Export quotes every cell (spreadsheets
@@ -52,7 +52,9 @@ and several of them race with checkout.
 - **No lost updates through CSV.** Export ends each row with the product's `updated_at` (UTC,
   microseconds). Importing a row whose non-empty `updated_at` differs from the product's current
   one is refused (`stale_row`): otherwise re-importing an older file would set stock back after
-  orders took it (stock changes bump `updated_at`), or revert another admin's edit. The check runs
+  orders took it (stock changes bump `updated_at`), or revert another admin's edit. For products
+  YesPOS manages the import ignores price and stock, so their changes do not bump it. The product
+  form has the same protection (`expected_updated_at`, `409 product_changed`). The check runs
   in dry runs and under the product locks when applying; an empty `updated_at` (new products, or a
   deliberate overwrite) and files without the column skip it.
 - **Slots cannot be oversold.** A slot has `capacity` and `reserved_count`, and a check

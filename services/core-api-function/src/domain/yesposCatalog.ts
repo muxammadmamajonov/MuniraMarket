@@ -63,17 +63,26 @@ export const SYNC_CATEGORIES = [
 
 export const FALLBACK_CATEGORY = 'boshqa';
 
+const STOREFRONT_TARGETS = [
+  'demo-mevalar-sabzavotlar',
+  'demo-non',
+  'demo-sut',
+  'demo-gosht',
+  'demo-bakaleya',
+  'demo-yog-ziravor',
+  'demo-ichimliklar',
+  'demo-choy-shirinlik',
+  'demo-uy-rozgor',
+] as const;
+
 export type TargetCategory =
-  | (typeof SYNC_CATEGORIES)[number]['slug']
-  | 'demo-mevalar-sabzavotlar'
-  | 'demo-non'
-  | 'demo-sut'
-  | 'demo-gosht'
-  | 'demo-bakaleya'
-  | 'demo-yog-ziravor'
-  | 'demo-ichimliklar'
-  | 'demo-choy-shirinlik'
-  | 'demo-uy-rozgor';
+  (typeof SYNC_CATEGORIES)[number]['slug'] | (typeof STOREFRONT_TARGETS)[number];
+
+/** The sync finds these categories by slug: renaming one sends its new products to "other". */
+export const SYNC_CATEGORY_SLUGS: ReadonlySet<string> = new Set<TargetCategory>([
+  ...SYNC_CATEGORIES.map((category) => category.slug),
+  ...STOREFRONT_TARGETS,
+]);
 
 const CYRILLIC: Readonly<Record<string, string>> = {
   а: 'a',
@@ -244,4 +253,27 @@ export function hsHeading(classcode: string | null | undefined): string | null {
 export function isRestricted(classcode: string | null | undefined): boolean {
   const heading = hsHeading(classcode);
   return heading !== null && (/^220[3-8]$/.test(heading) || heading.startsWith('24'));
+}
+
+const RESTRICTED_NAME = words(String.raw`
+  pivo$, piva$, beer$, sarbast, baltika, tuborg, karlsberg, carlsberg, heineken, xayneken,
+  budweiser, budvayzer, hoegaarden, xugarden, stella artois, efes$, cider$,
+  vodk, aroq, araq$, arak$, samogon, nastoyk, alkogoln, alkogolli,
+  vino$, wine$, sharob, sharab$, shampansk, vermut, martini, kampari, campari, aperol, prosek,
+  konyak, kanyak, cognac, brendi$, brandy$, viski$, whiske?y$, likyor, liker, liqueur,
+  tekila, tequila, djin$, gin$, rom$(?! bab), rum$, absent$, jack daniel, jim beam, jagermeister,
+  henness, xennes, chivas, beylis, baileys,
+  sigaret, sigara$, sigari$, sigarill, cigar, tamaki, tabak$, tabac, tobacco, papiros,
+  nasvay, nosvoy, nasvoy, kalyan, chilim, vape$, veyp, iqos, aykos, heets,
+  marlboro, malboro, winston, kent$, esse$, parliament, parlament, rothmans, rotmans, camel$,
+  dunhill, danxill, pall mall, philip morris, filip morris, bond street`);
+const VINEGAR = words('uksus, vinegar, sirka');
+
+/**
+ * Whether a name reads like alcohol or tobacco. Most till products carry the catch-all tax code,
+ * which says nothing, so this decides whether a new one is shown before an admin has seen it.
+ */
+export function looksRestricted(name: string): boolean {
+  const key = latinKey(name);
+  return RESTRICTED_NAME.test(key) && !VINEGAR.test(key);
 }

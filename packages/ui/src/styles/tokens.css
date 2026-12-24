@@ -62,8 +62,14 @@
     system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
 }
 
+/*
+ * Dark mode follows the system unless `<html data-theme>` says otherwise: the Mini App sets it to
+ * the chat's own mode, which can differ from the phone's (`apps/web/src/lib/telegram/theme.ts`).
+ * CSS cannot share one block between a media query and a selector, so every dark block is written
+ * twice; `theme.test.tsx` there keeps the copies equal.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
 
     --mm-color-background: #121214;
@@ -91,6 +97,35 @@
     --mm-color-overlay: rgb(0 0 0 / 0.6);
     --mm-color-hairline: rgb(255 255 255 / 0.08);
   }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --mm-color-background: #121214;
+  --mm-color-surface: #1c1c1f;
+  --mm-color-surface-muted: #26262a;
+  --mm-color-foreground: #f5f3f0;
+  --mm-color-muted-foreground: #a8a6a3;
+  --mm-color-border: #36363b;
+  --mm-color-border-strong: #55555c;
+  --mm-color-primary: #cc1822;
+  --mm-color-primary-hover: #a8121b;
+  --mm-color-primary-foreground: #ffffff;
+  --mm-color-focus: #f5f3f0;
+  --mm-color-brand-soft: #2a1517;
+  --mm-color-brand-ink: #ff9ea2;
+  --mm-color-wordmark-primary: #a8121b;
+  --mm-color-wordmark-secondary: #ffffff;
+
+  --mm-color-danger: #ff8a8f;
+  --mm-color-danger-soft: #2a1517;
+  --mm-color-warning: #f5b04a;
+  --mm-color-warning-soft: #2a2112;
+  --mm-color-success: #7ad3a6;
+  --mm-color-success-soft: #13261d;
+  --mm-color-overlay: rgb(0 0 0 / 0.6);
+  --mm-color-hairline: rgb(255 255 255 / 0.08);
 }
 
 /* Expose the tokens as Tailwind utilities (bg-primary, text-foreground, ...). */

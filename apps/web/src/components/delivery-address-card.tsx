@@ -26,13 +26,15 @@ export function DeliveryAddressCard() {
   const haptics = useHaptics();
   const { items: saved } = useSavedAddresses();
 
-  // Nothing chosen on this device yet but a saved default: show that one (once).
+  // Nothing chosen on this device yet but a saved default: show that one, once per account (the
+  // list is empty while nobody is signed in).
   const prefilled = useRef(false);
   useEffect(() => {
-    if (!ready || prefilled.current || saved === null) return;
-    prefilled.current = true;
+    if (!ready || saved === null) return;
     const preferred = saved.find((item) => item.is_default) ?? saved[0];
-    if (address === null && preferred !== undefined) setAddress(savedToAddress(preferred));
+    const done = prefilled.current;
+    prefilled.current = preferred !== undefined;
+    if (!done && address === null && preferred !== undefined) setAddress(savedToAddress(preferred));
   }, [ready, saved, address, setAddress]);
 
   const save = (next: Address) => {

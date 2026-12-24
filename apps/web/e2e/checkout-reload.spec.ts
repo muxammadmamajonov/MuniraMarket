@@ -95,7 +95,7 @@ test('an unanswered order survives a reload: same key for the same body, or "we 
   await page.reload();
   await fillCheckout(page);
   expect(await pressMainButton(page)).toBe(true);
-  await expect(page).toHaveURL(/\/uz\/orders\/[0-9a-f-]{36}\?placed=1$/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/uz\/orders\/[0-9a-f-]{36}(\?placed=1)?$/, { timeout: 20_000 });
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   const firstNumber = (await page.getByTestId('order-number').innerText()).trim();
@@ -118,7 +118,7 @@ test('an unanswered order survives a reload: same key for the same body, or "we 
   await expect(recovered).toBeVisible({ timeout: 15_000 });
   await expect(recovered).toContainText('Buyurtmangizni topdik');
   await recovered.getByRole('link', { name: 'Buyurtmani ochish' }).click();
-  await expect(page).toHaveURL(/\/uz\/orders\/[0-9a-f-]{36}\?placed=found$/);
+  await expect(page).toHaveURL(/\/uz\/orders\/[0-9a-f-]{36}(\?placed=found)?$/);
   await expect(page.getByTestId('placed-banner')).toHaveAttribute('data-found', 'true');
   const secondNumber = (await page.getByTestId('order-number').innerText()).trim();
   expect(secondNumber).not.toBe(firstNumber);

@@ -25,7 +25,12 @@ export function Pagination({
   return (
     <nav aria-label={copy.label} className="flex flex-wrap items-center justify-between gap-3">
       {page > 1 ? (
-        <Link href={hrefFor(page - 1)} rel="prev" className={LINK}>
+        <Link
+          // From past the end (the list has shrunk) back to its last page.
+          href={hrefFor(Math.min(page - 1, Math.max(totalPages, 1)))}
+          rel="prev"
+          className={LINK}
+        >
           {copy.previous}
         </Link>
       ) : (

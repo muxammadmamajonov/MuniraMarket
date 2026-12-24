@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the running checks of a pull request. On main every commit keeps its own run:
+# a release needs the result of exactly the commit it deploys (infra/cloudflare/scripts/deploy.mts).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   js:

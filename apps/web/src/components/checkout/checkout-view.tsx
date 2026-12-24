@@ -101,8 +101,7 @@ export function CheckoutView() {
   // The phone card below asks for the number; until then the order cannot be placed (the API
   // refuses it with 409 phone_verification_required anyway).
   const phoneMissing = flow.status === 'authenticated' && user?.phone_verified !== true;
-  const blocked =
-    phoneMissing || (readyQuote !== null && !readyQuote.can_place_order && priceChange === null);
+  const blocked = phoneMissing || (readyQuote !== null && !readyQuote.can_place_order);
   // Telegram: the MainButton cannot be tapped to reveal errors, so it stays disabled until the
   // form is valid and the server says the order can be placed.
   const mainButtonDisabled =

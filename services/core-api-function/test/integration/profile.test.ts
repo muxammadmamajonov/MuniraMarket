@@ -349,6 +349,29 @@ describe.skipIf(!hasDatabase)('profile hub', () => {
     expect((badId['details'] as { loc: string[] }[])[0]?.loc).toEqual(['path', 'address_id']);
   });
 
+  it('refuses text that is not valid Unicode', async () => {
+    const refused = await errorOf(
+      await as(app, me).post(ADDRESSES, { ...ADDRESS, label: 'Uy \ud800' }),
+      422,
+      'validation_error',
+    );
+    expect(refused['details']).toEqual([
+      {
+        loc: ['body', 'label'],
+        msg: 'Input should be a valid string, unable to parse raw data as a unicode string',
+      },
+    ]);
+    await addAddress(me, { label: 'Uy \u{1f3e0}' });
+  });
+
+  it('limits how often a user may list them', async () => {
+    for (let index = 0; index < 120; index += 1) {
+      expect((await as(app, me).get(ADDRESSES)).status).toBe(200);
+    }
+    await errorOf(await as(app, me).get(ADDRESSES), 429, 'rate_limited');
+    expect((await as(app, other).get(ADDRESSES)).status).toBe(200);
+  });
+
   it('allows ten addresses per user', async () => {
     for (let index = 0; index < 10; index += 1) await addAddress(me, { label: `A${index}` });
     await errorOf(await as(app, me).post(ADDRESSES, ADDRESS), 409, 'address_limit_reached');
