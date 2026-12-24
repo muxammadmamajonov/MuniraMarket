@@ -98,6 +98,32 @@ export function isPartialList(info: {
   return (info.pagination?.total_items ?? 0) > info.items.length + info.unreadable.count;
 }
 
+/**
+ * The products to leave as they are, because their record could not be read. A record without a
+ * product id (a whole category, say) does not name its products: they are the ones that only the
+ * other half still names.
+ */
+export function unreadableProducts(
+  catalog: { products: readonly YesposProduct[]; unreadable: UnreadableRecords },
+  info: { items: readonly YesposProductInfo[]; unreadable: UnreadableRecords },
+): number[] {
+  const named = catalog.products.map((product) => product.id);
+  const priced = info.items.map((item) => item.product_id);
+  const nameless = ({ count, ids }: UnreadableRecords) => count > ids.length;
+  const without = (ids: readonly number[], others: readonly number[]) => {
+    const known = new Set(others);
+    return ids.filter((id) => !known.has(id));
+  };
+  return [
+    ...new Set([
+      ...catalog.unreadable.ids,
+      ...info.unreadable.ids,
+      ...(nameless(catalog.unreadable) ? without(priced, named) : []),
+      ...(nameless(info.unreadable) ? without(named, priced) : []),
+    ]),
+  ];
+}
+
 /** Joins the catalogue with prices and stock; a product without either half is left out. */
 export function joinUpstream(
   products: readonly YesposProduct[],
