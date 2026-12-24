@@ -1,22 +1,18 @@
 'use client';
 
-import {
-  SUPPORTED_LOCALES,
-  isAccountLanguage,
-  type Locale,
-  type UserPublic,
-} from '@muniramarket/contracts';
+import { SUPPORTED_LOCALES, isAccountLanguage, type Locale } from '@muniramarket/contracts';
 import { usePathname, useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 import { useI18n } from '@/i18n/context';
-import { persistLocale, switchLocalePath } from '@/i18n/switch-locale';
-import { readJson } from '@/lib/api/errors';
+import { currentPageIn, persistLocale } from '@/i18n/switch-locale';
+import { saveLanguage } from '@/lib/api/profile';
 import { useSession } from '@/lib/session';
 import { CheckIcon } from './icons';
 import { FOCUS_RING } from './ui-classes';
 
 /**
- * The ONE place to change the language (the Profile › Language page): a native checkmark list. Signed in, it is saved as the account's language
+ * Profile › Language: a native checkmark list (wide screens also have the header's
+ * `LanguageSwitcher`, which saves the same way). Signed in, it is saved as the account's language
  * (`PUT /me/language`, the same value the bot uses); the URL then follows it. A visitor without
  * an account only has the browser: the choice goes to the `locale` cookie. So does English, which
  * the bot does not speak. Either way the URL prefix is just the visible form of the saved value.
@@ -37,13 +33,7 @@ export function LanguageSetting() {
     if (status === 'authenticated' && isAccountLanguage(target)) {
       setSaving(target);
       try {
-        const response = await apiFetch('/me/language', {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ language: target }),
-        });
-        if (!response.ok) throw new Error('language not saved');
-        applyUser((await readJson<{ user: UserPublic }>(response)).user);
+        applyUser(await saveLanguage(apiFetch, target));
       } catch {
         setSaving(null);
         setFailed(true);
@@ -51,7 +41,7 @@ export function LanguageSetting() {
       }
     }
     persistLocale(target);
-    startTransition(() => router.replace(switchLocalePath(pathname, target)));
+    startTransition(() => router.replace(currentPageIn(pathname, target)));
   }
 
   const busy = saving !== null || pending;

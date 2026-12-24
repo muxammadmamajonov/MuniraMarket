@@ -10,6 +10,7 @@ import asyncio
 import re
 import uuid
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -19,6 +20,7 @@ from sqlalchemy import func, select
 
 from app.domain.checkout import MAX_OPEN_ORDERS
 from app.domain.order_status import OrderStatus
+from app.models.audit import AuditLog
 from app.models.cart import CartItem
 from app.models.catalog import Category, Product
 from app.models.enums import UserRole
@@ -26,6 +28,7 @@ from app.models.notification import NotificationOutbox, StaffNotificationChat
 from app.models.order import Order, OrderItemAdjustment, OrderStatusHistory
 from app.repositories import orders as order_repository
 from app.repositories.users import UserRecord
+from tests.admin_factories import audit_rows
 from tests.db_data import (
     TEST_USER_HEADER,
     SessionFactory,
@@ -1118,6 +1121,45 @@ async def test_out_of_stock_zeroes_the_product_and_an_untracked_line_returns_not
     detail = await shop.client.get(f"{ADMIN}/{order['id']}", headers=shop.headers(shop.operator))
     assert [a["to_quantity"] for a in detail.json()["adjustments"]] == [0, 1]
     assert detail.json()["status"] == "NEW"
+
+
+async def test_out_of_stock_holds_a_yespos_product_until_a_delivery(shop: Shop) -> None:
+    apple = await shop.product("apple", price=15_000, stock=5, yespos_id=7, yespos_stock=5)
+    own = await shop.product("own", price=4_000, stock=5)
+
+    async def state(product: Product) -> tuple[int | None, int | None, datetime]:
+        async with shop.factory() as session:
+            row = await session.get_one(Product, product.id)
+            return row.stock_quantity, row.out_of_stock_hold, row.updated_at
+
+    before, own_before = (await state(apple))[2], (await state(own))[2]
+    await shop.add(apple, 3)
+    await shop.add(own, 2)
+    order = await shop.place()
+    # Staff do not edit the stock of a YesPOS product, so selling it is no change to them.
+    assert await state(apple) == (2, None, before)
+    assert (await state(own))[2] > own_before
+
+    picking = Picking(shop)
+    response = await picking.adjust(order["id"], apple, 1, mark_out_of_stock=True)
+    assert response.status_code == 200, response.text
+    assert await state(apple) == (0, 5, before)
+    assert (await picking.adjust(order["id"], own, 1, mark_out_of_stock=True)).status_code == 200
+    assert (await state(own))[:2] == (0, None)
+    [audit] = [
+        row
+        for row in await audit_rows(shop.factory, AuditLog.action == "product.update")
+        if row.entity_id == str(apple.id)
+    ]
+    assert audit.details["changes"] == {
+        "stock_quantity": {"from": 2, "to": 0},
+        "out_of_stock_hold": {"from": None, "to": 5},
+    }
+
+    # Cancelling returns the last unit of neither held product, but of an ordinary one.
+    assert (await shop.move(order["id"], "CANCELLED", reason="Bekor")).status_code == 200
+    assert (await state(apple))[:2] == (0, 5)
+    assert (await state(own))[:2] == (1, None)
 
 
 async def test_when_every_line_runs_out_the_order_is_cancelled(shop: Shop) -> None:

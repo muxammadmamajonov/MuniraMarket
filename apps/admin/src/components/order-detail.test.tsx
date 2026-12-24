@@ -116,7 +116,7 @@ describe('OrderDetailView: content', () => {
   it('renders the phone as a tel: link and uses uz names', async () => {
     installFakeApi(sessionHandler('admin'), getOrder(orderDetail()));
     renderAdmin(<OrderDetailView id={ORDER_ID} />, 'uz');
-    const phone = await screen.findByRole('link', { name: '+998 00 000 00 00' });
+    const phone = await screen.findByRole('link', { name: '+998 00 000-00-00' });
     expect(phone).toHaveAttribute('href', 'tel:+998000000000');
     expect(screen.getByText('Test olma')).toBeInTheDocument();
     expect(screen.getByText('Ko‘cha').nextElementSibling).toHaveTextContent('Test street');
@@ -173,6 +173,107 @@ const YANDEX_HREF =
   'https://3.redirect.appmetrica.yandex.com/route?end-lat=41.311081&end-lon=69.240562' +
   '&tariffClass=courier&level=courier&ref=muniramarket' +
   '&appmetrica_tracking_id=1178268795219780156&lang=uz';
+
+describe('OrderDetailView: background refresh', () => {
+  /** Comes back to the tab later than the hook's 10 s minimum gap. */
+  const comeBack = () => {
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    fireEvent(window, new Event('focus'));
+    vi.mocked(Date.now).mockRestore();
+  };
+  const cancelled = () => orderDetail({ status: 'CANCELLED', allowed_transitions: [] });
+
+  it('shows on return that somebody else changed the order', async () => {
+    const api = installFakeApi(sessionHandler('operator'), getOrder(orderDetail(), cancelled()));
+    renderAdmin(<OrderDetailView id={ORDER_ID} />);
+    await screen.findByRole('button', { name: 'Подтвердить' });
+    comeBack();
+    expect(await screen.findByTestId('order-notice')).toHaveTextContent('Отменён');
+    expect(screen.queryByRole('button', { name: 'Подтвердить' })).not.toBeInTheDocument();
+    expect(api.to(ORDER_PATH)).toHaveLength(2);
+  });
+
+  it('keeps the order on screen when the background refresh fails', async () => {
+    let gets = 0;
+    installFakeApi(sessionHandler('operator'), (call) => {
+      if (call.path !== ORDER_PATH) return undefined;
+      gets += 1;
+      return gets === 1 ? json(orderDetail()) : apiError(503, 'service_unavailable');
+    });
+    renderAdmin(<OrderDetailView id={ORDER_ID} />);
+    await screen.findByRole('button', { name: 'Подтвердить' });
+    comeBack();
+    await waitFor(() => expect(gets).toBe(2));
+    expect(screen.getByRole('button', { name: 'Подтвердить' })).toBeInTheDocument();
+    expect(screen.queryByTestId('order-notice')).not.toBeInTheDocument();
+  });
+
+  it('does not refresh under an open dialog', async () => {
+    const api = installFakeApi(sessionHandler('operator'), getOrder(orderDetail(), cancelled()));
+    renderAdmin(<OrderDetailView id={ORDER_ID} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить' }));
+    await screen.findByRole('dialog');
+    comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.to(ORDER_PATH)).toHaveLength(1);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('ignores a refresh that a status change has overtaken', async () => {
+    const slow = deferred<Response>();
+    let gets = 0;
+    installFakeApi(sessionHandler('operator'), (call) => {
+      if (call.path === STATUS_PATH) {
+        return json(orderDetail({ status: 'CONFIRMED', allowed_transitions: ['PICKING'] }));
+      }
+      if (call.path !== ORDER_PATH) return undefined;
+      gets += 1;
+      return gets === 1 ? json(orderDetail()) : slow.promise;
+    });
+    renderAdmin(<OrderDetailView id={ORDER_ID} />);
+    const confirm = await screen.findByRole('button', { name: 'Подтвердить' });
+    comeBack();
+    await waitFor(() => expect(gets).toBe(2));
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Подтвердить' })).not.toBeInTheDocument(),
+    );
+    slow.resolve(json(orderDetail())); // read before the change: still NEW
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('button', { name: 'Подтвердить' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OrderDetailView: a product that is short', () => {
+  const line = { ...orderDetail().items[0]!, product_id: '3f2b6a10-8c1d-4e2f-9a77-5b6c7d8e9f01' };
+
+  it('offers it as an action, on phones too, and states it only once it is recorded', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    installFakeApi(
+      sessionHandler('operator'),
+      getOrder(
+        orderDetail({
+          items: [line, { ...line, sku: 'B', quantity: 1, original_quantity: 2, adjusted: true }],
+        }),
+      ),
+    );
+    renderAdmin(<OrderDetailView id={ORDER_ID} />);
+    const buttons = await screen.findAllByRole('button', {
+      name: 'Отметить нехватку: Тестовое яблоко',
+    });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveTextContent('Отметить нехватку');
+    expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('line-adjusted')).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Товара не хватает' })).toBeInTheDocument();
+  });
+});
 
 describe('OrderDetailView: Yandex Go courier', () => {
   it('links to a Yandex Go courier order to the delivery point in a new tab', async () => {

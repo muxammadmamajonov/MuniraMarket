@@ -213,6 +213,7 @@ async def test_dry_run_never_writes(shop: Shop) -> None:
         "unchanged": 0,
         "errors": [],
         "errors_truncated": False,
+        "managed_by_pos_ignored": 0,
     }
     assert await shop.products() == before
     assert await shop.audit_count() == 0
@@ -352,9 +353,9 @@ async def test_export_then_import_is_unchanged(shop: Shop) -> None:
 
 async def test_import_file_errors_and_limits(shop: Shop) -> None:
     error_of(await shop.upload(b"sku,price\r\n1,2\r\n"), 422, "csv_invalid_header")
-    rows = [csv_row(sku=f"DEMO-{index}", slug=f"demo-{index}") for index in range(2001)]
+    rows = [csv_row(sku=f"DEMO-{index}", slug=f"demo-{index}") for index in range(5001)]
     error_of(await shop.upload(to_csv(rows)), 422, "csv_too_many_rows")
-    error_of(await shop.upload(b"x" * (1024 * 1024 + 1)), 413, "payload_too_large")
+    error_of(await shop.upload(b"x" * (3 * 1024 * 1024 + 1)), 413, "payload_too_large")
     assert await shop.products() == []
 
 
@@ -481,3 +482,29 @@ async def test_cancel_restock_and_admin_edits_make_an_export_stale(shop: Shop) -
     result = (await shop.upload(exported)).json()
     assert [(e["row"], e["code"]) for e in result["errors"]] == [(2, "stale_row")]
     assert await shop.products() == before
+
+
+async def test_price_and_stock_of_yespos_products_are_ignored(shop: Shop) -> None:
+    olma = await add_product(
+        shop.factory,
+        shop.fruit,
+        "olma",
+        sku="Olma qizil",  # a till's SKU
+        price=12_000,
+        stock=5,
+        yespos_id=7,
+        yespos_stock=5,
+    )
+    raw = to_csv(
+        [csv_row(sku=olma.sku, slug="olma", unit="piece", price_uzs="1", stock_quantity="9")]
+    )
+    body = (await shop.upload(raw)).json()
+    assert (body["applied"], body["updates"], body["managed_by_pos_ignored"]) == (True, 1, 1)
+    async with shop.factory() as session:
+        saved = await session.get_one(Product, olma.id)
+    assert (saved.name_uz, saved.price_uzs, saved.stock_quantity) == ("Yangi olma", 12_000, 5)
+    # The till's SKU rules hold for its own products only.
+    unknown = (await shop.upload(to_csv([csv_row(sku="Yangi nok")]))).json()
+    assert [(error["column"], error["code"]) for error in unknown["errors"]] == [
+        ("sku", "invalid_sku")
+    ]

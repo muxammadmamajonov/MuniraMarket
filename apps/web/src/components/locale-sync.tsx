@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useI18n } from '@/i18n/context';
-import { englishChosen, persistLocale, switchLocalePath } from '@/i18n/switch-locale';
+import { currentPageIn, englishChosen, persistLocale } from '@/i18n/switch-locale';
 import { useSession } from '@/lib/session';
 
 /**
@@ -24,7 +24,7 @@ export function LocaleSync() {
     const wanted = englishChosen() ? 'en' : saved;
     if (wanted === locale) return;
     persistLocale(wanted);
-    router.replace(switchLocalePath(pathname, wanted));
+    router.replace(currentPageIn(pathname, wanted));
   }, [saved, locale, pathname, router]);
 
   return null;

@@ -20,12 +20,29 @@ describe('robots', () => {
     if (!Array.isArray(rules)) {
       const disallowed = Array.isArray(rules.disallow) ? rules.disallow : [rules.disallow];
       expect(disallowed).toContain('/api/');
-      expect(disallowed).toContain('/*/cart');
-      expect(disallowed).toContain('/*/checkout');
-      expect(disallowed).toContain('/*/orders');
-      expect(disallowed).toContain('/*/profile');
-      expect(disallowed).toContain('/*/search');
-      expect(disallowed).toContain('/*/auth/');
+      for (const locale of ['uz', 'ru', 'en']) {
+        for (const page of ['cart', 'checkout', 'orders', 'profile', 'search', 'auth/']) {
+          expect(disallowed).toContain(`/${locale}/${page}`);
+        }
+      }
+    }
+  });
+
+  it('never blocks a product or category whose slug starts like a private page', () => {
+    const { rules } = robots();
+    if (Array.isArray(rules)) throw new Error('one rule expected');
+    const disallowed = [rules.disallow ?? []].flat();
+    // How crawlers match: a prefix, where `*` stands for any characters (slashes included).
+    const blocked = (path: string) =>
+      disallowed.some((rule) =>
+        new RegExp(`^${rule.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}`).test(
+          path,
+        ),
+      );
+    expect(blocked('/uz/cart')).toBe(true);
+    expect(blocked('/en/orders/123')).toBe(true);
+    for (const path of ['/uz/p/cartoon-pechenye', '/ru/p/profiteroli', '/en/c/orders-gifts']) {
+      expect(blocked(path), path).toBe(false);
     }
   });
 

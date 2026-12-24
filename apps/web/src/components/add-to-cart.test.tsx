@@ -235,6 +235,10 @@ describe('AddToCart', () => {
       expect(webApp.MainButton.show).toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole('button', { name: 'Ko‘paytirish' }));
+      // The price of what the press adds, not of one piece.
+      expect(webApp.MainButton.setText).toHaveBeenLastCalledWith(
+        'Savatga qo‘shish — 25\u00A0000\u00A0so‘m',
+      );
       const handler = vi.mocked(webApp.MainButton.onClick).mock.calls[0]?.[0];
       handler?.();
 

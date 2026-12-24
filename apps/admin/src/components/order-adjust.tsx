@@ -6,7 +6,7 @@ import {
   type OrderItemAdjustRequest,
 } from '@muniramarket/contracts';
 import { Button, cx } from '@muniramarket/ui';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
 import { readErrorMessage } from '@/lib/api/error-messages';
@@ -44,6 +44,11 @@ export function AdjustDialog({
   const copy = dict.order.adjust;
   const quantityId = useId();
   const reasonId = useId();
+  const hintId = useId();
+  const quantityErrorId = useId();
+  const reasonErrorId = useId();
+  const quantityField = useRef<HTMLInputElement>(null);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
   // Goods sold by weight are entered in grams, exactly as the scales show them.
   const unit = line.weighed ? dict.units.g : dict.units[line.unit];
   const ordered = line.weighed
@@ -66,7 +71,11 @@ export function AdjustDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (!quantityOk || !reasonOk || pending) return;
+    if (pending) return;
+    if (!quantityOk || !reasonOk) {
+      (quantityOk ? reasonField : quantityField).current?.focus();
+      return;
+    }
     // Zeroing the stock hides the product from every customer: ask once more before sending.
     if (markOut && !confirmingMarkOut) {
       setConfirmingMarkOut(true);
@@ -130,6 +139,7 @@ export function AdjustDialog({
             {copy.quantityLabel} ({unit})
           </label>
           <input
+            ref={quantityField}
             id={quantityId}
             type="text"
             inputMode="numeric"
@@ -137,10 +147,16 @@ export function AdjustDialog({
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
             aria-invalid={touched && !quantityOk}
+            aria-describedby={touched && !quantityOk ? `${quantityErrorId} ${hintId}` : hintId}
             data-testid="adjust-quantity"
             className={INPUT}
           />
-          <p className="text-sm text-muted-foreground">
+          {touched && !quantityOk ? (
+            <p id={quantityErrorId} role="alert" className="text-sm text-danger">
+              {copy.errors.invalidQuantity}
+            </p>
+          ) : null}
+          <p id={hintId} className="text-sm text-muted-foreground">
             {formatMessage(copy.quantityHint, { quantity: ordered })}
           </p>
         </div>
@@ -165,17 +181,19 @@ export function AdjustDialog({
             ))}
           </ul>
           <textarea
+            ref={reasonField}
             id={reasonId}
             value={reason}
             maxLength={REASON_MAX}
             rows={2}
             onChange={(event) => setReason(event.target.value)}
             aria-invalid={touched && !reasonOk}
+            aria-describedby={touched && !reasonOk ? reasonErrorId : undefined}
             data-testid="adjust-reason"
             className={TEXTAREA}
           />
           {touched && !reasonOk ? (
-            <p role="alert" className="text-sm text-danger">
+            <p id={reasonErrorId} role="alert" className="text-sm text-danger">
               {copy.reasonInvalid}
             </p>
           ) : null}

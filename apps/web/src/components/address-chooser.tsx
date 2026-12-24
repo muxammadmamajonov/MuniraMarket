@@ -2,7 +2,7 @@
 
 import type { SavedAddress } from '@muniramarket/contracts';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatAddressLine, type Address } from '@/lib/address/address';
 import {
@@ -22,8 +22,8 @@ import { FOCUS_RING } from './ui-classes';
 
 /**
  * The signed-in customer's saved addresses for the address choosers (home card, checkout).
- * `null` until known; an anonymous visitor or a failed request simply has none, so the choosers
- * fall back to the map picker as before.
+ * An anonymous visitor has none. `null` while unknown, also after a failed request: the choosers
+ * then open the map picker, and nothing is decided on "the customer has no addresses".
  */
 export function useSavedAddresses(): {
   items: SavedAddress[] | null;
@@ -36,7 +36,7 @@ export function useSavedAddresses(): {
     try {
       setItems(await listSavedAddresses(apiFetch));
     } catch {
-      setItems([]);
+      // Keep what is known (nothing yet, or the list from before).
     }
   }, [apiFetch]);
 
@@ -72,6 +72,13 @@ export function AddressChooser({ open, onClose, current, onChoose, saved }: Addr
   const hasSaved = saved !== null && saved.length > 0;
   const listOpen = open && hasSaved && !picker;
   const pickerOpen = open && (!hasSaved || picker);
+
+  // What opened the chooser. The picker may open from a button inside the sheet, which is gone by
+  // the time the picker closes. A layout effect: it runs before the dialogs move the focus.
+  const openerRef = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (open) openerRef.current = document.activeElement;
+  }, [open]);
 
   const close = () => {
     setPicker(false);
@@ -149,6 +156,7 @@ export function AddressChooser({ open, onClose, current, onChoose, saved }: Addr
         open={pickerOpen}
         onClose={close}
         initial={picker ? null : current}
+        returnFocusRef={openerRef}
         onSave={(next) => {
           setPicker(false);
           onChoose(next);
@@ -207,7 +215,8 @@ export function SaveAddressPrompt({
     try {
       await createSavedAddress(
         apiFetch,
-        toSavedAddressRequest(address, { label: '', isDefault: saved.length === 0 }),
+        // No word on the default: the server makes an account's first address the default.
+        toSavedAddressRequest(address, { label: '' }),
       );
       setState('saved');
       onSaved();

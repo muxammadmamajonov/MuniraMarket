@@ -169,9 +169,36 @@ describe('createYesposClient', () => {
     };
     const { calls, fetch } = fakeFetch(() => okJson([category]));
     const client = createYesposClient({ config: CONFIG, fetch });
-    expect(await client.listCatalog()).toEqual([category]);
+    expect(await client.listCatalog()).toEqual({
+      categories: 1,
+      products: [{ id: 549, name: 'Coca-cola 0.5L', sku: '10523', classcode: '02106999999000000' }],
+      unreadable: { count: 0, ids: [] },
+    });
     await client.listCatalog([549]);
     expect(calls.map((c) => c.body)).toEqual([{}, { product_ids: [549] }]);
+  });
+
+  it('skips and counts the records it cannot read, naming those with an id', async () => {
+    const { fetch } = fakeFetch((seen) =>
+      seen.url.includes('/info')
+        ? okJson([{ product_id: 1, price: 1000, stock: 2 }, { product_id: 2, price: null }, 'x'])
+        : okJson([
+            { products: [{ id: 1, name: 'Non' }, { id: 2, name: null }, { name: 'Suv' }] },
+            { products: null },
+            { products: 'x' },
+          ]),
+    );
+    const client = createYesposClient({ config: CONFIG, fetch });
+    expect(await client.listCatalog()).toEqual({
+      categories: 3,
+      products: [{ id: 1, name: 'Non' }],
+      unreadable: { count: 3, ids: [2] },
+    });
+    expect(await client.productsInfo()).toEqual({
+      items: [{ product_id: 1, price: 1000, stock: 2 }],
+      pagination: null,
+      unreadable: { count: 2, ids: [2] },
+    });
   });
 
   it('sends the Branch header and page/limit for products info', async () => {

@@ -11,12 +11,12 @@ import {
 import { Button, ErrorState, QuantityStepper, Skeleton, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
 import { getCart, removeCartItem, updateCartItem } from '@/lib/api/cart';
 import { ApiRequestError } from '@/lib/api/errors';
-import { useCartSettled, useCartSync } from '@/lib/cart';
+import { useCartSettled, useCartWrite } from '@/lib/cart';
 import { localizedName } from '@/lib/catalog';
 import { retryAfterSeconds } from '@/lib/checkout/failures';
 import { useSession } from '@/lib/session';
@@ -43,10 +43,12 @@ export function CartView() {
   const { dict, locale } = useI18n();
   const { status, apiFetch, retry } = useSession();
   const router = useRouter();
-  const syncCart = useCartSync();
+  const writeCart = useCartWrite();
   const cartSettled = useCartSettled();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [busyProduct, setBusyProduct] = useState<string | null>(null);
+  // Lines with a change on its way; several can wait their turn at once.
+  const [busyLines, setBusyLines] = useState<ReadonlySet<string>>(new Set());
+  const listRef = useRef<HTMLUListElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // A 429 on a quantity change or a removal: every line is locked until `Retry-After` has passed.
   const { seconds: waitSeconds, start: startCooldown } = useCooldown();
@@ -65,14 +67,12 @@ export function CartView() {
     try {
       // Changes tapped on the product cards just before opening the cart may still be in flight.
       await cartSettled();
-      const loaded = await getCart(apiFetch);
-      syncCart(loaded);
-      setLoad({ kind: 'ready', cart: loaded });
+      setLoad({ kind: 'ready', cart: await writeCart(() => getCart(apiFetch)) });
     } catch (error) {
       if (error instanceof ApiRequestError && error.code === 'session_required') retry();
       setLoad({ kind: 'failed' });
     }
-  }, [apiFetch, retry, syncCart, cartSettled]);
+  }, [apiFetch, retry, writeCart, cartSettled]);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -83,17 +83,16 @@ export function CartView() {
 
   const mutate = useCallback(
     async (product: CartLine['product'], action: () => Promise<Cart>) => {
-      setBusyProduct(product.id);
+      setBusyLines((lines) => new Set(lines).add(product.id));
       setNotice(null);
       try {
-        const updated = await action();
-        syncCart(updated);
-        setLoad({ kind: 'ready', cart: updated });
+        setLoad({ kind: 'ready', cart: await writeCart(action) });
       } catch (error) {
-        if (error instanceof ApiRequestError && error.code === 'rate_limited') {
+        const code = error instanceof ApiRequestError ? error.code : null;
+        if (error instanceof ApiRequestError && code === 'rate_limited') {
           startCooldown(retryAfterSeconds(error.retryAfter));
           setNotice({ kind: 'rate_limited' });
-        } else if (error instanceof ApiRequestError && error.code === 'insufficient_stock') {
+        } else if (error instanceof ApiRequestError && code === 'insufficient_stock') {
           setNotice({
             kind: 'text',
             text: formatMessage(dict.cart.updateInsufficientStock, {
@@ -103,12 +102,31 @@ export function CartView() {
         } else {
           setNotice({ kind: 'text', text: dict.cart.updateFailed });
         }
+        // The session ended underneath us; re-establish it so the sign-in prompt can take over.
+        if (code === 'session_required') retry();
+        if (code === 'cart_item_not_found' || code === 'product_inactive') {
+          // What is on screen is not the server's cart any more. Failing to reload it changes
+          // nothing: the old lines and the notice stay.
+          await writeCart(() => getCart(apiFetch)).then(
+            (loaded) => setLoad({ kind: 'ready', cart: loaded }),
+            () => undefined,
+          );
+        }
       } finally {
-        setBusyProduct(null);
+        setBusyLines((lines) => new Set([...lines].filter((id) => id !== product.id)));
       }
     },
-    [dict, locale, startCooldown, syncCart],
+    [apiFetch, dict, locale, retry, startCooldown, writeCart],
   );
+
+  // Removing a line removes the focused button with it; the list takes the focus over.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current || load.kind !== 'ready') return;
+    refocus.current = false;
+    if (document.activeElement === null || document.activeElement === document.body)
+      listRef.current?.focus({ preventScroll: true });
+  }, [load]);
 
   // Telegram: the native MainButton opens the checkout. Only offered for a cart that can be
   // checked out; it is hidden for an empty cart or one with problem lines (the in-page note says
@@ -161,16 +179,25 @@ export function CartView() {
 
   return (
     <div className="flex flex-col gap-3">
-      <ul className={`${GROUP} ${ROWS} flex flex-col px-4`} aria-label={dict.cart.title}>
+      <ul
+        ref={listRef}
+        tabIndex={-1}
+        className={`${GROUP} ${ROWS} flex flex-col px-4 outline-none`}
+        aria-label={dict.cart.title}
+      >
         {cart.items.map((line) => (
           <CartLineItem
             key={line.product.id}
             line={line}
-            busy={busyProduct === line.product.id || waiting}
+            busy={busyLines.has(line.product.id)}
+            locked={waiting}
             onQuantity={(quantity) =>
               mutate(line.product, () => updateCartItem(apiFetch, line.product.id, { quantity }))
             }
-            onRemove={() => mutate(line.product, () => removeCartItem(apiFetch, line.product.id))}
+            onRemove={() => {
+              refocus.current = true;
+              void mutate(line.product, () => removeCartItem(apiFetch, line.product.id));
+            }}
           />
         ))}
       </ul>
@@ -245,16 +272,25 @@ function CartSkeleton({ label }: { label: string }) {
 
 interface CartLineItemProps {
   line: CartLine;
+  /** A change to this line is being saved. */
   busy: boolean;
+  /** Nothing can be changed for now (429). */
+  locked: boolean;
   onQuantity: (quantity: number) => void;
   onRemove: () => void;
 }
 
-function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
+function CartLineItem({ line, busy, locked, onQuantity, onRemove }: CartLineItemProps) {
   const { dict, locale } = useI18n();
   const { product } = line;
   const name = localizedName(product, locale);
   const hasIssue = line.issue !== null;
+  const step = saleStep(product);
+  const max = maxSaleQuantity(product);
+  // Nothing left to sell: no quantity would be accepted, the line can only be removed.
+  const unavailable =
+    line.issue === 'product_inactive' ||
+    (product.stock_quantity !== null && product.stock_quantity < step);
   const issueText =
     line.issue === 'product_inactive'
       ? dict.cart.issueInactive
@@ -291,10 +327,13 @@ function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
           </Link>
           <button
             type="button"
-            disabled={busy}
-            onClick={onRemove}
+            disabled={locked}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) onRemove();
+            }}
             aria-label={`${dict.cart.remove}: ${name}`}
-            className={`-mt-2.5 -mr-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-danger disabled:cursor-not-allowed disabled:opacity-40 ${PRESS} ${FOCUS_RING}`}
+            className={`-mt-2.5 -mr-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-danger disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 ${PRESS} ${FOCUS_RING}`}
           >
             <TrashIcon width={19} height={19} />
           </button>
@@ -313,12 +352,14 @@ function CartLineItem({ line, busy, onQuantity, onRemove }: CartLineItemProps) {
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
           <QuantityStepper
             value={line.quantity}
-            min={saleStep(product)}
-            max={Math.max(line.quantity, maxSaleQuantity(product))}
-            step={saleStep(product)}
+            min={step}
+            max={Math.max(line.quantity, max)}
+            step={step}
             formatValue={(value) => formatQuantity(value, isWeighed(product), locale)}
-            disabled={busy}
-            onChange={onQuantity}
+            disabled={locked || unavailable}
+            busy={busy}
+            // From more than there is, one tap goes down to what is left.
+            onChange={(quantity) => onQuantity(Math.min(quantity, max))}
             label={`${dict.product.quantity}: ${name}`}
             decreaseLabel={dict.product.decrease}
             increaseLabel={dict.product.increase}

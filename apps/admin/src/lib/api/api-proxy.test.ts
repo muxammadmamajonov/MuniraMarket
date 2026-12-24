@@ -332,7 +332,7 @@ describe('admin api proxy: forwarding', () => {
     expect(streamed.status).toBe(413);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it('lets only the CSV import carry up to 1 MiB, as raw text/csv, and refuses more', async () => {
+  it('lets only the CSV import carry up to 3 MiB, as raw text/csv, and refuses more', async () => {
     const csvPath = ['admin', 'catalog', 'csv', 'import'];
     const { fetchMock, call } = setup(() => Response.json({ applied: false }));
     const big = 'a'.repeat(MAX_BODY_BYTES + 10);

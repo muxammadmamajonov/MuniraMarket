@@ -348,7 +348,7 @@ Design: `architecture/0010-admin-content-ops.md`. Shared dependencies: `app/api/
 | `GET/POST /admin/categories`, `PATCH/DELETE …/{id}`       | admin    | flat list with counts; `category_cycle`, `category_not_empty`, `slug_taken` |
 | `GET/POST /admin/products`, `GET/PATCH/DELETE …/{id}`     | admin    | `DELETE` archives (soft); `POST …/{id}/restore`; `sku_taken`, `slug_taken`  |
 | `GET /admin/catalog/csv/template`, `…/csv/export`         | admin    | `text/csv`, UTF-8 BOM, formula-escaped cells                                |
-| `POST /admin/catalog/csv/import?dry_run=`                 | admin    | raw `text/csv` ≤ 1 MiB, ≤ 2000 rows, all-or-nothing                         |
+| `POST /admin/catalog/csv/import?dry_run=`                 | admin    | raw `text/csv` ≤ 3 MiB, ≤ 5000 rows, all-or-nothing                         |
 | `GET /admin/users?q=&role=&blocked=`, `PATCH …/{id}`      | admin    | `{role?, is_blocked?}`; `last_admin`, `cannot_block_self`; never the phone  |
 | `GET /admin/audit?entity_type=&entity_id=&action=`        | admin    | newest first                                                                |
 
@@ -368,9 +368,12 @@ a reason from any non-final status); `expected_status` is required and turns a l
   (`app/domain/image_url.py`); real uploads come with deployment.
 - **CSV** (`app/domain/catalog_csv.py`): columns `sku,slug,category_slug,name_uz,name_ru,
   description_uz,description_ru,unit,price_uzs,old_price_uzs,stock_quantity,is_active,sort_order,
-  image_url,updated_at`, upsert by SKU. UTF-8 only (BOM optional), strict quoting, exact column set
-  (`updated_at` is optional on import, so older files still work). The optional English name
-  (`name_en`) is not a column: an import leaves it as it is. Every row is validated
+  image_url`, upsert by SKU, and the optional `name_en`, `weight_step_g`, `safety_stock` and
+  `updated_at` (a file without one leaves those values as they are, so older files still work).
+  UTF-8 only (BOM optional), strict quoting, exact column set. `weight_step_g` marks goods sold by
+  weight, whose stock is in grams; it can be set for a new product only. For products YesPOS
+  manages the price and stock cells are ignored (`managed_by_pos_ignored` counts the rows where
+  they differed). Every row is validated
   (`duplicate_sku`, `invalid_money`, `invalid_stock`, `category_not_found`, `invalid_text` for
   control characters/invisible or text-direction characters/U+FFFD/mojibake,
   `formula_not_allowed`, `invalid_updated_at`, `stale_row`, ...), errors are returned per row and
@@ -385,7 +388,7 @@ a reason from any non-final status); `expected_status` is required and turns a l
   `updated_at` is non-empty and differs from the product's current one is `stale_row` ("the
   product changed after this file was exported; export again"), as is a non-empty `updated_at`
   for a SKU that does not exist. So an order that took stock (orders and cancellations bump
-  `products.updated_at`), or another admin's edit, after the export is never reverted by
+  `products.updated_at`, except for products YesPOS manages), or another admin's edit, after the export is never reverted by
   re-importing the file. Checked in dry runs and again under the product locks when applying.
   Leave `updated_at` empty for new products, or to overwrite on purpose.
 - **Names and descriptions** (products, categories; JSON and CSV) refuse Unicode format

@@ -28,7 +28,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final, Protocol
 
-from sqlalchemy import ColumnElement, delete, exists, func, literal, select, update
+from sqlalchemy import ColumnElement, case, delete, exists, func, literal, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,10 +47,12 @@ from app.domain.catalog_csv import (
     plan_import,
     referenced_slugs,
 )
+from app.domain.order_status import OrderStatus
 from app.models.cart import CartItem
 from app.models.catalog import Category, Product
 from app.models.enums import Unit
-from app.repositories.catalog import search_filter
+from app.models.order import Order, OrderItem
+from app.repositories.catalog import product_search
 
 # pg_advisory_xact_lock key for "the category tree is being re-parented" (arbitrary constant).
 CATEGORY_TREE_LOCK: Final = 4_242_001
@@ -67,8 +69,28 @@ CATEGORY_FIELDS: Final = (
     "sort_order",
 )
 CATEGORY_AUDIT_FIELDS: Final = (*CATEGORY_FIELDS, "is_active")
-# ``PRODUCT_FIELDS`` are the CSV's; an import leaves ``name_en`` alone.
-PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS, "name_en", "weight_step_g")
+# Where the YesPOS sync files new products (services/core-api-function/src/domain/yesposCatalog.ts,
+# ``TargetCategory``): it finds or creates these categories by slug.
+SYNC_CATEGORY_SLUGS: Final = frozenset(
+    {
+        "konserva-souslar",
+        "gazaklar",
+        "bolalar",
+        "uy-gigiyena",
+        "boshqa",
+        "demo-mevalar-sabzavotlar",
+        "demo-non",
+        "demo-sut",
+        "demo-gosht",
+        "demo-bakaleya",
+        "demo-yog-ziravor",
+        "demo-ichimliklar",
+        "demo-choy-shirinlik",
+        "demo-uy-rozgor",
+    }
+)
+PRODUCT_WRITE_FIELDS: Final = ("sku", *PRODUCT_FIELDS)
+PRODUCT_AUDIT_FIELDS: Final = (*PRODUCT_WRITE_FIELDS, "out_of_stock_hold")
 
 
 class ProductStatusFilter(StrEnum):
@@ -121,6 +143,22 @@ class ProductArchivedError(AdminCatalogError):
     pass
 
 
+class CategorySlugLockedError(AdminCatalogError):
+    """The YesPOS sync files products under this slug."""
+
+
+class ManagedByPosError(AdminCatalogError):
+    """YesPOS owns the price and stock of this product; ``fields`` are the ones to be changed."""
+
+    def __init__(self, fields: Sequence[str]) -> None:
+        super().__init__(", ".join(fields))
+        self.fields = tuple(fields)
+
+
+class ProductChangedError(AdminCatalogError):
+    """The product changed after the caller read it (``expected_updated_at``)."""
+
+
 class InvalidOldPriceError(AdminCatalogError):
     """``old_price_uzs`` must be above ``price_uzs`` (checked on the merged values)."""
 
@@ -169,6 +207,8 @@ class AdminProductRecord:
     created_at: datetime
     updated_at: datetime
     weight_step_g: int | None = None
+    managed_by_pos: bool = False
+    out_of_stock_hold: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +227,7 @@ class CsvImportOutcome:
     unchanged: int
     errors: tuple[CsvRowError, ...]
     errors_truncated: bool
+    managed_by_pos_ignored: int = 0
 
 
 class AdminCatalogRepository(Protocol):
@@ -283,6 +324,8 @@ def _product_record(product: Product) -> AdminProductRecord:
         archived_at=product.archived_at,
         created_at=product.created_at,
         updated_at=product.updated_at,
+        managed_by_pos=product.yespos_id is not None,
+        out_of_stock_hold=product.out_of_stock_hold,
     )
 
 
@@ -453,6 +496,11 @@ class SqlAlchemyAdminCatalogRepository:
                 ).scalar_one_or_none()
                 if category is None:
                     raise CategoryNotFoundError()
+                if (
+                    category.slug in SYNC_CATEGORY_SLUGS
+                    and values.get("slug", category.slug) != category.slug
+                ):
+                    raise CategorySlugLockedError()
                 parent_id = values.get("parent_id")
                 if parent_id is not None and parent_id != category.parent_id:
                     if not await self._category_exists(parent_id):
@@ -535,29 +583,24 @@ class SqlAlchemyAdminCatalogRepository:
             conditions.append(status_condition)
         if category_id is not None:
             conditions.append(Product.category_id == category_id)
+        listed = select(Product).where(*conditions)
         if query:
-            conditions.append(
-                search_filter(
-                    query,
-                    Product.name_uz,
-                    Product.name_ru,
-                    Product.name_en,
-                    Product.sku,
-                    Product.slug,
-                )
+            found = product_search(
+                query,
+                scope=true() if status_condition is None else status_condition,
+                codes=(Product.sku, Product.slug),
             )
+            listed = listed.join(found, found.c.id == Product.id)
         total = (
             await self._session.execute(
-                select(func.count()).select_from(Product).where(*conditions)
+                listed.with_only_columns(func.count(), maintain_column_froms=True)
             )
         ).scalar_one()
         offset = (page - 1) * page_size
         if offset >= total:
             return AdminProductPageRecord(items=(), total=total)
         products = await self._session.execute(
-            select(Product)
-            .where(*conditions)
-            .order_by(Product.sort_order, Product.name_uz, Product.id)
+            listed.order_by(Product.sort_order, Product.name_uz, Product.id)
             .limit(page_size)
             .offset(offset)
         )
@@ -627,6 +670,13 @@ class SqlAlchemyAdminCatalogRepository:
                 product = await self._lock_product(product_id)
                 if product.archived_at is not None:
                     raise ProductArchivedError()
+                values = dict(values)
+                expected = values.pop("expected_updated_at", None)
+                if expected is not None and expected != product.updated_at:
+                    raise ProductChangedError()
+                clear_hold = values.pop("clear_stock_hold", None) is True
+                if product.yespos_id is not None:
+                    self._drop_pos_owned(product, values)
                 price = values.get("price_uzs", product.price_uzs)
                 old_price = values.get("old_price_uzs", product.old_price_uzs)
                 if old_price is not None and old_price <= price:
@@ -638,8 +688,7 @@ class SqlAlchemyAdminCatalogRepository:
                     and not await self._category_exists(new_category)
                 ):
                     raise ReferencedCategoryNotFoundError("category_id")
-                before = _snapshot_of(product, PRODUCT_WRITE_FIELDS)
-                values = dict(values)
+                before = _snapshot_of(product, PRODUCT_AUDIT_FIELDS)
                 # Only goods priced per kg can be sold by weight.
                 if values.get("unit", product.unit) is not Unit.KG:
                     values["weight_step_g"] = None
@@ -647,7 +696,11 @@ class SqlAlchemyAdminCatalogRepository:
                 await self._convert_measure(product, weighed=step is not None)
                 for name, value in values.items():
                     setattr(product, name, value)
-                changes = diff_fields(before, _snapshot_of(product, PRODUCT_WRITE_FIELDS))
+                if step is not None:
+                    await self._align_cart_lines(product, step)
+                if clear_hold and product.out_of_stock_hold is not None:
+                    await self._clear_stock_hold(product)
+                changes = diff_fields(before, _snapshot_of(product, PRODUCT_AUDIT_FIELDS))
                 if changes:
                     await self._session.flush()
                     record_audit(
@@ -666,6 +719,60 @@ class SqlAlchemyAdminCatalogRepository:
                 raise
             raise mapped from None
 
+    @staticmethod
+    def _drop_pos_owned(product: Product, values: dict[str, Any]) -> None:
+        """Refuse a changed price or stock of a YesPOS product; forget an unchanged one. The stock
+        may be given in the measure the same request switches the product to."""
+        stock = product.stock_quantity
+        step = values.get("weight_step_g", product.weight_step_g)
+        weighed = step is not None and values.get("unit", product.unit) is Unit.KG
+        if stock is not None and weighed is not (product.weight_step_g is not None):
+            stock = stock * 1000 if weighed else stock // 1000
+        current = {"price_uzs": product.price_uzs, "stock_quantity": stock}
+        changed = [name for name, value in current.items() if values.get(name, value) != value]
+        if changed:
+            raise ManagedByPosError(changed)
+        for name in current:
+            values.pop(name, None)
+
+    async def _align_cart_lines(self, product: Product, step: int) -> None:
+        """Cart lines hold whole steps: round them down to the product's (new) step."""
+        await self._session.execute(
+            update(CartItem)
+            .where(CartItem.product_id == product.id, CartItem.quantity % step != 0)
+            .values(quantity=func.greatest(CartItem.quantity - CartItem.quantity % step, step))
+        )
+
+    async def _clear_stock_hold(self, product: Product) -> None:
+        """Sell the product again: what YesPOS reported less what open orders hold."""
+        reserved = (
+            await self._session.execute(
+                select(
+                    func.coalesce(
+                        func.sum(
+                            case(
+                                (OrderItem.weighed, OrderItem.quantity),
+                                else_=OrderItem.quantity * 1000,
+                            )
+                            if product.weight_step_g is not None
+                            else case(
+                                (OrderItem.weighed, func.ceil(OrderItem.quantity / 1000.0)),
+                                else_=OrderItem.quantity,
+                            )
+                        ),
+                        0,
+                    )
+                )
+                .join(Order, Order.id == OrderItem.order_id)
+                .where(
+                    OrderItem.product_id == product.id,
+                    Order.status.not_in((OrderStatus.DELIVERED, OrderStatus.CANCELLED)),
+                )
+            )
+        ).scalar_one()
+        product.out_of_stock_hold = None
+        product.stock_quantity = max((product.yespos_stock or 0) - int(reserved), 0)
+
     async def _convert_measure(self, product: Product, *, weighed: bool) -> None:
         """Switch a (locked) product to or from sale by weight (ADR 0020): its stock figures and the
         cart lines that hold it go from whole kilograms to grams or back, so nothing changes size.
@@ -682,6 +789,9 @@ class SqlAlchemyAdminCatalogRepository:
             product.stock_quantity = convert(product.stock_quantity)
         if product.yespos_stock is not None:
             product.yespos_stock = convert(product.yespos_stock)
+        if product.out_of_stock_hold is not None:
+            # The figure was rounded down to whole kilograms: hold up to the last gram of it.
+            product.out_of_stock_hold = convert(product.out_of_stock_hold) + 999 * weighed
         quantity = (
             func.least(CartItem.quantity * 1000, MAX_LINE_WEIGHT_G)
             if weighed
@@ -752,9 +862,11 @@ class SqlAlchemyAdminCatalogRepository:
                 category_slug=category_slug,
                 name_uz=product.name_uz,
                 name_ru=product.name_ru,
+                name_en=product.name_en,
                 description_uz=product.description_uz,
                 description_ru=product.description_ru,
                 unit=product.unit,
+                weight_step_g=product.weight_step_g,
                 price_uzs=product.price_uzs,
                 old_price_uzs=product.old_price_uzs,
                 stock_quantity=product.stock_quantity,
@@ -804,6 +916,7 @@ class SqlAlchemyAdminCatalogRepository:
                     archived=product.archived_at is not None,
                     values=_snapshot_of(product, PRODUCT_FIELDS),
                     updated_at=product.updated_at,
+                    managed_by_pos=product.yespos_id is not None,
                 )
                 for product in products
             },
@@ -864,6 +977,7 @@ class SqlAlchemyAdminCatalogRepository:
             unchanged=plan.count("unchanged"),
             errors=errors,
             errors_truncated=truncated,
+            managed_by_pos_ignored=plan.managed_ignored,
         )
 
     async def _apply(self, changes: Sequence[PlannedChange], *, actor: AuditActor) -> None:
@@ -885,6 +999,7 @@ class SqlAlchemyAdminCatalogRepository:
                 existing = await self._session.get(Product, change.product_id)
                 if existing is None:  # pragma: no cover - locked above, never deleted
                     raise ProductNotFoundError()
+                before = _snapshot_of(existing, PRODUCT_AUDIT_FIELDS)
                 if change.values["unit"] is not Unit.KG:
                     await self._convert_measure(existing, weighed=False)
                 for name, (_, value) in change.changes.items():
@@ -895,7 +1010,7 @@ class SqlAlchemyAdminCatalogRepository:
                     action="product.update",
                     entity_type=AuditEntity.PRODUCT,
                     entity_id=existing.id,
-                    changes=change.changes,
+                    changes=diff_fields(before, _snapshot_of(existing, PRODUCT_AUDIT_FIELDS)),
                     extra={"source": "csv", "sku": change.sku},
                 )
         await self._session.flush()

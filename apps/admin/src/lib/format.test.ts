@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, telHref } from './format';
+import { formatDateTime, formatPhone, telHref } from './format';
 
 describe('formatDateTime', () => {
   it('shows Asia/Tashkent time (UTC+5) regardless of the runtime zone', () => {
@@ -24,5 +24,15 @@ describe('telHref', () => {
   it('returns null when nothing is dialable', () => {
     expect(telHref('')).toBeNull();
     expect(telHref('n/a')).toBeNull();
+  });
+});
+
+describe('formatPhone', () => {
+  it('groups an Uzbek number and leaves any other as it is', () => {
+    expect(formatPhone('+998001234567')).toBe('+998 00 123-45-67');
+    expect(formatPhone('+998 00 123 45 67')).toBe('+998 00 123-45-67');
+    expect(formatPhone('998001234567')).toBe('+998 00 123-45-67');
+    expect(formatPhone('+44 20 7946 0000')).toBe('+44 20 7946 0000');
+    expect(formatPhone('')).toBe('');
   });
 });

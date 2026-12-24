@@ -27,6 +27,7 @@ import type { Database, Queryable } from '../db.ts';
 import {
   cappedErrors,
   countKind,
+  parseAwareIsoMicros,
   planImport,
   PRODUCT_FIELDS,
   referencedSlugs,
@@ -39,10 +40,11 @@ import {
   type ProductValue,
   type Unit,
 } from '../domain/catalogCsv.ts';
-import { searchCondition } from '../domain/search.ts';
+import { productSearch } from '../domain/search.ts';
+import { SYNC_CATEGORY_SLUGS } from '../domain/yesposCatalog.ts';
 import { isoSql } from '../http/serialize.ts';
 import { MAX_LINE_WEIGHT_G } from '../domain/cart.ts';
-import { sellableStockSql } from './catalog.ts';
+import { inProductMeasure, sellableStockSql } from './catalog.ts';
 
 /** `pg_advisory_xact_lock` key for "the category tree is being re-parented". */
 export const CATEGORY_TREE_LOCK = 4_242_001;
@@ -59,8 +61,8 @@ const CATEGORY_AUDIT_FIELDS = [
   'sort_order',
   'is_active',
 ] as const;
-// `PRODUCT_FIELDS` are the CSV's; an import leaves `name_en` alone.
-const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS, 'name_en', 'weight_step_g'] as const;
+const PRODUCT_WRITE_FIELDS = ['sku', ...PRODUCT_FIELDS] as const;
+const PRODUCT_AUDIT_FIELDS = [...PRODUCT_WRITE_FIELDS, 'out_of_stock_hold'] as const;
 
 export const PRODUCT_STATUS_FILTERS = ['active', 'inactive', 'archived', 'all'] as const;
 export type ProductStatusFilter = (typeof PRODUCT_STATUS_FILTERS)[number];
@@ -83,6 +85,18 @@ export class SlugTakenError extends AdminCatalogError {}
 export class SkuTakenError extends AdminCatalogError {}
 export class ProductNotFoundError extends AdminCatalogError {}
 export class ProductArchivedError extends AdminCatalogError {}
+/** The YesPOS sync files products under this slug. */
+export class CategorySlugLockedError extends AdminCatalogError {}
+/** YesPOS owns the price and stock of this product; `fields` are the ones to be changed. */
+export class ManagedByPosError extends AdminCatalogError {
+  readonly fields: readonly string[];
+  constructor(fields: readonly string[]) {
+    super(fields.join(', '));
+    this.fields = fields;
+  }
+}
+/** The product changed after the caller read it (`expected_updated_at`). */
+export class ProductChangedError extends AdminCatalogError {}
 /** `old_price_uzs` must be above `price_uzs` (checked on the merged values). */
 export class InvalidOldPriceError extends AdminCatalogError {}
 
@@ -129,6 +143,10 @@ export interface AdminProductRecord {
   sort_order: number;
   is_active: boolean;
   archived_at: string | null;
+  /** YesPOS owns the price and the stock: neither can be edited here. */
+  managed_by_pos: boolean;
+  /** Staff found the shelf empty: not for sale until YesPOS reports more or an admin lifts it. */
+  out_of_stock_hold: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -142,6 +160,8 @@ export interface CsvImportOutcome {
   unchanged: number;
   errors: CsvRowError[];
   errors_truncated: boolean;
+  /** Rows whose price or stock was ignored because YesPOS owns it. */
+  managed_by_pos_ignored: number;
 }
 
 // --- helpers --------------------------------------------------------------------------------------
@@ -178,7 +198,8 @@ const PRODUCT_COLUMNS = `
   p.name_en, p.description_uz, p.description_ru, p.unit::text AS unit, p.weight_step_g, p.price_uzs,
   p.old_price_uzs, p.stock_quantity, p.safety_stock, ${sellableStockSql('p')} AS sellable_quantity,
   p.image_url, p.sort_order, p.is_active,
-  ${isoSql('p.archived_at')} AS archived_at, ${isoSql('p.created_at')} AS created_at,
+  ${isoSql('p.archived_at')} AS archived_at, (p.yespos_id IS NOT NULL) AS managed_by_pos,
+  (p.out_of_stock_hold IS NOT NULL) AS out_of_stock_hold, ${isoSql('p.created_at')} AS created_at,
   ${isoSql('p.updated_at')} AS updated_at`;
 
 const CATEGORY_SELECT = `
@@ -245,9 +266,11 @@ async function updateFields(
 async function convertMeasure(client: Queryable, id: string, weighed: boolean): Promise<void> {
   const convert = (column: string): string =>
     weighed ? `${column} = ${column} * 1000` : `${column} = ${column} / 1000`;
+  // The hold was rounded down to whole kilograms: in grams it reaches up to the last one of them.
   const { rowCount } = await client.query(
     `UPDATE products
         SET ${convert('stock_quantity')}, ${convert('safety_stock')}, ${convert('yespos_stock')},
+            ${convert('out_of_stock_hold')}${weighed ? ' + 999' : ''},
             weight_step_g = NULL
       WHERE id = $1 AND (weight_step_g IS NOT NULL) <> $2`,
     [id, weighed],
@@ -260,6 +283,61 @@ async function convertMeasure(client: Queryable, id: string, weighed: boolean): 
       : 'UPDATE cart_items SET quantity = GREATEST(quantity / 1000, 1) WHERE product_id = $1',
     [id],
   );
+}
+
+/** Cart lines hold whole steps: round them down to the product's (new) step. */
+async function alignCartLines(client: Queryable, id: string, step: number): Promise<void> {
+  await client.query(
+    `UPDATE cart_items SET quantity = GREATEST(quantity - quantity % $2::int, $2::int)
+      WHERE product_id = $1 AND quantity % $2::int <> 0`,
+    [id, step],
+  );
+}
+
+/** Sell a held product again: what YesPOS reported less what open orders hold. */
+async function clearStockHold(client: Queryable, id: string): Promise<void> {
+  await client.query(
+    `UPDATE products p
+        SET out_of_stock_hold = NULL, updated_at = now(),
+            stock_quantity = GREATEST(COALESCE(p.yespos_stock, 0) - COALESCE((
+              SELECT sum(${inProductMeasure('i.quantity', 'i.weighed')})
+                FROM order_items i JOIN orders o ON o.id = i.order_id
+               WHERE i.product_id = p.id AND o.status NOT IN ('DELIVERED', 'CANCELLED')
+            ), 0), 0)::int
+      WHERE p.id = $1 AND p.out_of_stock_hold IS NOT NULL`,
+    [id],
+  );
+}
+
+/** Every audited field of a (locked) product. */
+async function auditSnapshot(client: Queryable, id: string): Promise<Record<string, AuditValue>> {
+  const { rows } = await client.query<Record<string, AuditValue>>(
+    `SELECT sku, slug, category_id::text AS category_id, name_uz, name_ru, name_en, description_uz,
+            description_ru, unit::text AS unit, weight_step_g, price_uzs, old_price_uzs,
+            stock_quantity, safety_stock, is_active, sort_order, image_url, out_of_stock_hold
+       FROM products WHERE id = $1`,
+    [id],
+  );
+  return pick(rows[0] ?? {}, PRODUCT_AUDIT_FIELDS);
+}
+
+/**
+ * Drop the price and stock of a product YesPOS manages from `values`; refuse changed ones. The
+ * stock may be given in the measure the same request switches the product to.
+ */
+function dropPosOwned(product: AdminProductRecord, values: Record<string, unknown>): void {
+  let stock = product.stock_quantity;
+  const step = 'weight_step_g' in values ? values['weight_step_g'] : product.weight_step_g;
+  const weighed = step !== null && (values['unit'] ?? product.unit) === 'kg';
+  if (stock !== null && weighed !== (product.weight_step_g !== null)) {
+    stock = weighed ? stock * 1000 : Math.floor(stock / 1000);
+  }
+  const current: Record<string, unknown> = { price_uzs: product.price_uzs, stock_quantity: stock };
+  const changed = Object.keys(current).filter(
+    (field) => field in values && values[field] !== current[field],
+  );
+  if (changed.length > 0) throw new ManagedByPosError(changed);
+  for (const field of Object.keys(current)) delete values[field];
 }
 
 // --- repository -----------------------------------------------------------------------------------
@@ -367,6 +445,10 @@ export class AdminCatalogRepository {
         );
         const current = rows[0];
         if (!current) throw new CategoryNotFoundError();
+        const slug = current['slug'] as string;
+        if (SYNC_CATEGORY_SLUGS.has(slug) && (values['slug'] ?? slug) !== slug) {
+          throw new CategorySlugLockedError();
+        }
         const parentId = (values['parent_id'] as string | null | undefined) ?? null;
         if (parentId !== null && parentId !== current['parent_id']) {
           if (!(await this.categoryExists(client, parentId))) {
@@ -440,25 +522,25 @@ export class AdminCatalogRepository {
       params.push(options.categoryId);
       conditions.push(`p.category_id = $${params.length}`);
     }
-    if (options.query) {
-      conditions.push(
-        searchCondition(
+    const search = options.query
+      ? productSearch(
           options.query,
-          ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku', 'p.slug'],
+          { scope: status ?? 'true', codes: ['p.sku', 'p.slug'] },
           (value) => `$${params.push(value)}`,
-        ),
-      );
-    }
+        )
+      : null;
+    const ctes = search === null ? '' : `WITH ${search.ctes}`;
+    const from = `products p ${search?.join ?? ''}`;
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const count = await this.db.query<{ total: number }>(
-      `SELECT count(*) AS total FROM products p ${where}`,
+      `${ctes} SELECT count(*) AS total FROM ${from} ${where}`,
       params,
     );
     const total = count.rows[0]?.total ?? 0;
     const offset = (options.page - 1) * options.pageSize;
     if (offset >= total) return { items: [], total };
     const { rows } = await this.db.query<AdminProductRecord>(
-      `SELECT ${PRODUCT_COLUMNS} FROM products p ${where}
+      `${ctes} SELECT ${PRODUCT_COLUMNS} FROM ${from} ${where}
        ORDER BY p.sort_order, p.name_uz, p.id
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, options.pageSize, offset],
@@ -547,15 +629,24 @@ export class AdminCatalogRepository {
     );
   }
 
+  /**
+   * `sent` holds the product fields to change and, optionally, `expected_updated_at` (epoch
+   * microseconds) and `clear_stock_hold`.
+   */
   async updateProduct(
     productId: string,
-    values: Record<string, unknown>,
+    sent: Record<string, unknown>,
     actor: AuditActor,
   ): Promise<AdminProductRecord> {
+    const { expected_updated_at: expected, clear_stock_hold: clearHold, ...values } = sent;
     return mapWriteErrors('category_id', () =>
       this.db.tx(async (client) => {
         const product = await this.lockProduct(client, productId);
         if (product.archived_at !== null) throw new ProductArchivedError();
+        if (typeof expected === 'bigint' && expected !== parseAwareIsoMicros(product.updated_at)) {
+          throw new ProductChangedError();
+        }
+        if (product.managed_by_pos) dropPosOwned(product, values);
         const price = ('price_uzs' in values ? values['price_uzs'] : product.price_uzs) as number;
         const oldPrice = (
           'old_price_uzs' in values ? values['old_price_uzs'] : product.old_price_uzs
@@ -569,17 +660,29 @@ export class AdminCatalogRepository {
         ) {
           throw new ReferencedCategoryNotFoundError('category_id');
         }
-        const before = pick(product, PRODUCT_WRITE_FIELDS);
-        const after = { ...before };
-        for (const [name, value] of Object.entries(values)) after[name] = value as AuditValue;
+        const before = await auditSnapshot(client, productId);
+        const target = { ...before, ...(values as Record<string, AuditValue>) };
         // Only goods priced per kg can be sold by weight.
-        if (after['unit'] !== 'kg') after['weight_step_g'] = null;
-        const changes = diffFields(before, pick(after, PRODUCT_WRITE_FIELDS));
+        if (target['unit'] !== 'kg') target['weight_step_g'] = null;
+        const step = target['weight_step_g'] as number | null;
+        // Values given for the stock are in the new measure, so they are written after converting.
+        const converted = (step !== null) !== (before['weight_step_g'] !== null);
+        if (converted) await convertMeasure(client, productId, step !== null);
+        const base = converted ? await auditSnapshot(client, productId) : before;
+        const writes = { ...values, weight_step_g: step } as Record<string, AuditValue>;
+        await updateFields(
+          client,
+          'products',
+          productId,
+          diffFields(pick(base, Object.keys(writes)), writes),
+          PRODUCT_WRITE_FIELDS,
+        );
+        if (step !== null && step !== before['weight_step_g']) {
+          await alignCartLines(client, productId, step);
+        }
+        if (clearHold === true) await clearStockHold(client, productId);
+        const changes = diffFields(before, await auditSnapshot(client, productId));
         if (Object.keys(changes).length > 0) {
-          if ('weight_step_g' in changes) {
-            await convertMeasure(client, productId, after['weight_step_g'] !== null);
-          }
-          await updateFields(client, 'products', productId, changes, PRODUCT_WRITE_FIELDS);
           await recordAudit(client, actor, {
             action: 'product.update',
             entityType: AuditEntity.PRODUCT,
@@ -637,9 +740,9 @@ export class AdminCatalogRepository {
 
   async exportRows(): Promise<ExportRow[]> {
     const { rows } = await this.db.query<ExportRow>(
-      `SELECT p.sku, p.slug, c.slug AS category_slug, p.name_uz, p.name_ru, p.description_uz,
-              p.description_ru, p.unit::text AS unit, p.price_uzs, p.old_price_uzs,
-              p.stock_quantity, p.safety_stock, p.is_active, p.sort_order, p.image_url,
+      `SELECT p.sku, p.slug, c.slug AS category_slug, p.name_uz, p.name_ru, p.name_en,
+              p.description_uz, p.description_ru, p.unit::text AS unit, p.weight_step_g,
+              p.price_uzs, p.old_price_uzs, p.stock_quantity, p.safety_stock, p.is_active, p.sort_order, p.image_url,
               to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '+00:00'
                 AS updated_at
        FROM products p JOIN categories c ON c.id = p.category_id
@@ -658,13 +761,15 @@ export class AdminCatalogRepository {
           id: string;
           sku: string;
           archived: boolean;
+          managed_by_pos: boolean;
           updated_micros: string;
         }
       >(
         `SELECT p.id::text AS id, p.sku, p.archived_at IS NOT NULL AS archived,
-                p.slug, p.category_id::text AS category_id, p.name_uz, p.name_ru, p.description_uz,
-                p.description_ru, p.unit::text AS unit, p.price_uzs, p.old_price_uzs,
-                p.stock_quantity, p.safety_stock, p.is_active, p.sort_order, p.image_url,
+                p.yespos_id IS NOT NULL AS managed_by_pos, p.slug,
+                p.category_id::text AS category_id, p.name_uz, p.name_ru, p.name_en,
+                p.description_uz, p.description_ru, p.unit::text AS unit, p.weight_step_g,
+                p.price_uzs, p.old_price_uzs, p.stock_quantity, p.safety_stock, p.is_active, p.sort_order, p.image_url,
                 (extract(epoch FROM date_trunc('second', p.updated_at))::bigint * 1000000
                   + extract(microseconds FROM p.updated_at)::bigint % 1000000)::text AS updated_micros
          FROM products p WHERE p.sku = ANY($1::text[])`,
@@ -679,6 +784,7 @@ export class AdminCatalogRepository {
           archived: row.archived,
           values,
           updated_at: BigInt(row.updated_micros),
+          managed_by_pos: row.managed_by_pos,
         });
       }
     }
@@ -745,6 +851,7 @@ export class AdminCatalogRepository {
           unchanged: countKind(plan, 'unchanged'),
           errors,
           errors_truncated: truncated,
+          managed_by_pos_ignored: plan.managed_ignored,
         };
       }),
     );
@@ -763,14 +870,14 @@ export class AdminCatalogRepository {
         });
       } else if (change.kind === 'update') {
         const id = change.product_id as string;
-        const unit = change.changes['unit']?.[1];
-        if (unit !== undefined && unit !== 'kg') await convertMeasure(client, id, false);
+        const before = await auditSnapshot(client, id);
+        if (change.values['unit'] !== 'kg') await convertMeasure(client, id, false);
         await updateFields(client, 'products', id, change.changes, PRODUCT_WRITE_FIELDS);
         await recordAudit(client, actor, {
           action: 'product.update',
           entityType: AuditEntity.PRODUCT,
           entityId: id,
-          changes: change.changes,
+          changes: diffFields(before, await auditSnapshot(client, id)),
           extra: { source: 'csv', sku: change.sku },
         });
       }

@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toneFor } from '@/lib/placeholder';
 import { ProductImage } from './product-image';
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('ProductImage', () => {
   it('shows a tinted tile when there is no image', () => {
@@ -106,5 +108,24 @@ describe('ProductImage', () => {
     expect(html).toContain('data-loaded="true"');
     expect(html).toContain('opacity-100');
     expect(html).not.toContain('opacity-0');
+  });
+
+  it('shows the tile for a photo that had already failed before the page became interactive', () => {
+    // The `error` event of server-rendered markup fires before React listens for it.
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(0);
+    vi.spyOn(HTMLImageElement.prototype, 'currentSrc', 'get').mockReturnValue(
+      'https://cdn.example/broken.jpg',
+    );
+    render(<ProductImage src="https://cdn.example/broken.jpg" name="Olma" toneKey="c" />);
+    expect(screen.getByTestId('no-photo')).toBeInTheDocument();
+  });
+
+  it('keeps waiting for a lazy photo the browser has not started to load', () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(0);
+    vi.spyOn(HTMLImageElement.prototype, 'currentSrc', 'get').mockReturnValue('');
+    render(<ProductImage src="https://cdn.example/olma.jpg" name="Olma" toneKey="c" />);
+    expect(screen.queryByTestId('no-photo')).toBeNull();
   });
 });

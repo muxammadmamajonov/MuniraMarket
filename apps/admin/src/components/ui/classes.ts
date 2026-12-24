@@ -62,6 +62,7 @@ export const INPUT =
   'aria-invalid:border-danger aria-invalid:bg-danger-soft ' +
   'focus-visible:border-border-strong focus-visible:bg-surface focus-visible:outline-2 ' +
   'focus-visible:outline-offset-0 focus-visible:outline-focus ' +
+  '[&[readonly]]:cursor-default [&[readonly]]:text-muted-foreground ' +
   'disabled:cursor-not-allowed disabled:opacity-60';
 
 /** The same field standing on the page (search and filter bars): white, with a hairline shadow. */

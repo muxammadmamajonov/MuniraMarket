@@ -54,31 +54,21 @@ export class YesposError extends Error {
 
 const ok = <T extends z.ZodType>(data: T) => z.object({ code: z.literal(0), data });
 
+// Only the fields something here uses: one nobody reads must not be able to stop the sync.
+
 const ProductSchema = z.object({
   id: z.number().int(),
-  category: z.number().int(),
   name: z.string(),
   sku: z.string().nullish(),
-  image: z.string().nullish(),
-  description: z.string().nullish(),
   classcode: z.string().nullish(),
-  package_code: z.number().nullish(),
 });
 
-const CategorySchema = z.object({
-  id: z.number().int(),
-  parent: z.number().int(),
-  name: z.string(),
-  image: z.string().nullish(),
-  description: z.string().nullish(),
-  products: z.array(ProductSchema).nullish(),
-});
+const CategorySchema = z.object({ products: z.array(z.unknown()).nullish() });
 
 const ProductInfoSchema = z.object({
   product_id: z.number().int(),
   price: z.number(),
   stock: z.number(),
-  low_stock: z.number(),
 });
 
 const PaginationSchema = z.object({
@@ -96,19 +86,53 @@ const BranchSchema = z.object({
   phone: z.string().nullish(),
 });
 
-const ProductsResponse = ok(z.array(CategorySchema));
-const ProductsInfoResponse = ok(z.array(ProductInfoSchema)).extend({
+const ProductsResponse = ok(z.array(z.unknown()));
+const ProductsInfoResponse = ok(z.array(z.unknown())).extend({
   pagination: PaginationSchema.optional(),
 });
 const BranchesResponse = ok(z.array(BranchSchema));
 const OrderResponse = ok(z.unknown());
 const ErrorBody = z.object({ error: z.string() });
 
-export type YesposCategory = z.infer<typeof CategorySchema>;
 export type YesposProduct = z.infer<typeof ProductSchema>;
 export type YesposProductInfo = z.infer<typeof ProductInfoSchema>;
 export type YesposPagination = z.infer<typeof PaginationSchema>;
 export type YesposBranch = z.infer<typeof BranchSchema>;
+
+/** Records left out because they did not have the documented shape. */
+export interface UnreadableRecords {
+  count: number;
+  /** Product ids of those that at least carried one. */
+  ids: number[];
+}
+
+export interface YesposCatalog {
+  /** How many categories the products came in. */
+  categories: number;
+  products: YesposProduct[];
+  unreadable: UnreadableRecords;
+}
+
+/** Reads the records one by one, so that a single bad one does not lose the others. */
+function readEach<T>(
+  records: readonly unknown[],
+  schema: z.ZodType<T>,
+  idField: 'id' | 'product_id',
+): { items: T[]; unreadable: UnreadableRecords } {
+  const items: T[] = [];
+  const unreadable: UnreadableRecords = { count: 0, ids: [] };
+  for (const record of records) {
+    const parsed = schema.safeParse(record);
+    if (parsed.success) {
+      items.push(parsed.data);
+      continue;
+    }
+    unreadable.count += 1;
+    const id = (record as Record<string, unknown> | null)?.[idField];
+    if (Number.isInteger(id)) unreadable.ids.push(id as number);
+  }
+  return { items, unreadable };
+}
 
 // --- order input ---
 
@@ -270,16 +294,30 @@ export function createYesposClient({
       return (await call('/branch/list', {}, BranchesResponse)).data;
     },
 
-    /** `POST /marketplace/products`: the catalogue grouped by category (no prices or stock). */
-    async listCatalog(productIds?: readonly number[]): Promise<YesposCategory[]> {
+    /** `POST /marketplace/products`: the catalogue (no prices or stock). */
+    async listCatalog(productIds?: readonly number[]): Promise<YesposCatalog> {
       const body = productIds && productIds.length > 0 ? { product_ids: productIds } : {};
-      return (await call('/marketplace/products', body, ProductsResponse)).data;
+      const { data } = await call('/marketplace/products', body, ProductsResponse);
+      const groups = readEach(data, CategorySchema, 'id');
+      const { items, unreadable } = readEach(
+        groups.items.flatMap((group) => group.products ?? []),
+        ProductSchema,
+        'id',
+      );
+      return {
+        categories: data.length,
+        products: items,
+        // The id of an unreadable category is not a product id.
+        unreadable: { count: unreadable.count + groups.unreadable.count, ids: unreadable.ids },
+      };
     },
 
-    /** `POST /marketplace/products/info`: price, stock and low-stock level for the branch. */
-    async productsInfo(
-      query: ProductsInfoQuery = {},
-    ): Promise<{ items: YesposProductInfo[]; pagination: YesposPagination | null }> {
+    /** `POST /marketplace/products/info`: price and stock for the branch. */
+    async productsInfo(query: ProductsInfoQuery = {}): Promise<{
+      items: YesposProductInfo[];
+      unreadable: UnreadableRecords;
+      pagination: YesposPagination | null;
+    }> {
       const params = new URLSearchParams();
       if (query.page !== undefined || query.limit !== undefined) {
         const page = query.page ?? 1;
@@ -302,7 +340,10 @@ export function createYesposClient({
           Branch: String(await branchId()),
         },
       );
-      return { items: response.data, pagination: response.pagination ?? null };
+      return {
+        ...readEach(response.data, ProductInfoSchema, 'product_id'),
+        pagination: response.pagination ?? null,
+      };
     },
 
     /**

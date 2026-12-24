@@ -1,7 +1,7 @@
 import { ApiError, notFound } from '../errors.ts';
 import { deps } from '../http/context.ts';
 import { createYesposClient, YesposError } from '../integrations/yespos/client.ts';
-import { applyYesposCatalog, joinUpstream } from '../repositories/yesposSync.ts';
+import { applyYesposCatalog, isPartialList, joinUpstream } from '../repositories/yesposSync.ts';
 import { drainOutbox } from '../scheduler/drain.ts';
 import { requireServiceWithoutActor } from '../security/serviceAuth.ts';
 import { errorFields } from '../logging.ts';
@@ -21,6 +21,7 @@ import type { Router } from './index.ts';
  * `POST /internal/scheduler/yespos/sync` copies prices and stock from the shop's YesPOS account
  * and adds its new products (src/repositories/yesposSync.ts). Answers `{"status": "disabled"}`
  * without a YesPOS key. A YesPOS failure is a 503 and changes nothing; the next tick tries again.
+ * So does an answer that covers only a part of the catalogue (`incomplete_upstream`).
  */
 
 /** A cold YesPOS answer takes 10-14 s; the gateway waits 60 s for the whole request. */
@@ -65,20 +66,39 @@ export function register(router: Router): void {
       timeoutMs: YESPOS_SYNC_TIMEOUT_MS,
     });
     let items;
+    let untouched: number[];
     try {
       // Before the transaction, so no lock or connection is held while YesPOS is answering.
-      const [categories, info] = await Promise.all([client.listCatalog(), client.productsInfo()]);
-      items = joinUpstream(categories, info.items);
+      const [catalog, info] = await Promise.all([client.listCatalog(), client.productsInfo()]);
+      items = joinUpstream(catalog.products, info.items);
+      untouched = [...catalog.unreadable.ids, ...info.unreadable.ids];
+      const unreadable = catalog.unreadable.count + info.unreadable.count;
+      if (unreadable > 0) {
+        logger.error('YesPOS sent records that cannot be read', {
+          count: unreadable,
+          yespos_ids: untouched.slice(0, 20).join(','),
+        });
+      }
+      if (isPartialList(info)) {
+        const outcome = { status: 'incomplete_upstream', upstream: items.length };
+        logger.error('YesPOS sync skipped: the answer is only a part of the price list', outcome);
+        return c.json(outcome);
+      }
     } catch (error) {
       if (!(error instanceof YesposError)) throw error;
       logger.error('YesPOS sync failed', { kind: error.kind, status: error.status });
       throw new ApiError(503, 'service_unavailable', 'Service temporarily unavailable');
     }
-    const outcome = await applyYesposCatalog(db, items);
+    const outcome = await applyYesposCatalog(db, items, untouched);
     if (outcome.status === 'incomplete_upstream') {
       logger.error('YesPOS sync skipped: the answer has too few products', outcome);
     } else if (outcome.status === 'ok' && outcome.created + outcome.updated > 0) {
       logger.info('YesPOS sync applied', { event: 'yespos_sync', ...outcome });
+    }
+    if (outcome.status === 'ok' && outcome.skipped > 0) {
+      logger.error('YesPOS products could not be added: SKU or slug taken', {
+        skipped: outcome.skipped,
+      });
     }
     return c.json(outcome);
   });

@@ -102,7 +102,14 @@ export const FailureNotice = forwardRef<HTMLDivElement, FailureNoticeProps>(func
   const wait = failure?.kind === 'rate_limited' ? cooldown : 0;
 
   return (
-    <div ref={ref} tabIndex={-1} className="flex flex-col gap-3 outline-none" aria-live="polite">
+    // Always in the page, or its first message would not be read out; while empty it gives back the
+    // gap of the column it stands in, so the card below lines up with the one beside it.
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className="flex flex-col gap-3 outline-none empty:-mb-3"
+      aria-live="polite"
+    >
       {priceChange === null ? null : (
         <div
           role="alert"

@@ -8,19 +8,23 @@ import {
   type OrderStatus,
 } from '@muniramarket/contracts';
 import { Button, EmptyState, ErrorState, Skeleton, formatUZS } from '@muniramarket/ui';
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatDateTime } from '@/i18n/date';
-import { formatMessage, formatPlural } from '@/i18n/format';
+import { formatMessage } from '@/i18n/format';
 import { ApiRequestError } from '@/lib/api/errors';
 import { getOrder } from '@/lib/api/orders';
 import { localizedName } from '@/lib/catalog';
+import { formatUzPhone, nationalDigits } from '@/lib/profile/phone';
 import { useSession } from '@/lib/session';
 import { CheckIcon } from '../icons';
 import { SignInPrompt } from '../sign-in-prompt';
 import { StatusBadge } from '../status-badge';
-import { CARD, PAGE_TITLE, ROWS, SECTION_TITLE } from '../ui-classes';
+import { CARD, LINK_BUTTON_PRIMARY, PAGE_TITLE, ROWS, SECTION_TITLE } from '../ui-classes';
 import { CancelOrderSheet } from './cancel-order-sheet';
+import { OrderMeta } from './order-meta';
+import { OrderNumber } from './order-number';
 
 type Load =
   | { kind: 'loading' }
@@ -64,6 +68,11 @@ function Fact({ label, value, testId }: { label: string; value: string | null; t
       </dd>
     </div>
   );
+}
+
+/** As the forms show it; anything but a full Uzbek number (an old order) stays as it was stored. */
+function displayPhone(phone: string): string {
+  return /^\+998\d{9}$/.test(phone) ? formatUzPhone(nationalDigits(phone)) : phone;
 }
 
 function LineRow({ line }: { line: OrderLine }) {
@@ -176,7 +185,7 @@ function Timeline({ order }: { order: OrderDetail }) {
             key={`${step.status}-${step.at ?? index}`}
             data-state={step.state}
             aria-current={active ? 'step' : undefined}
-            className="relative flex gap-3 pb-4 last:pb-0"
+            className="relative flex gap-3"
           >
             <span aria-hidden="true" className="flex w-5 shrink-0 flex-col items-center">
               <span
@@ -188,11 +197,13 @@ function Timeline({ order }: { order: OrderDetail }) {
               </span>
               {last ? null : (
                 <span
-                  className={`mt-1 w-0.5 grow rounded-full ${step.state === 'done' ? 'bg-foreground' : 'bg-border'}`}
+                  data-connector
+                  className={`mt-1 mb-0.5 w-0.5 grow rounded-full ${step.state === 'done' ? 'bg-foreground' : 'bg-border'}`}
                 />
               )}
             </span>
-            <div className="min-w-0 pb-0.5">
+            {/* The space to the next step is the text's, so the line beside it spans it too. */}
+            <div className={`min-w-0 ${last ? 'pb-0.5' : 'pb-4.5'}`}>
               <p
                 className={
                   active
@@ -233,6 +244,20 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [cancelledNotice, setCancelledNotice] = useState(false);
+  // Read once: the parameter leaves the URL below, the banner stays for this visit.
+  const [welcome] = useState<'placed' | 'found' | null>(
+    placed ? (found ? 'found' : 'placed') : null,
+  );
+  const loaded = load.kind === 'ready';
+
+  // Said once: a reload, a bookmark or a shared link must not announce the order again.
+  useEffect(() => {
+    if (welcome === null || !loaded) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('placed')) return;
+    url.searchParams.delete('placed');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [welcome, loaded]);
 
   const fetchOrder = useCallback(
     async (options: { quiet: boolean } = { quiet: false }) => {
@@ -260,29 +285,46 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
     void fetchOrder();
   }, [status, fetchOrder]);
 
+  // Without a number yet the page is just "Order" (phones show that word in the header already).
+  const untitled = (content: ReactNode) => (
+    <>
+      <h1 className={`${PAGE_TITLE} max-md:sr-only`}>{dict.pageTitles.order}</h1>
+      {content}
+    </>
+  );
+
   if (status !== 'authenticated') {
-    return status === 'loading' ? (
-      <DetailSkeleton label={dict.orders.detail.loadingLabel} />
-    ) : (
-      <SignInPrompt variant="screen" />
+    return untitled(
+      status === 'loading' ? (
+        <DetailSkeleton label={dict.orders.detail.loadingLabel} />
+      ) : (
+        <SignInPrompt variant="screen" />
+      ),
     );
   }
-  if (load.kind === 'loading') return <DetailSkeleton label={dict.orders.detail.loadingLabel} />;
+  if (load.kind === 'loading') {
+    return untitled(<DetailSkeleton label={dict.orders.detail.loadingLabel} />);
+  }
   if (load.kind === 'not_found') {
-    return (
+    return untitled(
       <EmptyState
         title={dict.orders.detail.notFoundTitle}
         description={dict.orders.detail.notFoundMessage}
-      />
+        action={
+          <Link href={`/${locale}/orders`} className={LINK_BUTTON_PRIMARY}>
+            {dict.nav.orders}
+          </Link>
+        }
+      />,
     );
   }
   if (load.kind === 'failed') {
-    return (
+    return untitled(
       <ErrorState
         title={dict.orders.loadFailed}
         retryLabel={dict.orders.retry}
         onRetry={() => void fetchOrder()}
-      />
+      />,
     );
   }
 
@@ -292,11 +334,11 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {placed ? (
+      {welcome !== null && order.status !== 'CANCELLED' ? (
         <div
           role="status"
           data-testid="placed-banner"
-          data-found={found ? 'true' : undefined}
+          data-found={welcome === 'found' ? 'true' : undefined}
           className={`${CARD} mm-enter flex items-start gap-3`}
         >
           <span
@@ -306,8 +348,12 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
             <CheckIcon width={22} height={22} strokeWidth={2.5} />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="text-lg leading-6 font-bold">{found ? d.foundTitle : d.placedTitle}</p>
-            <p className="text-sm text-muted-foreground">{found ? d.foundHint : d.placedHint}</p>
+            <p className="text-lg leading-6 font-bold">
+              {welcome === 'found' ? d.foundTitle : d.placedTitle}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {welcome === 'found' ? d.foundHint : d.placedHint}
+            </p>
           </div>
         </div>
       ) : null}
@@ -318,22 +364,22 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
       ) : null}
 
       <header className="flex flex-col gap-2">
-        <div className="flex items-start justify-between gap-3">
-          {/* h2: the header holds the page's h1 ("Order"); this is the order's own name. */}
-          <h2 data-user-text data-testid="order-number" className={`min-w-0 ${PAGE_TITLE}`}>
-            {formatMessage(dict.orders.orderNumber, { number: order.number })}
-          </h2>
+        {/* The number needs 16.5rem at this size: a status that leaves it less goes below. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <h1
+            data-user-text
+            data-testid="order-number"
+            className={`min-w-[min(100%,16.5rem)] flex-1 ${PAGE_TITLE}`}
+          >
+            <OrderNumber number={order.number} />
+          </h1>
           <StatusBadge
             status={order.status}
             label={dict.orders.status[order.status]}
             className="mt-1"
           />
         </div>
-        <p className="text-sm text-muted-foreground">
-          <time dateTime={order.created_at}>{formatDateTime(order.created_at)}</time>
-          {' · '}
-          {formatPlural(dict.orders.items, order.item_count, locale)}
-        </p>
+        <OrderMeta createdAt={order.created_at} itemCount={order.item_count} />
       </header>
 
       <div className="grid min-w-0 gap-3 md:grid-cols-2 md:items-start">
@@ -389,7 +435,7 @@ export function OrderDetailView({ id, placed, found = false }: OrderDetailViewPr
           <Section id="order-recipient" title={d.recipientHeading}>
             <dl className="flex flex-col gap-1.5">
               <Fact label={d.name} value={order.recipient_name} />
-              <Fact label={d.phone} value={order.recipient_phone} />
+              <Fact label={d.phone} value={displayPhone(order.recipient_phone)} />
             </dl>
           </Section>
 

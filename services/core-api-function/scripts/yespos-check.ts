@@ -1,5 +1,5 @@
 /**
- * Read-only YesPOS connectivity check. Makes 3 requests (branch list, catalogue, one page of
+ * Read-only YesPOS connectivity check. Makes 3 requests (branch list, catalogue,
  * price/stock), well inside the documented per-minute limits, and prints counts and branch
  * names only — never the API key, prices of individual products or raw upstream errors.
  *
@@ -8,6 +8,7 @@
  */
 import { createYesposClient, YesposError } from '../src/integrations/yespos/client.ts';
 import { readYesposConfig } from '../src/integrations/yespos/config.ts';
+import { isPartialList } from '../src/repositories/yesposSync.ts';
 
 const config = readYesposConfig(process.env);
 if (config === null) {
@@ -26,16 +27,21 @@ try {
   }
 
   const catalog = await client.listCatalog();
-  const products = catalog.reduce((sum, category) => sum + (category.products?.length ?? 0), 0);
-  console.log(`Catalogue: ${String(catalog.length)} categories, ${String(products)} products`);
+  console.log(
+    `Catalogue: ${String(catalog.categories)} categories, ${String(catalog.products.length)} ` +
+      `products, ${String(catalog.unreadable.count)} unreadable`,
+  );
 
-  const info = await client.productsInfo({ page: 1, limit: 100 });
+  // Unpaged, as the sync asks for it.
+  const info = await client.productsInfo();
   const priced = info.items.filter((item) => item.price > 0).length;
   const inStock = info.items.filter((item) => item.stock > 0).length;
   console.log(
-    `Price/stock page 1: ${String(info.items.length)} items, ${String(priced)} priced, ` +
-      `${String(inStock)} in stock, total ${String(info.pagination?.total_items ?? '?')}`,
+    `Price/stock: ${String(info.items.length)} items, ${String(info.unreadable.count)} ` +
+      `unreadable, ${String(priced)} priced, ${String(inStock)} in stock, ` +
+      `total ${String(info.pagination?.total_items ?? '?')}`,
   );
+  if (isPartialList(info)) console.log('  -> only a part of the list: the sync would refuse it');
   console.log('OK');
 } catch (error) {
   if (error instanceof YesposError) {

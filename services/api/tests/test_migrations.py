@@ -377,7 +377,7 @@ async def test_an_already_migrated_schema_on_the_search_path_is_never_touched() 
 
         await upgrade(my_engine)
         assert await _scalar(my_engine, tables_in, schema=mine) == 2
-        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0013"
+        assert await _scalar(my_engine, "SELECT version_num FROM alembic_version") == "0014"
 
         await truncate_app_tables(my_engine)
         assert await _scalar(my_engine, count_other) == 1
@@ -1116,7 +1116,6 @@ async def test_weight_revision_keeps_old_rows_and_refuses_to_lose_grams(
         )
 
     await upgrade(empty_engine, "0013")
-    assert await _model_differences(empty_engine) == []
     assert await _scalar(empty_engine, "SELECT weight_step_g FROM products") is None
     async with empty_engine.connect() as conn:
         with pytest.raises(IntegrityError, match="ck_products_weight_step_is_for_kg"):
@@ -1132,3 +1131,31 @@ async def test_weight_revision_keeps_old_rows_and_refuses_to_lose_grams(
     await downgrade(empty_engine, "0012")
     assert "weight_step_g" not in await _columns(empty_engine, "products")
     assert "weighed" not in await _columns(empty_engine, "order_items")
+
+
+async def test_out_of_stock_hold_revision_is_additive(empty_engine: AsyncEngine) -> None:
+    await upgrade(empty_engine, "0013")
+    insert = (
+        "INSERT INTO products (category_id, sku, slug, name_uz, name_ru, unit, price_uzs, "
+        "stock_quantity) SELECT id, :sku, :sku, 'Olma', 'Яблоко', 'piece', 15000, 4 FROM categories"
+    )
+    async with empty_engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO categories (slug, name_uz, name_ru) VALUES ('mevalar', 'M', 'Ф')")
+        )
+        await conn.execute(text(insert), {"sku": "before"})
+
+    await upgrade(empty_engine, "0014")
+    assert await _model_differences(empty_engine) == []
+    async with empty_engine.begin() as conn:
+        # What the release before this one writes still works.
+        await conn.execute(text(insert), {"sku": "after"})
+    held = "SELECT count(*) FROM products WHERE out_of_stock_hold IS NOT NULL"
+    assert await _scalar(empty_engine, held) == 0
+    async with empty_engine.connect() as conn:
+        with pytest.raises(IntegrityError, match="ck_products_out_of_stock_hold_non_negative"):
+            await conn.execute(text("UPDATE products SET out_of_stock_hold = -1"))
+
+    await downgrade(empty_engine, "0013")
+    assert "out_of_stock_hold" not in await _columns(empty_engine, "products")
+    assert await _scalar(empty_engine, "SELECT count(*) FROM products") == 2

@@ -1,7 +1,7 @@
 """Catalog CSV template, export and import (``admin`` only). Format: ``app/domain/catalog_csv``.
 
-The import body is the raw CSV (``Content-Type: text/csv``), at most 1 MiB (enforced by
-``BodySizeLimitMiddleware`` before this route runs, also for chunked uploads) and 2000 product
+The import body is the raw CSV (``Content-Type: text/csv``), at most 3 MiB (enforced by
+``BodySizeLimitMiddleware`` before this route runs, also for chunked uploads) and 5000 product
 rows. A file with any error writes nothing: the response is ``200`` with ``applied: false`` and
 the row errors, so the admin UI can show them. ``dry_run=true`` never writes. Uploaded contents
 are never logged.
@@ -52,7 +52,7 @@ _CSV_RESPONSE: dict[int | str, dict[str, Any]] = {
 _CSV_BODY: dict[str, Any] = {
     "requestBody": {
         "required": True,
-        "description": "The CSV file itself (UTF-8, at most 1 MiB and 2000 product rows)",
+        "description": "The CSV file itself (UTF-8, at most 3 MiB and 5000 product rows)",
         "content": {"text/csv": {"schema": {"type": "string"}}},
     }
 }
@@ -116,8 +116,9 @@ async def csv_import(
     """Create or update products by SKU from a CSV file, all or nothing.
 
     File-level problems are ``422`` (``csv_invalid_encoding``, ``csv_invalid_header``,
-    ``csv_malformed``, ``csv_too_many_rows``); a body over 1 MiB is ``413``. Row problems are
-    returned in ``errors`` (at most 200) with ``applied: false``.
+    ``csv_malformed``, ``csv_too_many_rows``); a body over 3 MiB is ``413``. Row problems are
+    returned in ``errors`` (at most 200) with ``applied: false``. The price and stock of a
+    product YesPOS manages are ignored; ``managed_by_pos_ignored`` counts the rows it mattered for.
     """
     if not _is_csv(request.headers.get("content-type")):
         raise ApiError(415, "unsupported_media_type", "Send the file as text/csv")

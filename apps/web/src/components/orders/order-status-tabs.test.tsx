@@ -53,4 +53,14 @@ describe('order status tabs', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
     session.status = 'authenticated';
   });
+
+  it('snaps the first segment to the page inset, not to the screen edge', () => {
+    render(
+      <LocaleProvider locale="uz">
+        <OrderStatusTabs active="all" />
+      </LocaleProvider>,
+    );
+    // Same inset as the row's own padding, or the snap scrolls that padding away.
+    expect(screen.getByTestId('order-tabs')).toHaveClass('px-4', 'scroll-px-4', 'sm:scroll-px-0');
+  });
 });

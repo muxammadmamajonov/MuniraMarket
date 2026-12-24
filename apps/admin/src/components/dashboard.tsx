@@ -10,10 +10,11 @@ import { formatCount, formatDate, formatDateTime } from '@/lib/format';
 import { orderHref, ordersHref } from '@/lib/orders';
 import { useApiResource } from '@/lib/use-api-resource';
 import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
+import { OrderThumbs } from './order-thumbs';
 import { StatusBadge } from './status-badge';
+import { Alert } from './ui/alert';
 import { GROUP, PRESS, ROWS, SECTION_TITLE } from './ui/classes';
 import { PageHeader } from './ui/page-header';
-import { ProductPhoto } from './ui/product-photo';
 import { ResourceView } from './ui/resource-view';
 import { Spinner } from './ui/spinner';
 
@@ -153,6 +154,23 @@ function Numbers({ data }: { data: Dashboard }) {
   );
 }
 
+/**
+ * Staff learn of a new order from the Telegram group. When those messages stop arriving, this is the
+ * only place that says so.
+ */
+function StaffAlerts({ alerts }: { alerts: Dashboard['staff_alerts'] }) {
+  const { dict } = useI18n();
+  const copy = dict.dashboard.staffAlerts;
+  if (alerts.connected && alerts.last_failure_at === null) return null;
+  return (
+    <Alert tone="warning" testId="staff-alerts">
+      {!alerts.connected || alerts.last_failure_at === null
+        ? copy.notConnected
+        : formatMessage(copy.failing, { date: formatDateTime(alerts.last_failure_at) })}
+    </Alert>
+  );
+}
+
 /** The latest orders, newest first: photos, number, status, total; each row opens the order. */
 function RecentOrders({ page }: { page: OrderPage }) {
   const { dict, locale } = useI18n();
@@ -171,25 +189,17 @@ function RecentOrders({ page }: { page: OrderPage }) {
               FOCUS,
             )}
           >
-            <span aria-hidden="true" className="flex w-24 shrink-0 -space-x-3">
-              {(order.thumbnails.length === 0 ? [null] : order.thumbnails.slice(0, 3)).map(
-                (thumb, index) => (
-                  <ProductPhoto
-                    key={`${thumb?.product_id ?? 'none'}-${String(index)}`}
-                    src={thumb?.image_url ?? null}
-                    className="w-10 rounded-[10px] ring-2 ring-surface"
-                  />
-                ),
-              )}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-semibold tabular">{order.number}</span>
+            <OrderThumbs thumbnails={order.thumbnails} className="sm:order-1 sm:flex-1" />
+            <span className="flex min-w-0 flex-1 flex-col sm:flex-none">
+              <span className="font-semibold whitespace-nowrap tabular">{order.number}</span>
               <span className="text-[13px] text-muted-foreground tabular">
                 {formatDateTime(order.created_at)}
               </span>
             </span>
-            <StatusBadge status={order.status} />
-            <span className="hidden w-32 shrink-0 text-right font-semibold whitespace-nowrap tabular sm:block">
+            <span className="shrink-0 sm:order-2">
+              <StatusBadge status={order.status} />
+            </span>
+            <span className="hidden w-32 shrink-0 text-right font-semibold whitespace-nowrap tabular sm:order-3 sm:block">
               {formatUZS(order.total_uzs, locale)}
             </span>
           </Link>
@@ -259,7 +269,12 @@ export function DashboardView() {
           </div>
         }
       >
-        {(data) => <Numbers data={data} />}
+        {(data) => (
+          <div className="flex flex-col gap-3">
+            <StaffAlerts alerts={data.staff_alerts} />
+            <Numbers data={data} />
+          </div>
+        )}
       </ResourceView>
 
       <section aria-labelledby="recent-orders-title" className={GROUP}>

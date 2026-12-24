@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { Dictionary } from '@/i18n';
 import { useI18n } from '@/i18n/context';
-import { formatDateTime } from '@/i18n/date';
-import { formatMessage, formatPlural } from '@/i18n/format';
+import { formatMessage } from '@/i18n/format';
 import { ApiRequestError } from '@/lib/api/errors';
 import { listOrders } from '@/lib/api/orders';
 import { localizedName } from '@/lib/catalog';
@@ -19,6 +18,8 @@ import { EmptyPanel } from '../empty-panel';
 import { ProductImage } from '../product-image';
 import { ChevronRightIcon, ReceiptIcon, TruckIcon } from '../icons';
 import { FOCUS_RING, GROUP, LINK_BUTTON_PRIMARY, ROWS } from '../ui-classes';
+import { OrderMeta } from './order-meta';
+import { OrderNumber } from './order-number';
 import { ordersHref } from '@/lib/orders/status-group';
 
 export const ORDERS_PAGE_SIZE = 10;
@@ -38,12 +39,14 @@ function OrdersSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Up to four product photos of the order, overlapping slightly, and `+N` for the rest. */
+/**
+ * Up to four product photos of the order, overlapping slightly. There is no "+N": the API gives the
+ * number of pieces (`item_count`), not of different products, and the line above already says it.
+ */
 export function OrderThumbnails({ order }: { order: OrderSummary }) {
-  const { dict, locale } = useI18n();
+  const { locale } = useI18n();
   const thumbs = order.thumbnails;
   if (thumbs.length === 0) return null;
-  const extra = order.item_count - thumbs.length;
   return (
     <span aria-hidden="true" data-testid="order-thumbnails" className="flex items-center">
       {thumbs.map((thumb, index) => (
@@ -61,11 +64,6 @@ export function OrderThumbnails({ order }: { order: OrderSummary }) {
           />
         </span>
       ))}
-      {extra > 0 ? (
-        <span className="-ml-2 flex size-11 items-center justify-center rounded-[12px] bg-surface-muted text-[13px] font-semibold text-muted-foreground ring-2 ring-surface tabular-nums">
-          {formatMessage(dict.orderTabs.moreItems, { count: extra })}
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -80,18 +78,15 @@ function OrderCard({ order }: { order: OrderSummary }) {
         className={`-mx-4 flex min-h-11 items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-muted active:bg-surface-muted ${FOCUS_RING} focus-visible:-outline-offset-2`}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <span className="flex min-w-0 items-start justify-between gap-3">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span data-user-text className="min-w-0 font-semibold">
-                {formatMessage(dict.orders.orderNumber, { number: order.number })}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {/* 9.75rem holds "№ 261224-DFB5DY": a status that leaves it less goes below. */}
+            <span className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <span data-user-text className="min-w-[min(100%,9.75rem)] flex-1 font-semibold">
+                <OrderNumber number={order.number} />
               </span>
-              <span className="min-w-0 text-sm text-muted-foreground">
-                <time dateTime={order.created_at}>{formatDateTime(order.created_at)}</time>
-                {' · '}
-                {formatPlural(dict.orders.items, order.item_count, locale)}
-              </span>
+              <StatusBadge status={order.status} label={dict.orders.status[order.status]} />
             </span>
-            <StatusBadge status={order.status} label={dict.orders.status[order.status]} />
+            <OrderMeta createdAt={order.created_at} itemCount={order.item_count} />
           </span>
           <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <OrderThumbnails order={order} />

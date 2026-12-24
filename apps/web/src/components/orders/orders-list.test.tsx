@@ -66,7 +66,12 @@ describe('OrdersList', () => {
     expect(cards).toHaveLength(2);
     expect(session.apiFetch).toHaveBeenCalledWith('/orders?page=1&page_size=10', { method: 'GET' });
 
-    expect(within(cards[0] as HTMLElement).getByText('Buyurtma № MM-000123')).toBeInTheDocument();
+    expect(cards[0]).toHaveTextContent('Buyurtma № MM-000123');
+    // The number and its sign stay together, and so does each half of "date · count".
+    expect(within(cards[0] as HTMLElement).getByText('№ MM-000123')).toHaveClass('inline-block');
+    expect(within(cards[0] as HTMLElement).getByText('4 ta mahsulot')).toHaveClass(
+      'whitespace-nowrap',
+    );
     expect(within(cards[0] as HTMLElement).getByText('Yangi')).toBeInTheDocument();
     expect(cards[0]).toHaveTextContent('01.11.2026 02:30');
     expect(cards[0]).toHaveTextContent('4 ta mahsulot');
@@ -211,7 +216,7 @@ describe('OrdersList', () => {
     const card = await screen.findByTestId('order-card');
     const number = card.querySelector('[data-user-text]');
     expect(number?.textContent).toContain('9'.repeat(40));
-    expect(number?.className).toContain('min-w-0');
+    expect(number?.className).toContain('min-w-[min(100%,');
     const badge = card.querySelector('[data-status]');
     expect(badge?.className).toContain('shrink-0');
     expect(badge?.className).toContain('whitespace-nowrap');
@@ -254,7 +259,7 @@ describe('OrdersList', () => {
     );
   });
 
-  it('shows up to four product photos and +N for the rest', async () => {
+  it('shows up to four product photos, without guessing how many products are left out', async () => {
     const thumb = (n: number) => ({
       product_id: `p${String(n)}`,
       name_uz: `Mahsulot ${String(n)}`,
@@ -269,7 +274,8 @@ describe('OrdersList', () => {
     const thumbs = await screen.findByTestId('order-thumbnails');
     expect(thumbs).toHaveAttribute('aria-hidden', 'true');
     expect(thumbs.querySelectorAll('img')).toHaveLength(3);
-    expect(thumbs).toHaveTextContent('+3');
+    // `item_count` counts pieces (7 here may be four products), so it says nothing about the rest.
+    expect(thumbs).not.toHaveTextContent('+');
   });
 
   it.each([

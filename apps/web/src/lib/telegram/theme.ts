@@ -38,22 +38,32 @@ export function applyTelegramTheme(params: TelegramThemeParams, root: HTMLElemen
   };
 }
 
-/** Mirrors the Telegram theme (and its changes) onto the design tokens inside the Mini App. */
+/**
+ * Mirrors the Telegram theme (and its changes) onto the page inside the Mini App: light or dark as
+ * `<html data-theme>`, so every token follows the chat even when the phone's own setting differs,
+ * and the client's colours on top of that.
+ */
 export function useTelegramTheme(): void {
   const telegram = useTelegram();
   const webApp = telegram.kind === 'telegram' ? telegram.webApp : null;
 
   useEffect(() => {
     if (webApp === null) return undefined;
-    let undo = applyTelegramTheme(webApp.themeParams, document.documentElement);
+    const root = document.documentElement;
+    const apply = () => {
+      root.dataset.theme = webApp.colorScheme === 'dark' ? 'dark' : 'light';
+      return applyTelegramTheme(webApp.themeParams, root);
+    };
+    let undo = apply();
     const onThemeChanged = () => {
       undo();
-      undo = applyTelegramTheme(webApp.themeParams, document.documentElement);
+      undo = apply();
     };
     webApp.onEvent('themeChanged', onThemeChanged);
     return () => {
       webApp.offEvent('themeChanged', onThemeChanged);
       undo();
+      delete root.dataset.theme;
     };
   }, [webApp]);
 }

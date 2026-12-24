@@ -8,6 +8,15 @@ from pydantic import BaseModel
 from app.repositories.dashboard import DashboardRecord
 
 
+class StaffAlerts(BaseModel):
+    """Whether new orders reach the staff's Telegram group (ADR 0015)."""
+
+    # A group is connected (``/connect_orders``).
+    connected: bool
+    # When the latest order alert was given up on; null while the latest one arrived.
+    last_failure_at: dt.datetime | None
+
+
 class Dashboard(BaseModel):
     date: dt.date
     timezone: Literal["Asia/Tashkent"] = "Asia/Tashkent"
@@ -21,6 +30,7 @@ class Dashboard(BaseModel):
     average_order_value_uzs: int
     # Cancellations recorded today (of orders placed on any day).
     cancelled_today: int
+    staff_alerts: StaffAlerts
 
     @classmethod
     def from_record(cls, record: DashboardRecord) -> Self:
@@ -31,4 +41,8 @@ class Dashboard(BaseModel):
             gmv_today_uzs=record.gmv_today_uzs,
             average_order_value_uzs=record.average_order_value_uzs,
             cancelled_today=record.cancelled_today,
+            staff_alerts=StaffAlerts(
+                connected=record.staff_chat_connected,
+                last_failure_at=record.staff_alert_failed_at,
+            ),
         )

@@ -13,9 +13,9 @@ decrement tracked stock, snapshot the lines, write the status history and the no
 rows, and empty the cart. Delivery is on demand by a Yandex Go courier whom the customer pays, so
 there is no delivery fee, zone or slot to check.
 
-Stock changes go through Core ``update(Product)``, which applies the model's
-``onupdate=func.now()`` to ``products.updated_at``: a catalog CSV exported before an order (or a
-restock) is then refused as ``stale_row`` instead of writing the old stock back.
+Stock changes bump ``products.updated_at`` (``_stock_updated_at``): a catalog CSV exported before an
+order (or a restock) is then refused as ``stale_row`` instead of writing the old stock back. Not for
+YesPOS-linked goods, whose stock staff do not edit.
 
 Cancelling (by the customer, or an operator) returns tracked stock, and
 writes an ``order.status_change`` audit row (no reason text, no recipient data); so does every
@@ -24,7 +24,8 @@ transaction back.
 
 Shortage at picking (ADR 0018): staff lower one line (``adjust_item``) under the order lock, then
 the product lock. The difference goes back to stock, or the product's stock is set to 0 when the
-goods physically ran out; the totals are recomputed, the change is logged
+goods physically ran out (and a YesPOS-linked product is held there, ``out_of_stock_hold``, until a
+delivery reaches YesPOS); the totals are recomputed, the change is logged
 (``order_item_adjustments``, audit) and the customer and the staff group are told through the
 outbox. An order whose every line reached 0 is cancelled through the normal cancel path.
 """
@@ -338,6 +339,12 @@ def _message_unit(unit: Unit, weighed: bool) -> str:
     return Unit.G.value if weighed else unit.value
 
 
+def _stock_updated_at() -> ColumnElement[datetime]:
+    """``products.updated_at`` after a stock change. It tells an admin's open form or exported file
+    that a field staff edit has changed; the stock of YesPOS-linked goods is not one."""
+    return case((Product.yespos_id.is_(None), func.now()), else_=Product.updated_at)
+
+
 def _in_product_measure(quantity: int, weighed: bool) -> ColumnElement[int]:
     """``quantity`` of an order line in the measure the product is sold in now: a line keeps the
     measure it was ordered in, and an admin may since have switched the product (ADR 0020)."""
@@ -450,7 +457,10 @@ class SqlAlchemyOrderRepository:
                         await self._session.execute(
                             update(Product)
                             .where(Product.id == line.product.id)
-                            .values(stock_quantity=Product.stock_quantity - line.quantity)
+                            .values(
+                                stock_quantity=Product.stock_quantity - line.quantity,
+                                updated_at=_stock_updated_at(),
+                            )
                         )
                 await self._session.execute(delete(CartItem).where(CartItem.cart_id == cart_id))
                 await self._session.execute(
@@ -708,31 +718,59 @@ class SqlAlchemyOrderRepository:
             return
         if mark_out_of_stock:
             # The goods physically ran out: nothing goes back, the shelf is empty.
+            # YesPOS still counts them, so for its goods that figure is remembered: only more than
+            # it means a delivery. Marking twice keeps the higher one.
             before = (
                 await self._session.execute(
-                    select(Product.stock_quantity).where(Product.id == item.product_id)
+                    select(
+                        Product.stock_quantity,
+                        Product.out_of_stock_hold,
+                        case(
+                            (
+                                Product.yespos_id.is_not(None),
+                                func.greatest(
+                                    func.coalesce(Product.out_of_stock_hold, 0),
+                                    func.coalesce(Product.yespos_stock, 0),
+                                ),
+                            )
+                        ).label("hold"),
+                    ).where(Product.id == item.product_id)
                 )
-            ).scalar_one_or_none()
+            ).one()
             await self._session.execute(
-                update(Product).where(Product.id == item.product_id).values(stock_quantity=0)
+                update(Product)
+                .where(Product.id == item.product_id)
+                .values(
+                    stock_quantity=0,
+                    out_of_stock_hold=before.hold,
+                    updated_at=_stock_updated_at(),
+                )
             )
+            changes: dict[str, tuple[Any, Any]] = {"stock_quantity": (before.stock_quantity, 0)}
+            if before.hold != before.out_of_stock_hold:
+                changes["out_of_stock_hold"] = (before.out_of_stock_hold, before.hold)
             record_audit(
                 self._session,
                 AuditActor(user_id=actor.user_id, role=actor.role),
                 action="product.update",
                 entity_type=AuditEntity.PRODUCT,
                 entity_id=item.product_id,
-                changes={"stock_quantity": (before, 0)},
+                changes=changes,
                 extra={"source": "order_adjustment", "sku": item.sku, "order_number": order.number},
             )
         elif item.stock_decremented:
             # Only what this order actually took goes back (as when cancelling).
             await self._session.execute(
                 update(Product)
-                .where(Product.id == item.product_id, Product.stock_quantity.is_not(None))
+                .where(
+                    Product.id == item.product_id,
+                    Product.stock_quantity.is_not(None),
+                    Product.out_of_stock_hold.is_(None),
+                )
                 .values(
                     stock_quantity=Product.stock_quantity
-                    + _in_product_measure(difference, item.weighed)
+                    + _in_product_measure(difference, item.weighed),
+                    updated_at=_stock_updated_at(),
                 )
             )
 
@@ -949,9 +987,15 @@ class SqlAlchemyOrderRepository:
         for (product_id, weighed), quantity in sorted(quantities.items()):
             await self._session.execute(
                 update(Product)
-                .where(Product.id == product_id, Product.stock_quantity.is_not(None))
+                .where(
+                    Product.id == product_id,
+                    Product.stock_quantity.is_not(None),
+                    # Never lifts a product staff marked out of stock.
+                    Product.out_of_stock_hold.is_(None),
+                )
                 .values(
-                    stock_quantity=Product.stock_quantity + _in_product_measure(quantity, weighed)
+                    stock_quantity=Product.stock_quantity + _in_product_measure(quantity, weighed),
+                    updated_at=_stock_updated_at(),
                 )
             )
 

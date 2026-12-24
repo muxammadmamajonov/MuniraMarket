@@ -11,8 +11,9 @@
  * as the quote; refuse unless the cart is clean and the total equals what the customer was shown
  * (delivery is on demand by a Yandex Go courier the customer pays, so there is no zone, fee,
  * minimum, opening hours or slot to check); then decrement tracked stock (bumping
- * `products.updated_at` like the ORM's `onupdate`), snapshot the address and the lines, write the
- * status history and the notification outbox rows, and empty the cart.
+ * `products.updated_at`, except for YesPOS-linked goods, whose stock staff do not edit), snapshot
+ * the address and the lines, write the status history and the notification outbox rows, and empty
+ * the cart.
  *
  * Cancelling (by the customer, or an operator) returns tracked stock and writes an
  * `order.status_change` audit row (no reason text, no recipient data); so does every other status
@@ -20,7 +21,8 @@
  *
  * Shortage at picking (ADR 0018): staff lower one line (`adjustItem`) under the order lock, then
  * the product lock. The difference goes back to stock, or the product's stock is set to 0 when the
- * goods physically ran out; the totals are recomputed, the change is logged
+ * goods physically ran out (and a YesPOS-linked product is held there, `out_of_stock_hold`, until
+ * a delivery reaches YesPOS); the totals are recomputed, the change is logged
  * (`order_item_adjustments`, audit) and the customer and the staff group are told through the
  * outbox. An order whose every line reached 0 is cancelled through the normal cancel path.
  */
@@ -85,6 +87,12 @@ export const NUMBER_CONSTRAINT = 'uq_orders_number';
 /** Crockford-style alphabet without look-alikes (0/O, 1/I/L, U). */
 export const NUMBER_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 const NUMBER_ATTEMPTS = 5;
+/**
+ * `SET` clause for a stock change of product alias `p`. `updated_at` tells an admin's open form or
+ * exported file that a field staff edit has changed; the stock of YesPOS-linked goods is not one.
+ */
+const STOCK_UPDATED_AT =
+  'updated_at = CASE WHEN p.yespos_id IS NULL THEN now() ELSE p.updated_at END';
 
 export const PAYMENT_METHODS = ['cash_on_delivery', 'card_on_delivery'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -350,8 +358,8 @@ async function createOrderTx(
   for (const line of cart.lines) {
     if (line.product.stock_quantity !== null) {
       await client.query(
-        `UPDATE products SET stock_quantity = stock_quantity - $2, updated_at = now()
-          WHERE id = $1`,
+        `UPDATE products p SET stock_quantity = p.stock_quantity - $2, ${STOCK_UPDATED_AT}
+          WHERE p.id = $1`,
         [line.product.id, line.quantity],
       );
     }
@@ -614,18 +622,29 @@ async function releaseStock(
 ): Promise<void> {
   if (markOutOfStock) {
     // The goods physically ran out: nothing goes back, the shelf is empty.
-    const before = await db.query<{ stock_quantity: number | null }>(
-      'SELECT stock_quantity FROM products WHERE id = $1',
+    // YesPOS still counts them, so for its goods that figure is remembered: only more than it
+    // means a delivery. Marking twice keeps the higher one.
+    const { rows } = await db.query<Record<'stock_from' | 'hold_from' | 'hold_to', number | null>>(
+      `UPDATE products p
+          SET stock_quantity = 0,
+              out_of_stock_hold = CASE WHEN p.yespos_id IS NOT NULL THEN
+                GREATEST(COALESCE(p.out_of_stock_hold, 0), COALESCE(p.yespos_stock, 0)) END,
+              ${STOCK_UPDATED_AT}
+         FROM products b
+        WHERE p.id = $1 AND b.id = p.id
+        RETURNING b.stock_quantity AS stock_from, b.out_of_stock_hold AS hold_from,
+                  p.out_of_stock_hold AS hold_to`,
       [line.product_id],
     );
-    await db.query('UPDATE products SET stock_quantity = 0, updated_at = now() WHERE id = $1', [
-      line.product_id,
-    ]);
+    const { stock_from = null, hold_from = null, hold_to = null } = rows[0] ?? {};
     await recordAudit(db, actor, {
       action: 'product.update',
       entityType: AuditEntity.PRODUCT,
       entityId: line.product_id,
-      changes: { stock_quantity: [before.rows[0]?.stock_quantity ?? null, 0] },
+      changes: {
+        stock_quantity: [stock_from, 0],
+        ...(hold_from === hold_to ? {} : { out_of_stock_hold: [hold_from, hold_to] }),
+      },
       extra: { source: 'order_adjustment', sku: line.sku, order_number: order.number },
     });
   } else if (line.stock_decremented) {
@@ -876,8 +895,9 @@ async function restock(db: Queryable, orderId: string): Promise<void> {
  * most what YesPOS last reported (`yespos_stock`) less what open orders still hold: the other
  * orders, plus `kept` units of this one. When YesPOS had fewer units than the orders reserved,
  * the sync stored 0, and a plain `+ units` would make goods sellable that the shop does not have.
- * Returning never lowers the stock. `units` and `kept` are in the order line's measure
- * (`weighed`: grams), converted when the product has since changed how it is sold.
+ * Returning never lowers the stock, and never lifts a product staff marked out of stock. `units`
+ * and `kept` are in the order line's measure (`weighed`: grams), converted when the product has
+ * since changed how it is sold.
  */
 async function returnStock(
   db: Queryable,
@@ -900,8 +920,8 @@ async function returnStock(
                           WHERE i.product_id = p.id AND o.id <> $3::uuid
                             AND o.status NOT IN ('DELIVERED', 'CANCELLED')), 0)))
             END,
-            updated_at = now()
-      WHERE p.id = $1 AND p.stock_quantity IS NOT NULL`,
+            ${STOCK_UPDATED_AT}
+      WHERE p.id = $1 AND p.stock_quantity IS NOT NULL AND p.out_of_stock_hold IS NULL`,
     [productId, units, orderId, kept, weighed],
   );
 }

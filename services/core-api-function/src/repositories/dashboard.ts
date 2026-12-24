@@ -5,6 +5,7 @@
 
 import type { Database } from '../db.ts';
 import { tashkentDate, tashkentInstant } from '../domain/tashkentTime.ts';
+import { isoSql } from '../http/serialize.ts';
 
 export interface DashboardRecord {
   day: string;
@@ -13,6 +14,13 @@ export interface DashboardRecord {
   gmv_today_uzs: number;
   average_order_value_uzs: number;
   cancelled_today: number;
+  /** A staff group is connected (ADR 0015). */
+  staff_chat_connected: boolean;
+  /**
+   * When the latest finished order alert was given up on, unless a group was connected since;
+   * `null` when it arrived.
+   */
+  staff_alert_failed_at: string | null;
 }
 
 /** The local date of `nowEpochSeconds` and its `[start, end)` instants (epoch seconds). */
@@ -35,7 +43,8 @@ export class DashboardRepository {
    * - `gmv_today_uzs` / AOV: today's orders that are not cancelled; the average is rounded half
    *   up (`round` on numeric) and 0 without such orders;
    * - `new_orders`: every order currently `NEW`, whenever it was placed;
-   * - `cancelled_today`: cancellations recorded today (whenever the order was placed).
+   * - `cancelled_today`: cancellations recorded today (whenever the order was placed);
+   * - `staff_*`: the staff group and how the latest finished order alert ended.
    */
   async summary(nowEpochSeconds: number): Promise<DashboardRecord> {
     const [day, start, end] = tashkentDayBounds(nowEpochSeconds);
@@ -57,7 +66,15 @@ export class DashboardRepository {
                        AND o.status <> 'CANCELLED'), 0)), 0) AS BIGINT) AS average_order_value_uzs,
          (SELECT count(*) FROM order_status_history h, bounds b
            WHERE h.to_status = 'CANCELLED' AND h.created_at >= b.start_at
-             AND h.created_at < b.end_at) AS cancelled_today`,
+             AND h.created_at < b.end_at) AS cancelled_today,
+         EXISTS (SELECT 1 FROM staff_notification_chat) AS staff_chat_connected,
+         (SELECT ${isoSql('a.processed_at')}
+            FROM (SELECT processed_at, outcome FROM notification_outbox
+                   WHERE event_type = 'order.staff_alert' AND processed_at IS NOT NULL
+                   ORDER BY created_at DESC, id DESC LIMIT 1) a
+           WHERE a.outcome <> 'delivered'
+             AND a.processed_at > COALESCE((SELECT connected_at FROM staff_notification_chat),
+                                           '-infinity')) AS staff_alert_failed_at`,
       [start, end],
     );
     const row = rows[0] as Omit<DashboardRecord, 'day'>;

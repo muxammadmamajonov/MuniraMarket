@@ -15,6 +15,8 @@ export const ACTION_WIDTH = 84;
 const DRAG_SLOP = 8;
 /** px/ms: a quick flick opens or closes regardless of how far it travelled. */
 const FLICK_VELOCITY = 0.11;
+/** How long the row takes to settle (the `duration-[240ms]` of the row below). */
+const SETTLE_MS = 240;
 
 export interface SwipeAction {
   /** Short visible label under the icon. */
@@ -78,6 +80,7 @@ export function SwipeActions({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const frontRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const width = ACTION_WIDTH * actions.length;
   const drag = useRef<{
     id: number;
@@ -97,6 +100,13 @@ export function SwipeActions({
     if (front === null) return;
     front.style.transition = animate ? '' : 'none';
     front.style.transform = offset === 0 ? '' : `translateX(${String(offset)}px)`;
+    // The actions are painted only while the row is off its place: at rest their colour would show
+    // as a thin line along the list's rounded corners. Closing hides them once the row is back.
+    const actionsLayer = actionsRef.current;
+    if (actionsLayer === null) return;
+    actionsLayer.style.transition =
+      offset === 0 && animate ? `opacity 0s linear ${String(SETTLE_MS)}ms` : 'none';
+    actionsLayer.style.opacity = offset === 0 ? '' : '1';
   }, []);
 
   useEffect(() => {
@@ -195,7 +205,11 @@ export function SwipeActions({
         {children}
       </div>
       {/* After the row in DOM (and tab) order, painted behind it. */}
-      <div className="absolute inset-y-0 right-0 -z-10 flex">
+      <div
+        ref={actionsRef}
+        data-testid="swipe-actions"
+        className="absolute inset-y-0 right-0 -z-10 flex opacity-0"
+      >
         {actions.map((action) => (
           <button
             key={action.label}

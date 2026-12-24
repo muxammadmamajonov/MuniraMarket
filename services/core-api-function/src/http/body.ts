@@ -17,7 +17,7 @@ export const BODY_LIMITS: Readonly<Record<string, number>> = {
   [`${API_PREFIX}/auth/telegram/init-data`]: 8 * 1024,
   [`${API_PREFIX}/auth/telegram/oidc/start`]: 2 * 1024,
   // Catalog CSV import (admin only): the one route allowed a body above the default.
-  [`${API_PREFIX}/admin/catalog/csv/import`]: 1024 * 1024,
+  [`${API_PREFIX}/admin/catalog/csv/import`]: 3 * 1024 * 1024,
 };
 
 export function bodyLimitFor(path: string): number {

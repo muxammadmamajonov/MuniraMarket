@@ -7,6 +7,7 @@ import type {
 } from '@muniramarket/contracts';
 import { PRODUCT_UNITS } from '@muniramarket/contracts';
 import type { Locale } from '@/i18n/locale';
+import type { AuditField } from '@/i18n/dictionaries/sections/audit';
 import type { FieldKey } from '@/i18n/dictionaries/sections/shared';
 import { parseIntegerField } from './numbers';
 import { SKU_PATTERN, SLUG_PATTERN } from './slug';
@@ -182,7 +183,9 @@ export const WEIGHT_STEPS = [50, 100, 200, 250, 500, 1000] as const;
 /**
  * The form after the unit or the weight step changed. Only goods priced per kg can be sold by
  * weight; switching to or from it turns the stock figures from kilograms into grams or back, so the
- * admin sees the same amount of goods in the new measure (the API converts what is not sent).
+ * admin sees the same amount of goods in the new measure (the API converts what is not sent). An
+ * amount above the limit in grams is converted too and then refused by `validateProductForm`:
+ * left alone, 1500 kg would silently become 1500 g.
  */
 export function withSale(
   values: ProductFormValues,
@@ -194,7 +197,7 @@ export function withSale(
   const is = next.weight_step !== '';
   if (was === is) return next;
   const convert = (text: string): string => {
-    const amount = parseIntegerField(text, { min: 0, max: is ? MAX_STOCK / 1000 : MAX_STOCK });
+    const amount = parseIntegerField(text, { min: 0, max: is ? MAX_STOCK : MAX_STOCK * 1000 });
     if (typeof amount !== 'number') return text;
     return String(is ? amount * 1000 : Math.floor(amount / 1000));
   };
@@ -203,8 +206,15 @@ export function withSale(
 
 const singleLine = (value: string) => !/[\n\r\t\u0000-\u001f\u007f-\u009f]/.test(value);
 
-/** Client-side check of the same rules the API enforces; the API's 422 is still mapped per field. */
-export function validateProductForm(values: ProductFormValues): FormProblems {
+/**
+ * Client-side check of the same rules the API enforces; the API's 422 is still mapped per field.
+ * `original` is the product being edited: its SKU may come from the till and break the rule for new
+ * ones, and the till's own price and stock are not the admin's to correct.
+ */
+export function validateProductForm(
+  values: ProductFormValues,
+  original: AdminProduct | null = null,
+): FormProblems {
   const problems: FormProblems = {};
   const name = (key: 'name_uz' | 'name_ru') => {
     const text = values[key].trim();
@@ -217,7 +227,8 @@ export function validateProductForm(values: ProductFormValues): FormProblems {
   if (nameEn.length > 255 || !singleLine(nameEn)) problems.name_en = 'invalid';
 
   if (values.sku.trim() === '') problems.sku = 'required';
-  else if (!SKU_PATTERN.test(values.sku.trim())) problems.sku = 'invalid';
+  else if (values.sku !== original?.sku && !SKU_PATTERN.test(values.sku.trim()))
+    problems.sku = 'invalid';
 
   if (values.slug.trim() === '') problems.slug = 'required';
   else if (!SLUG_PATTERN.test(values.slug.trim()) || values.slug.trim().length > 128) {
@@ -253,6 +264,10 @@ export function validateProductForm(values: ProductFormValues): FormProblems {
   for (const key of ['description_uz', 'description_ru'] as const) {
     if (values[key].length > 5000) problems[key] = 'invalid';
   }
+  if (original?.managed_by_pos === true) {
+    delete problems.price_uzs;
+    delete problems.stock_quantity;
+  }
   return problems;
 }
 
@@ -287,7 +302,8 @@ export function buildCreateRequest(values: ProductFormValues): ProductCreateRequ
 
 /**
  * The body of `PATCH /admin/products/{id}`: only the fields that differ from the loaded product,
- * because the API changes exactly the fields it receives (and an empty body is an error).
+ * because the API changes exactly the fields it receives (and an empty body is an error). The till
+ * owns the price and stock of a managed product, so those are never sent for one.
  */
 export function buildUpdateRequest(
   values: ProductFormValues,
@@ -297,6 +313,8 @@ export function buildUpdateRequest(
   const changes: ProductUpdateRequest = {};
   const keys = Object.keys(next) as Array<keyof ProductCreateRequest>;
   for (const key of keys) {
+    if (original.managed_by_pos && (key === 'price_uzs' || key === 'stock_quantity')) continue;
+    if (key === 'sku' && values.sku === original.sku) continue;
     const current = next[key] as unknown;
     const before = (original as unknown as Record<string, unknown>)[key];
     const normalizedBefore =
@@ -304,4 +322,62 @@ export function buildUpdateRequest(
     if (current !== normalizedBefore) (changes as Record<string, unknown>)[key] = current;
   }
   return changes;
+}
+
+/** The API's name of each form field, to name it in the UI (`dict.audit.fields`). */
+const API_FIELD: Record<keyof ProductFormValues, AuditField> = {
+  sku: 'sku',
+  slug: 'slug',
+  name_uz: 'name_uz',
+  name_ru: 'name_ru',
+  name_en: 'name_en',
+  description_uz: 'description_uz',
+  description_ru: 'description_ru',
+  category_id: 'category_id',
+  unit: 'unit',
+  weight_step: 'weight_step_g',
+  price: 'price_uzs',
+  old_price: 'old_price_uzs',
+  stock: 'stock_quantity',
+  safety: 'safety_stock',
+  sort_order: 'sort_order',
+  image_url: 'image_url',
+  is_active: 'is_active',
+};
+
+/**
+ * Carries what the admin typed (`mine`, on top of `before`) over to a newer version of the product:
+ * their changes stay, everything else takes the new values. `overlapping` names the fields both
+ * sides changed to different values; saving would overwrite somebody's work there, so the admin
+ * has to look first. Amounts are compared in one measure (pieces or grams).
+ */
+export function rebaseProductForm(
+  mine: ProductFormValues,
+  before: AdminProduct,
+  fresh: AdminProduct,
+): { values: ProductFormValues; overlapping: AuditField[] } {
+  const base = productToForm(before);
+  const theirs = productToForm(fresh);
+  const sale = {
+    unit: mine.unit === base.unit ? theirs.unit : mine.unit,
+    weight_step: mine.weight_step === base.weight_step ? theirs.weight_step : mine.weight_step,
+  };
+  const mineNow = withSale(mine, sale);
+  const baseNow = withSale(base, sale);
+  const theirsNow = withSale(theirs, sale);
+
+  const values: ProductFormValues = { ...theirsNow };
+  const overlapping: AuditField[] = [];
+  for (const key of Object.keys(API_FIELD) as Array<keyof ProductFormValues>) {
+    if (fresh.managed_by_pos && (key === 'price' || key === 'stock')) continue;
+    // The measure itself was settled above; the rest is compared after the conversion.
+    const measure = key === 'unit' || key === 'weight_step';
+    const [m, b, t] = measure
+      ? [mine[key], base[key], theirs[key]]
+      : [mineNow[key], baseNow[key], theirsNow[key]];
+    if (m === b) continue;
+    if (!measure) Object.assign(values, { [key]: m });
+    if (t !== b && t !== m) overlapping.push(API_FIELD[key]);
+  }
+  return { values, overlapping };
 }

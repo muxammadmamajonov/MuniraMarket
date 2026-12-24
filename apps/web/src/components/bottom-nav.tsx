@@ -81,7 +81,7 @@ export function BottomNav() {
                 key={count}
                 data-testid="bottom-nav-cart-count"
                 aria-hidden="true"
-                className="mm-pop absolute -top-1.5 left-3.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold whitespace-nowrap text-primary-foreground tabular-nums ring-2 ring-background"
+                className="mm-pop absolute -top-0.5 left-5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold whitespace-nowrap text-primary-foreground tabular-nums ring-2 ring-background"
               >
                 {badge}
               </span>

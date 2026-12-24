@@ -26,7 +26,8 @@ import { buildSignedInitData, type FakeTelegramUser } from './telegram-init-data
  * a cart. Phone and address are obviously fake demo data.
  */
 
-const ORDER_URL = /\/uz\/orders\/[0-9a-f-]{36}\?placed=1$/;
+// `?placed=1` leaves the URL as soon as the page has shown its banner.
+const ORDER_URL = /\/uz\/orders\/[0-9a-f-]{36}(\?placed=1)?$/;
 
 function user(id: number, username: string): FakeTelegramUser {
   return { id, first_name: 'Checkout', last_name: 'Tester', username, language_code: 'uz' };

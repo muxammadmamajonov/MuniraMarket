@@ -83,4 +83,21 @@ describe('DashboardView', () => {
     expect(screen.getByRole('link', { name: /Barchasi/ })).toHaveAttribute('href', '/uz/orders');
     expect(api.to('/api/v1/admin/orders?page=1&page_size=6')).toHaveLength(1);
   });
+
+  it.each([
+    [{ connected: true, last_failure_at: null }, null],
+    [{ connected: false, last_failure_at: null }, /Группа сотрудников не подключена/],
+    [
+      { connected: true, last_failure_at: '2026-10-31T09:05:00Z' },
+      /сообщение в группу сотрудников не дошло \(31\.10\.2026 14:05\)/,
+    ],
+  ])('warns when staff alerts do not arrive (%j)', async (staff_alerts, warning) => {
+    installFakeApi(sessionHandler('operator'), recentOrders(), (call) =>
+      call.path === '/api/v1/admin/dashboard' ? json(dashboard({ staff_alerts })) : undefined,
+    );
+    renderAdmin(<DashboardView />);
+    await screen.findByTestId('stat-orders-today');
+    if (warning === null) expect(screen.queryByTestId('staff-alerts')).not.toBeInTheDocument();
+    else expect(screen.getByTestId('staff-alerts')).toHaveTextContent(warning);
+  });
 });

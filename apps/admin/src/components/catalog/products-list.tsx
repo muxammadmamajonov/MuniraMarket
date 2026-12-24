@@ -214,72 +214,74 @@ export function ProductsList() {
       </FilterSheet>
 
       <ResourceView resource={products} loadingLabel={copy.loading}>
-        {(data) =>
-          data.items.length === 0 ? (
-            <EmptyState
-              title={filtered ? copy.emptyFiltered : copy.empty}
-              {...(filtered
-                ? {
-                    action: (
+        {(data) => (
+          <div className="flex flex-col gap-4">
+            {data.items.length === 0 ? (
+              <EmptyState
+                title={filtered ? copy.emptyFiltered : copy.empty}
+                {...(filtered
+                  ? {
+                      action: (
+                        <Link
+                          href={hrefWith({ q: null, status: null, category_id: null })}
+                          className="font-medium underline underline-offset-2"
+                        >
+                          {dict.common.resetFilters}
+                        </Link>
+                      ),
+                    }
+                  : {})}
+              />
+            ) : (
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground tabular">
+                  {formatMessage(dict.common.total, { count: formatCount(data.total) })}
+                </p>
+                <DataTable
+                  caption={copy.table}
+                  columns={columns}
+                  rows={data.items}
+                  rowKey={(product) => product.id}
+                  mobileRow={(product) => {
+                    const state = productState(product);
+                    return (
                       <Link
-                        href={hrefWith({ q: null, status: null, category_id: null })}
-                        className="font-medium underline underline-offset-2"
+                        href={productHref(locale, product.id)}
+                        data-testid="product-row-link"
+                        className={ROW_LINK}
                       >
-                        {dict.common.resetFilters}
+                        <ProductPhoto src={product.image_url} className="w-14" />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 leading-5 font-semibold">
+                            {localName(product, locale)}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+                            {names.get(product.category_id) ?? dict.common.noValue} ·{' '}
+                            {copy.columns.stock}:{' '}
+                            {product.stock_quantity === null
+                              ? copy.stockUntracked
+                              : stockText(product, locale)}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="font-semibold whitespace-nowrap tabular">
+                            {formatUZS(product.price_uzs, locale)}
+                          </span>
+                          {state === 'active' ? null : <ProductStatusBadge state={state} />}
+                        </span>
                       </Link>
-                    ),
-                  }
-                : {})}
+                    );
+                  }}
+                />
+              </div>
+            )}
+            <Pagination
+              page={page}
+              totalPages={data.total_pages}
+              hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
             />
-          ) : (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground tabular">
-                {formatMessage(dict.common.total, { count: formatCount(data.total) })}
-              </p>
-              <DataTable
-                caption={copy.table}
-                columns={columns}
-                rows={data.items}
-                rowKey={(product) => product.id}
-                mobileRow={(product) => {
-                  const state = productState(product);
-                  return (
-                    <Link
-                      href={productHref(locale, product.id)}
-                      data-testid="product-row-link"
-                      className={ROW_LINK}
-                    >
-                      <ProductPhoto src={product.image_url} className="w-14" />
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 leading-5 font-semibold">
-                          {localName(product, locale)}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
-                          {names.get(product.category_id) ?? dict.common.noValue} ·{' '}
-                          {copy.columns.stock}:{' '}
-                          {product.stock_quantity === null
-                            ? copy.stockUntracked
-                            : stockText(product, locale)}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="font-semibold whitespace-nowrap tabular">
-                          {formatUZS(product.price_uzs, locale)}
-                        </span>
-                        {state === 'active' ? null : <ProductStatusBadge state={state} />}
-                      </span>
-                    </Link>
-                  );
-                }}
-              />
-              <Pagination
-                page={page}
-                totalPages={data.total_pages}
-                hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
-              />
-            </div>
-          )
-        }
+          </div>
+        )}
       </ResourceView>
     </div>
   );

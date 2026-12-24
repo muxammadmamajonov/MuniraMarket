@@ -17,7 +17,7 @@ export const en: Dictionary = {
     catalog: 'Catalogue',
     profile: 'Profile',
     tabBar: 'Sections',
-    cartWithCount: 'Cart: {count} items',
+    cartWithCount: 'Items in cart: {count}',
     skipToContent: 'Skip to content',
   },
   home: {
@@ -587,7 +587,6 @@ export const en: Dictionary = {
     emptyDoneHint: 'Delivered orders are kept here.',
     emptyCancelled: 'No cancelled orders',
     emptyCancelledHint: 'All good: none of your orders has been cancelled.',
-    moreItems: '+{count}',
   },
   pageTitles: {
     catalog: 'Catalogue',

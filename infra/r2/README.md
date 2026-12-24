@@ -56,8 +56,9 @@ Worker secret.
       environment without a bucket.
 - [ ] CORS on the bucket only if pre-signed browser uploads are used: allow `PUT` from the admin
       origin only.
-- [ ] Admin CSP: add the image host to `img-src` in `apps/admin/src/lib/csp.ts` (allow-list one
-      exact `https://` host, never `https:`), then flip the admin preview flag.
+- [x] Admin CSP: `img-src` in `apps/admin/src/lib/csp.ts` allows exactly one image host,
+      `PHOTO_ORIGIN` (`apps/admin/src/lib/config.ts`), never `https:`. The launch gate and the smoke
+      test check it.
 - [ ] Storefront CSP already allows `https:` images; tighten it to the image host when all
       images live in R2.
 - [ ] Upload, replace and delete tested on staging with throw-away images; no customer data in

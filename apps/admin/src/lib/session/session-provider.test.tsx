@@ -132,6 +132,27 @@ describe('SessionProvider', () => {
     expect(patches).toBe(2);
   });
 
+  it('keeps the session (and so the form on screen) when the refresh itself fails', async () => {
+    let sessions = 0;
+    installFakeApi((call) => {
+      if (call.path === '/api/v1/auth/session') {
+        sessions += 1;
+        return sessions === 1
+          ? json(sessionFor('admin', 'old'))
+          : apiError(503, 'service_unavailable');
+      }
+      return apiError(403, 'csrf_failed');
+    });
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('authenticated'));
+    await act(async () => {
+      await expect(session().apiFetch('/admin/products', { method: 'POST' })).rejects.toMatchObject(
+        { code: 'service_unavailable' },
+      );
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('authenticated:admin:true');
+  });
+
   it('falls back to anonymous when an admin request answers 401 (session ended)', async () => {
     installFakeApi(sessionHandler('operator'), () => apiError(401, 'session_required'));
     renderProbe();

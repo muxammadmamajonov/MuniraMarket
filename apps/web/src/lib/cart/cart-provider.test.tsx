@@ -54,6 +54,12 @@ function route(
   session.apiFetch.mockImplementation(async (path, init) => handler(path, init));
 }
 
+/** The initial `GET /cart` has been answered. */
+async function cartLoaded() {
+  await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
 const text = (id: string) => screen.getByTestId(id).textContent;
 
 beforeEach(() => {
@@ -92,12 +98,13 @@ describe('CartProvider', () => {
       return Response.json(makeCart());
     });
     renderProvider();
-    await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+    await cartLoaded();
 
     fireEvent.click(screen.getByText('inc'));
     // Optimistic: the stepper value is there before the server answered.
     expect(text('qty')).toBe('1');
     expect(text('count')).toBe('0');
+    await waitFor(() => expect(session.apiFetch).toHaveBeenCalledTimes(2));
 
     await act(async () => release(makeCart([makeLine(apple, 1)])));
     await waitFor(() => expect(text('count')).toBe('1'));
@@ -127,7 +134,7 @@ describe('CartProvider', () => {
         <WaitButton />
       </>,
     );
-    await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+    await cartLoaded();
 
     fireEvent.click(screen.getByText('inc'));
     fireEvent.click(screen.getByText('wait'));
@@ -176,9 +183,10 @@ describe('CartProvider', () => {
       return Response.json(makeCart());
     });
     renderProvider();
-    await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+    await cartLoaded();
 
     fireEvent.click(screen.getByText('inc')); // 1: request goes out
+    await waitFor(() => expect(writes).toHaveLength(1));
     fireEvent.click(screen.getByText('inc')); // 2: waits
     fireEvent.click(screen.getByText('inc')); // 3: replaces the wait
     expect(text('qty')).toBe('3');
@@ -234,8 +242,37 @@ describe('CartProvider', () => {
 
   it('does not let a slow initial load overwrite a newer cart', async () => {
     let finishLoad: (cart: Cart) => void = () => undefined;
+    route(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishLoad = (cart) => resolve(Response.json(cart));
+        }),
+    );
+    function Pusher() {
+      const sync = useCartSync();
+      return <button onClick={() => sync(makeCart([makeLine(apple, 1)]))}>push</button>;
+    }
+    renderProvider(
+      <>
+        <Probe />
+        <Pusher />
+      </>,
+    );
+    await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('push'));
+    await waitFor(() => expect(text('count')).toBe('1'));
+    await act(async () => finishLoad(makeCart()));
+    expect(text('count')).toBe('1');
+  });
+
+  it('counts taps made before the cart has loaded on top of what is in it', async () => {
+    const writes: string[] = [];
+    let finishLoad: (cart: Cart) => void = () => undefined;
     route((path, init) => {
-      if (init?.method === 'POST') return Response.json(makeCart([makeLine(apple, 1)]));
+      if (init?.method !== 'GET') {
+        writes.push(`${init?.method} ${String(init?.body)}`);
+        return Response.json(makeCart([makeLine(apple, 5)]));
+      }
       return new Promise<Response>((resolve) => {
         finishLoad = (cart) => resolve(Response.json(cart));
       });
@@ -243,9 +280,105 @@ describe('CartProvider', () => {
     renderProvider();
     await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
     fireEvent.click(screen.getByText('inc'));
-    await waitFor(() => expect(text('count')).toBe('1'));
-    await act(async () => finishLoad(makeCart()));
-    expect(text('count')).toBe('1');
+    fireEvent.click(screen.getByText('inc'));
+    expect(text('qty')).toBe('2');
+    expect(writes).toEqual([]);
+
+    await act(async () => finishLoad(makeCart([makeLine(apple, 3)])));
+    await waitFor(() => expect(text('count')).toBe('5'));
+    expect(writes).toEqual(['PUT {"quantity":5}']);
+    expect(text('qty')).toBe('5');
+  });
+
+  it('loads the cart again before a change when the first load failed', async () => {
+    let loads = 0;
+    const writes: string[] = [];
+    route((path, init) => {
+      if (init?.method !== 'GET') {
+        writes.push(`${init?.method} ${String(init?.body)}`);
+        return Response.json(makeCart([makeLine(apple, 4)]));
+      }
+      loads += 1;
+      return loads === 1
+        ? Response.json({ error: { code: 'internal_error', message: 'x' } }, { status: 500 })
+        : Response.json(makeCart([makeLine(apple, 3)]));
+    });
+    renderProvider();
+    await waitFor(() => expect(loads).toBe(1));
+    await act(async () => Promise.resolve());
+    fireEvent.click(screen.getByText('inc'));
+    await waitFor(() => expect(text('count')).toBe('4'));
+    expect(writes).toEqual(['PUT {"quantity":4}']);
+  });
+
+  it('sends changes to different products one after another', async () => {
+    const pear = makeProduct({ id: 'p2', slug: 'pear' });
+    const releases: ((cart: Cart) => void)[] = [];
+    const writes: string[] = [];
+    route((path, init) => {
+      if (init?.method === 'GET') return Response.json(makeCart());
+      writes.push(String(init?.body));
+      return new Promise<Response>((resolve) => {
+        releases.push((cart) => resolve(Response.json(cart)));
+      });
+    });
+    function Both() {
+      const cart = useCart();
+      return (
+        <button
+          onClick={() => {
+            cart.setQuantity(product, 1);
+            cart.setQuantity({ ...product, id: 'p2' }, 1);
+          }}
+        >
+          both
+        </button>
+      );
+    }
+    renderProvider(
+      <>
+        <Probe />
+        <Both />
+      </>,
+    );
+    await waitFor(() => expect(session.apiFetch).toHaveBeenCalled());
+    await act(async () => Promise.resolve());
+    fireEvent.click(screen.getByText('both'));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await act(async () => Promise.resolve());
+    // A second request in flight could be answered first and then be overwritten by an older cart.
+    expect(writes).toHaveLength(1);
+
+    await act(async () => releases[0]?.(makeCart([makeLine(apple, 1)])));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    await act(async () => releases[1]?.(makeCart([makeLine(apple, 1), makeLine(pear, 1)])));
+    await waitFor(() => expect(text('count')).toBe('2'));
+  });
+
+  it('starts over from the real cart when the line is gone on the server', async () => {
+    // For example the cart was ordered in another tab.
+    const writes: string[] = [];
+    let ordered = false;
+    route((path, init) => {
+      if (init?.method === 'GET') {
+        return Response.json(ordered ? makeCart() : makeCart([makeLine(apple, 2)]));
+      }
+      writes.push(`${init?.method} ${String(init?.body)}`);
+      if (init?.method === 'PUT') {
+        return Response.json(
+          { error: { code: 'cart_item_not_found', message: 'x' } },
+          { status: 404 },
+        );
+      }
+      return Response.json(makeCart([makeLine(apple, 3)]));
+    });
+    renderProvider();
+    await waitFor(() => expect(text('qty')).toBe('2'));
+    ordered = true;
+    fireEvent.click(screen.getByText('inc'));
+    await waitFor(() => expect(text('count')).toBe('3'));
+    expect(writes).toEqual(['PUT {"quantity":3}', 'POST {"product_id":"p1","quantity":3}']);
+    expect(text('error')).toBe('');
   });
 
   it('adopts a cart handed over through useCartSync', async () => {

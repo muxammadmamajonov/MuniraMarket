@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lockPageScroll } from '@/lib/scroll-lock';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
 /** Must match the `duration-200` classes below; the sheet stays mounted for this long on close. */
@@ -92,10 +93,9 @@ function SheetContent({
     const preferred = panel?.querySelector<HTMLElement>('[data-autofocus]');
     (preferred ?? panel)?.focus({ preventScroll: true });
 
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockPageScroll();
     return () => {
-      document.body.style.overflow = overflow;
+      unlockScroll();
       // Give focus back only if it is still ours (or lost to <body>): when the sheet closed
       // because another dialog opened (the map view), that dialog keeps it.
       const active = document.activeElement;

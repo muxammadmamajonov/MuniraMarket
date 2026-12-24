@@ -45,16 +45,16 @@ describe('AuditView', () => {
     const rows = await screen.findAllByTestId('audit-row');
     expect(rows).toHaveLength(4);
     expect(within(rows[0]!).getByText('Товар изменён')).toBeInTheDocument();
-    expect(within(rows[0]!).getByText('price_uzs')).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent('price_uzs: 25000 → 30000');
+    expect(within(rows[0]!).getByText('Цена')).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('Цена: 25000 → 30000');
     expect(rows[1]).toHaveTextContent('Импорт каталога');
     expect(rows[1]).toHaveTextContent('Система');
     expect(rows[1]).toHaveTextContent('строк: 12');
     expect(rows[1]).toHaveTextContent('причина указана: Да');
-    expect(rows[2]).toHaveTextContent('is_blocked: Нет → Да');
+    expect(rows[2]).toHaveTextContent('Заблокирован: Нет → Да');
     // Unknown actions show their code; null shows a dash; objects are skipped, never "[object Object]".
     expect(rows[3]).toHaveTextContent('weird.new_action');
-    expect(rows[3]).toHaveTextContent('old_price_uzs: — → 5');
+    expect(rows[3]).toHaveTextContent('Старая цена: — → 5');
     expect(document.body.textContent).not.toContain('[object Object]');
     expect(api.to('/api/v1/admin/audit')[0]?.path).toBe('/api/v1/admin/audit?page=1&page_size=25');
   });
@@ -101,7 +101,7 @@ describe('AuditView', () => {
     const row = await screen.findByTestId('audit-row');
     expect(row).toHaveTextContent('retired.delete');
     expect(row).toHaveTextContent('retired');
-    expect(row).toHaveTextContent('name_ru: A → —');
+    expect(row).toHaveTextContent('Название (русский): A → —');
     expect(row).toHaveTextContent('legacy_count: 3');
     expect(document.body.textContent).not.toContain('undefined');
   });

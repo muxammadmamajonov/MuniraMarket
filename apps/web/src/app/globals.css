@@ -52,38 +52,71 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .mm-tone-0 {
+  :root:not([data-theme='light']) .mm-tone-0 {
     --tone-bg: #22201d;
     --tone-fg: #d9c4ab;
   }
-  .mm-tone-1 {
+  :root:not([data-theme='light']) .mm-tone-1 {
     --tone-bg: #2a1719;
     --tone-fg: #ff9ea2;
   }
-  .mm-tone-2 {
+  :root:not([data-theme='light']) .mm-tone-2 {
     --tone-bg: #232325;
     --tone-fg: #c9c6c2;
   }
-  .mm-tone-3 {
+  :root:not([data-theme='light']) .mm-tone-3 {
     --tone-bg: #262118;
     --tone-fg: #e2c08a;
   }
-  .mm-tone-4 {
+  :root:not([data-theme='light']) .mm-tone-4 {
     --tone-bg: #281b1c;
     --tone-fg: #f0a7aa;
   }
-  .mm-tone-5 {
+  :root:not([data-theme='light']) .mm-tone-5 {
     --tone-bg: #1f1f21;
     --tone-fg: #bdbab6;
   }
-  .mm-tone-6 {
+  :root:not([data-theme='light']) .mm-tone-6 {
     --tone-bg: #29211a;
     --tone-fg: #f5b04a;
   }
-  .mm-tone-7 {
+  :root:not([data-theme='light']) .mm-tone-7 {
     --tone-bg: #251d1e;
     --tone-fg: #e0b1b3;
   }
+}
+
+:root[data-theme='dark'] .mm-tone-0 {
+  --tone-bg: #22201d;
+  --tone-fg: #d9c4ab;
+}
+:root[data-theme='dark'] .mm-tone-1 {
+  --tone-bg: #2a1719;
+  --tone-fg: #ff9ea2;
+}
+:root[data-theme='dark'] .mm-tone-2 {
+  --tone-bg: #232325;
+  --tone-fg: #c9c6c2;
+}
+:root[data-theme='dark'] .mm-tone-3 {
+  --tone-bg: #262118;
+  --tone-fg: #e2c08a;
+}
+:root[data-theme='dark'] .mm-tone-4 {
+  --tone-bg: #281b1c;
+  --tone-fg: #f0a7aa;
+}
+:root[data-theme='dark'] .mm-tone-5 {
+  --tone-bg: #1f1f21;
+  --tone-fg: #bdbab6;
+}
+:root[data-theme='dark'] .mm-tone-6 {
+  --tone-bg: #29211a;
+  --tone-fg: #f5b04a;
+}
+:root[data-theme='dark'] .mm-tone-7 {
+  --tone-bg: #251d1e;
+  --tone-fg: #e0b1b3;
 }
 
 /*
@@ -125,38 +158,71 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .mm-tint-leaf {
+  :root:not([data-theme='light']) .mm-tint-leaf {
     --tone-bg: #1f2b1a;
     --tone-fg: #a9d494;
   }
-  .mm-tint-wheat {
+  :root:not([data-theme='light']) .mm-tint-wheat {
     --tone-bg: #2e2615;
     --tone-fg: #e2c08a;
   }
-  .mm-tint-sky {
+  :root:not([data-theme='light']) .mm-tint-sky {
     --tone-bg: #182733;
     --tone-fg: #9cc9ec;
   }
-  .mm-tint-rose {
+  :root:not([data-theme='light']) .mm-tint-rose {
     --tone-bg: #331b1b;
     --tone-fg: #ff9ea2;
   }
-  .mm-tint-amber {
+  :root:not([data-theme='light']) .mm-tint-amber {
     --tone-bg: #332412;
     --tone-fg: #f5b04a;
   }
-  .mm-tint-mint {
+  :root:not([data-theme='light']) .mm-tint-mint {
     --tone-bg: #162b26;
     --tone-fg: #8ad3bf;
   }
-  .mm-tint-lilac {
+  :root:not([data-theme='light']) .mm-tint-lilac {
     --tone-bg: #251f35;
     --tone-fg: #c3afee;
   }
-  .mm-tint-sand {
+  :root:not([data-theme='light']) .mm-tint-sand {
     --tone-bg: #262420;
     --tone-fg: #cfc6b4;
   }
+}
+
+:root[data-theme='dark'] .mm-tint-leaf {
+  --tone-bg: #1f2b1a;
+  --tone-fg: #a9d494;
+}
+:root[data-theme='dark'] .mm-tint-wheat {
+  --tone-bg: #2e2615;
+  --tone-fg: #e2c08a;
+}
+:root[data-theme='dark'] .mm-tint-sky {
+  --tone-bg: #182733;
+  --tone-fg: #9cc9ec;
+}
+:root[data-theme='dark'] .mm-tint-rose {
+  --tone-bg: #331b1b;
+  --tone-fg: #ff9ea2;
+}
+:root[data-theme='dark'] .mm-tint-amber {
+  --tone-bg: #332412;
+  --tone-fg: #f5b04a;
+}
+:root[data-theme='dark'] .mm-tint-mint {
+  --tone-bg: #162b26;
+  --tone-fg: #8ad3bf;
+}
+:root[data-theme='dark'] .mm-tint-lilac {
+  --tone-bg: #251f35;
+  --tone-fg: #c3afee;
+}
+:root[data-theme='dark'] .mm-tint-sand {
+  --tone-bg: #262420;
+  --tone-fg: #cfc6b4;
 }
 
 /*

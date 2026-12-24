@@ -381,6 +381,8 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
         'sort_order',
         'is_active',
         'archived_at',
+        'managed_by_pos',
+        'out_of_stock_hold',
         'created_at',
         'updated_at',
       ]);
@@ -413,6 +415,9 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
         adminCall(app, admin, 'GET', '/api/v1/admin/products?q=%25'),
       );
       expect(likeEscaped.total).toBe(0);
+      // Inside a word only when no word starts with it, as in the shop.
+      const byCode = await jsonOf(adminCall(app, admin, 'GET', '/api/v1/admin/products?q=emo-4'));
+      expect(byCode.items.map((p: { sku: string }) => p.sku)).toEqual(['DEMO-4']);
       const archivedOnly = await jsonOf(
         adminCall(app, admin, 'GET', '/api/v1/admin/products?status=archived'),
       );

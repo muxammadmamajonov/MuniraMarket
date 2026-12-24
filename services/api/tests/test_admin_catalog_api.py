@@ -541,6 +541,8 @@ async def test_export(client: httpx.AsyncClient, catalog: RecordingRepository) -
             is_active=True,
             sort_order=0,
             image_url=None,
+            name_en=None,
+            weight_step_g=None,
             updated_at=CREATED_AT,
         )
     ]
@@ -572,7 +574,7 @@ async def test_import_needs_text_csv(
         (b"sku,price\r\n", "csv_invalid_header"),
         ((",".join(COLUMNS) + '\r\n"open\r\n').encode(), "csv_malformed"),
         (
-            (",".join(COLUMNS) + "\r\n" + ("x," * 13 + "x\r\n") * 2001).encode(),
+            (",".join(COLUMNS) + "\r\n" + ("x," * 13 + "x\r\n") * 5001).encode(),
             "csv_too_many_rows",
         ),
     ],
@@ -588,10 +590,10 @@ async def test_import_file_errors(
     assert catalog.calls == []
 
 
-async def test_import_body_over_1_mib_is_413(
+async def test_import_body_over_3_mib_is_413(
     client: httpx.AsyncClient, catalog: RecordingRepository
 ) -> None:
-    raw = b"x" * (1024 * 1024 + 1)
+    raw = b"x" * (3 * 1024 * 1024 + 1)
     error_of(
         await client.post(f"{CSV}/import", content=raw, headers=CSV_HEADERS),
         413,
@@ -599,7 +601,7 @@ async def test_import_body_over_1_mib_is_413(
     )
 
     async def chunks() -> Any:
-        for _ in range(17):
+        for _ in range(49):
             yield b"y" * (64 * 1024)
 
     error_of(
@@ -653,6 +655,7 @@ async def test_import_result(client: httpx.AsyncClient, catalog: RecordingReposi
             {"row": 2, "column": "price_uzs", "code": "invalid_money", "message": "Whole UZS"}
         ],
         "errors_truncated": True,
+        "managed_by_pos_ignored": 0,
     }
     assert catalog.last()[2]["dry_run"] is True
 
