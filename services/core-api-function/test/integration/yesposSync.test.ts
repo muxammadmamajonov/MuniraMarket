@@ -32,6 +32,9 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   const db = testDatabase()!;
   let items: Item[];
   let upstreamStatus: number;
+  /** Answers given before the normal ones, one per request, to the price list only. */
+  let infoFailures: Array<() => Response>;
+  let infoRequests: number;
   /** Raw records sent next to `items`, and what the price list says about its own size. */
   let extraProducts: unknown[];
   let extraCategories: unknown[];
@@ -59,6 +62,9 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       });
     }
     if (url.endsWith('/marketplace/products/info')) {
+      infoRequests += 1;
+      const failure = infoFailures.shift();
+      if (failure !== undefined) return failure();
       const data = items.map(({ id, price, stock }) => ({
         product_id: id,
         price,
@@ -73,6 +79,8 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
   beforeEach(async () => {
     await resetDatabase(db);
     upstreamStatus = 200;
+    infoFailures = [];
+    infoRequests = 0;
     extraProducts = [];
     extraCategories = [];
     extraInfo = [];
@@ -545,6 +553,37 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('secret upstream text');
     expect(await product(1)).toMatchObject({ stock_quantity: 12 });
+  });
+
+  it.each([
+    [
+      'a timeout',
+      () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      },
+    ],
+    [
+      'a network error',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ],
+    ['a server error', () => new Response('x', { status: 502 })],
+  ])('reads once more after %s', async (_name, failure) => {
+    infoFailures = [failure];
+    expect(await sync()).toMatchObject({ status: 'ok', created: 2 });
+    expect(infoRequests).toBe(2);
+  });
+
+  it('gives up after the second failure, and at once when a retry cannot help', async () => {
+    const down = () => new Response('x', { status: 502 });
+    infoFailures = [down, down];
+    expect((await post()).status).toBe(503);
+    expect(infoRequests).toBe(2);
+
+    infoFailures = [() => new Response('x', { status: 401 })];
+    expect((await post()).status).toBe(503);
+    expect(infoRequests).toBe(3);
   });
 
   it('is off without a key, and exists only for the signed scheduler entrance', async () => {

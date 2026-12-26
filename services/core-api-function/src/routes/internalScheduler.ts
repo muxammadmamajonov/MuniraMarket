@@ -1,6 +1,10 @@
 import { ApiError, notFound } from '../errors.ts';
 import { deps } from '../http/context.ts';
-import { createYesposClient, YesposError } from '../integrations/yespos/client.ts';
+import {
+  createYesposClient,
+  YesposError,
+  type YesposErrorKind,
+} from '../integrations/yespos/client.ts';
 import {
   applyYesposCatalog,
   isPartialList,
@@ -25,12 +29,33 @@ import type { Router } from './index.ts';
  *
  * `POST /internal/scheduler/yespos/sync` copies prices and stock from the shop's YesPOS account
  * and adds its new products (src/repositories/yesposSync.ts). Answers `{"status": "disabled"}`
- * without a YesPOS key. A YesPOS failure is a 503 and changes nothing; the next tick tries again.
+ * without a YesPOS key. A YesPOS failure (a slow or broken answer: after a second try) is a 503 and
+ * changes nothing; the next tick tries again.
  * So does an answer that covers only a part of the catalogue (`incomplete_upstream`).
  */
 
-/** A cold YesPOS answer takes 10-14 s; the gateway waits 60 s for the whole request. */
-const YESPOS_SYNC_TIMEOUT_MS = 40_000;
+/**
+ * YesPOS usually answers in 1-4 s, but for hours at a time it took 5-40 s and more. Two tries of
+ * this length fit in what the gateway waits for the whole request (`YESPOS_SYNC_TIMEOUT_MS`,
+ * services/api-gateway/src/forward.ts).
+ */
+const YESPOS_READ_TIMEOUT_MS = 60_000;
+
+const PASSING_FAILURES: ReadonlySet<YesposErrorKind> = new Set([
+  'timeout',
+  'network',
+  'unavailable',
+]);
+
+/** One more try after a failure that tends to pass. For reads only: an order could be sent twice. */
+async function readTwice<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof YesposError) || !PASSING_FAILURES.has(error.kind)) throw error;
+    return read();
+  }
+}
 
 export function register(router: Router): void {
   router.post('/internal/scheduler/notifications/drain', async (c) => {
@@ -68,13 +93,20 @@ export function register(router: Router): void {
     const client = createYesposClient({
       config: yespos,
       fetch,
-      timeoutMs: YESPOS_SYNC_TIMEOUT_MS,
+      timeoutMs: YESPOS_READ_TIMEOUT_MS,
     });
     let items;
     let untouched: number[];
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    let yesposMs: number;
     try {
       // Before the transaction, so no lock or connection is held while YesPOS is answering.
-      const [catalog, info] = await Promise.all([client.listCatalog(), client.productsInfo()]);
+      const [catalog, info] = await Promise.all([
+        readTwice(() => client.listCatalog()),
+        readTwice(() => client.productsInfo()),
+      ]);
+      yesposMs = elapsed();
       items = joinUpstream(catalog.products, info.items);
       untouched = unreadableProducts(catalog, info);
       const unreadable = catalog.unreadable.count + info.unreadable.count;
@@ -91,14 +123,22 @@ export function register(router: Router): void {
       }
     } catch (error) {
       if (!(error instanceof YesposError)) throw error;
-      logger.error('YesPOS sync failed', { kind: error.kind, status: error.status });
+      logger.error('YesPOS sync failed', {
+        kind: error.kind,
+        status: error.status,
+        yespos_ms: elapsed(),
+      });
       throw new ApiError(503, 'service_unavailable', 'Service temporarily unavailable');
     }
     const outcome = await applyYesposCatalog(db, items, untouched);
     if (outcome.status === 'incomplete_upstream') {
       logger.error('YesPOS sync skipped: the answer has too few products', outcome);
     } else if (outcome.status === 'ok' && outcome.created + outcome.updated > 0) {
-      logger.info('YesPOS sync applied', { event: 'yespos_sync', ...outcome });
+      logger.info('YesPOS sync applied', {
+        event: 'yespos_sync',
+        ...outcome,
+        yespos_ms: yesposMs,
+      });
     }
     if (outcome.status === 'ok' && outcome.skipped > 0) {
       logger.error('YesPOS products could not be added: SKU or slug taken', {
