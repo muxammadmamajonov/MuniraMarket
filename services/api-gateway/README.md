@@ -23,7 +23,7 @@ path + query, so a request path can never change the authority). The gateway alw
 `src/forward.ts` sends the request to `CORE_API_FUNCTION_ORIGIN` with
 `X-MM-Gateway-Secret: CORE_API_FUNCTION_SECRET`, `redirect: 'manual'` (a redirect is refused with
 `502`, the secret never follows it), a 20 s timeout (`504`; the scheduler entrance waits up to
-60 s, and 150 s for a YesPOS sync) and `502` on network errors. The one redirect passed on is the end of the
+60 s, and 200 s for a YesPOS sync) and `502` on network errors. The one redirect passed on is the end of the
 Telegram OIDC sign-in (`GET auth/telegram/oidc/callback` on the storefront and admin entrances):
 exactly `303` with a same-origin, path-absolute `Location`, plus its cookies (ADR 0014). Every
 response, including the gateway's own errors, carries `X-Request-ID` (the app proxy's id on the

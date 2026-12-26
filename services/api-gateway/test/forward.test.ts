@@ -105,9 +105,9 @@ describe('forward: gateway -> Function', () => {
     });
   });
 
-  it('waits longer for the YesPOS sync than for its two 60 s tries, and only for that', () => {
+  it('waits longer for the YesPOS sync than its three 60 s requests can take, and only for that', () => {
     expect(schedulerTimeoutMs(YESPOS_SYNC_PATH)).toBe(YESPOS_SYNC_TIMEOUT_MS);
-    expect(YESPOS_SYNC_TIMEOUT_MS).toBeGreaterThan(2 * 60_000);
+    expect(YESPOS_SYNC_TIMEOUT_MS).toBeGreaterThan(3 * 60_000);
     expect(schedulerTimeoutMs(DRAIN_PATH)).toBe(SCHEDULER_TIMEOUT_MS);
   });
 

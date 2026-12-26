@@ -30,8 +30,9 @@ import { YESPOS_SYNC_PATH } from './scheduler';
 export const UPSTREAM_TIMEOUT_MS = 20_000;
 // The scheduler entrance waits for a whole outbox drain (bounded in the Function).
 export const SCHEDULER_TIMEOUT_MS = 60_000;
-// Two 60 s tries at YesPOS (`YESPOS_READ_TIMEOUT_MS` in the Function), then the database write.
-export const YESPOS_SYNC_TIMEOUT_MS = 150_000;
+// At most three YesPOS requests in a row, 60 s each (`YESPOS_READ_TIMEOUT_MS` in the Function): two
+// tries at the price list and, without `YESPOS_BRANCH_ID`, the branch lookup. Then the database write.
+export const YESPOS_SYNC_TIMEOUT_MS = 200_000;
 
 export function log(
   level: 'info' | 'error',
