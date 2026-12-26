@@ -97,7 +97,8 @@ Client: `src/integrations/yespos/` (docs: https://github.com/yestask91-byte/mark
   up in the POS by the time it is marked delivered, or its units go back on sale.
 - Dropped from YesPOS, or left without a price: stock 0, last price kept. An answer with fewer
   than 80% of the linked products, or one whose pagination says there is more, changes nothing and
-  is logged as an error. A single record that cannot be read is skipped and its product left alone.
+  is logged as an error. A read that times out (60 s) or meets a network or server error is tried
+  once more; if that fails too, nothing changes until the next run. A single record that cannot be read is skipped and its product left alone.
 - New products and changed prices are in the audit log with the source `yespos`. Price and stock
   updates do not move `products.updated_at`, so they never make an admin's open form or an
   exported file out of date.

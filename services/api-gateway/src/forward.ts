@@ -10,6 +10,7 @@ import {
   upstreamHeaders,
   upstreamUrl,
 } from './routing';
+import { YESPOS_SYNC_PATH } from './scheduler';
 
 /**
  * Forwarding to the Core API Neon Function. No Workers-only APIs, so it runs under plain Vitest
@@ -29,6 +30,8 @@ import {
 export const UPSTREAM_TIMEOUT_MS = 20_000;
 // The scheduler entrance waits for a whole outbox drain (bounded in the Function).
 export const SCHEDULER_TIMEOUT_MS = 60_000;
+// Two 60 s tries at YesPOS (`YESPOS_READ_TIMEOUT_MS` in the Function), then the database write.
+export const YESPOS_SYNC_TIMEOUT_MS = 150_000;
 
 export function log(
   level: 'info' | 'error',
@@ -39,6 +42,9 @@ export function log(
   if (level === 'error') console.error(line);
   else console.log(line);
 }
+
+export const schedulerTimeoutMs = (pathname: string): number =>
+  pathname === YESPOS_SYNC_PATH ? YESPOS_SYNC_TIMEOUT_MS : SCHEDULER_TIMEOUT_MS;
 
 export interface ForwardDeps {
   env: { CORE_API_FUNCTION_ORIGIN?: string; CORE_API_FUNCTION_SECRET?: string };
@@ -87,7 +93,7 @@ export async function forward(
   const hasBody = method !== 'GET' && method !== 'HEAD';
   const timeoutMs =
     entrance === 'scheduler'
-      ? (deps.timeouts?.schedulerMs ?? SCHEDULER_TIMEOUT_MS)
+      ? (deps.timeouts?.schedulerMs ?? schedulerTimeoutMs(url.pathname))
       : (deps.timeouts?.upstreamMs ?? UPSTREAM_TIMEOUT_MS);
   const init: RequestInit & { duplex?: 'half' } = {
     method,

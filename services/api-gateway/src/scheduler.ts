@@ -17,7 +17,7 @@ import { MIN_SECRET_BYTES } from '../../telegram/tgcloud/lib/coreApi/signer.js';
  * - every tick on minute 0/15/30/45 UTC (`controller.scheduledTime`): `internal/maintenance/cleanup`
  *   (expired sessions, rate limits, nonces, OIDC states).
  * - every tick, last: `internal/scheduler/yespos/sync`. The Function copies prices, stock and new
- *   products from the shop's YesPOS account. Last because YesPOS can take 15 s to answer, and a
+ *   products from the shop's YesPOS account. Last because YesPOS can take a minute to answer, and a
  *   failure there must not hold up the messages or the cleanup.
  *
  * Why not every minute: each tick queries Postgres, and Neon suspends compute only after 5 idle

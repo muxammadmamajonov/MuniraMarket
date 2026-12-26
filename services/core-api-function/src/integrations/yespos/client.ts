@@ -217,6 +217,9 @@ function errorFor(status: number, message: string | null): YesposError {
   return new YesposError('rejected', { status });
 }
 
+const isTimeout = (error: unknown) =>
+  error instanceof DOMException && error.name === 'TimeoutError';
+
 export interface YesposClientDeps {
   config: YesposConfig;
   fetch: FetchFn;
@@ -256,14 +259,15 @@ export function createYesposClient({
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
-      throw new YesposError(timedOut ? 'timeout' : 'network');
+      throw new YesposError(isTimeout(error) ? 'timeout' : 'network');
     }
 
     let json: unknown = null;
     try {
       json = await response.json();
-    } catch {
+    } catch (error) {
+      // The time limit covers the body too.
+      if (isTimeout(error)) throw new YesposError('timeout');
       // Not JSON (an HTML error page from a proxy, an empty body).
     }
     // An `{"error": ...}` body is a failure even if it came with HTTP 200.

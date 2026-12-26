@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { forward, type ForwardDeps } from '../src/forward';
+import {
+  forward,
+  type ForwardDeps,
+  SCHEDULER_TIMEOUT_MS,
+  schedulerTimeoutMs,
+  YESPOS_SYNC_TIMEOUT_MS,
+} from '../src/forward';
 import { GATEWAY_SECRET_HEADER } from '../src/routing';
+import { DRAIN_PATH, YESPOS_SYNC_PATH } from '../src/scheduler';
 
 // Test-only values; not real credentials.
 const ORIGIN = 'https://br-test-coreapi.compute.c-1.eu-central-1.aws.neon.tech/';
@@ -96,6 +103,12 @@ describe('forward: gateway -> Function', () => {
     expect(await response.json()).toEqual({
       error: { code: 'service_unavailable', message: 'The service took too long to respond' },
     });
+  });
+
+  it('waits longer for the YesPOS sync than for its two 60 s tries, and only for that', () => {
+    expect(schedulerTimeoutMs(YESPOS_SYNC_PATH)).toBe(YESPOS_SYNC_TIMEOUT_MS);
+    expect(YESPOS_SYNC_TIMEOUT_MS).toBeGreaterThan(2 * 60_000);
+    expect(schedulerTimeoutMs(DRAIN_PATH)).toBe(SCHEDULER_TIMEOUT_MS);
   });
 
   it('answers 502 on a network failure and refuses redirects', async () => {

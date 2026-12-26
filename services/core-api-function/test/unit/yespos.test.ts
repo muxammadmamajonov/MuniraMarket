@@ -320,6 +320,20 @@ describe('createYesposClient', () => {
     });
     await expect(slow.listBranches()).rejects.toMatchObject({ kind: 'timeout' });
 
+    const slowBody = createYesposClient({
+      config: CONFIG,
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start: (controller) =>
+                controller.error(new DOMException('timed out', 'TimeoutError')),
+            }),
+          ),
+        ),
+    });
+    await expect(slowBody.listBranches()).rejects.toMatchObject({ kind: 'timeout' });
+
     const { fetch } = fakeFetch(() => okJson([{ id: 'one' }]));
     await expect(
       createYesposClient({ config: CONFIG, fetch }).listBranches(),
