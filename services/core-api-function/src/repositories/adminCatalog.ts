@@ -520,7 +520,14 @@ export class AdminCatalogRepository {
     if (status !== null) conditions.push(status);
     if (options.categoryId !== null) {
       params.push(options.categoryId);
-      conditions.push(`p.category_id = $${params.length}`);
+      // The category with everything nested in it, as the storefront lists it. UNION, not UNION
+      // ALL: it ends even if the tree held a cycle.
+      conditions.push(`p.category_id IN (
+        WITH RECURSIVE subtree AS (
+          SELECT $${params.length}::uuid AS id
+          UNION
+          SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
+        ) SELECT id FROM subtree)`);
     }
     const search = options.query
       ? productSearch(

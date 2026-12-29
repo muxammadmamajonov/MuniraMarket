@@ -17,7 +17,7 @@
  * mode, are multiplied onto it so a white studio background takes the tile's tone.
  *
  * `[data-cutout='bare']` drops the tile for a cut-out that sits on a surface of its own (the
- * category mosaic's tinted tiles): only the shadow stays.
+ * category tiles): those pictures are composed scenes with the shadows already in the file.
  */
 :root {
   --mm-photo-bg: #ffffff;
@@ -36,6 +36,7 @@
 }
 
 .mm-photo[data-cutout='bare'] {
+  --mm-photo-shadow: none;
   background: none;
   overflow: visible;
 }

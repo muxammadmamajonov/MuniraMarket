@@ -424,6 +424,21 @@ describe.skipIf(!hasDatabase)('admin catalog', () => {
       expect(archivedOnly.items.map((p: { sku: string }) => p.sku)).toEqual(['GONE-1']);
       const all = await jsonOf(adminCall(app, admin, 'GET', '/api/v1/admin/products?status=all'));
       expect(all.total).toBe(5);
+      // An aisle lists what stands on its shelves too; a shelf only its own.
+      const shelf = await addCategory(db, 'shelf', { parentId: category });
+      const nested = await addCategory(db, 'nested', { parentId: shelf });
+      await addProduct(db, nested, 'NESTED-1');
+      for (const [id, total] of [
+        [category, 5],
+        [shelf, 1],
+        [nested, 1],
+        [UNKNOWN, 0],
+      ] as const) {
+        const filtered = await jsonOf(
+          adminCall(app, admin, 'GET', `/api/v1/admin/products?category_id=${id}`),
+        );
+        expect(filtered.total).toBe(total);
+      }
       const badQuery = await adminCall(app, admin, 'GET', '/api/v1/admin/products?status=x&page=0');
       expect((await errorOf(badQuery)).details).toEqual([
         {
