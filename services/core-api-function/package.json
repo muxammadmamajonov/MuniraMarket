@@ -11,7 +11,7 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@neon/functions": "0.11.0",
+    "@neon/functions": "0.12.0",
     "hono": "4.13.17",
     "pg": "8.23.1",
     "zod": "4.6.7"
