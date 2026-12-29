@@ -1909,6 +1909,30 @@
         "title": "Language",
         "type": "string"
       },
+      "OidcCompleteRequest": {
+        "additionalProperties": false,
+        "description": "What Telegram's redirect handed to the mobile app through ``/<locale>/auth/app``.",
+        "properties": {
+          "code": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "title": "OidcCompleteRequest",
+        "type": "object"
+      },
       "OidcConfig": {
         "properties": {
           "enabled": {
@@ -6310,6 +6334,98 @@
           }
         },
         "summary": "Finish Oidc Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/telegram/oidc/complete": {
+      "post": {
+        "description": "Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).\n\nOnly the app instance that started the login has the binding cookie, so a code seen by\nanything else is worthless. The state is used up by the first attempt, whatever its outcome.",
+        "operationId": "complete_app_oidc_login_api_v1_auth_telegram_oidc_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OidcCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Complete App Oidc Login",
         "tags": [
           "auth"
         ]

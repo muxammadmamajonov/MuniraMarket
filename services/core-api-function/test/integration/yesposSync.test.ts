@@ -176,7 +176,7 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       slug: 'coca-cola-zero-0-5-l-yp1',
       name_uz: 'Coca-Cola Zero 0,5 l',
       name_ru: 'Coca-Cola Zero 0,5 л',
-      image_url: '/products/kola.webp',
+      image_url: null,
       unit: 'piece',
       price_uzs: 9000,
       stock_quantity: 12,

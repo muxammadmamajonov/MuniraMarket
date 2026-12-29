@@ -7,7 +7,7 @@ can be consumed at most once even when the same callback URL arrives twice in pa
 from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,10 @@ class PendingLogin:
 class OidcStateStore(Protocol):
     async def put(self, state_hash: str, login: PendingLogin, ttl_seconds: int) -> None: ...
 
+    async def peek_return_to(self, state_hash: str) -> str | None:
+        """Where the unexpired login for ``state_hash`` returns to, without consuming it."""
+        ...
+
     async def take(self, state_hash: str) -> PendingLogin | None:
         """Remove and return the unexpired login for ``state_hash`` (``None`` otherwise)."""
         ...
@@ -48,6 +52,12 @@ class InMemoryOidcStateStore:
 
     async def put(self, state_hash: str, login: PendingLogin, ttl_seconds: int) -> None:
         self._rows[state_hash] = (login, self._clock() + ttl_seconds)
+
+    async def peek_return_to(self, state_hash: str) -> str | None:
+        entry = self._rows.get(state_hash)
+        if entry is None or entry[1] <= self._clock():
+            return None
+        return entry[0].return_to
 
     async def take(self, state_hash: str) -> PendingLogin | None:
         entry = self._rows.pop(state_hash, None)
@@ -77,6 +87,18 @@ class PostgresOidcStateStore:
             await db.execute(pg_insert(OidcLoginState).values(**values))
 
         await in_transaction(self._factory, work)
+
+    async def peek_return_to(self, state_hash: str) -> str | None:
+        now = as_datetime(self._clock())
+
+        async def work(db: AsyncSession) -> str | None:
+            return await db.scalar(
+                select(OidcLoginState.return_to).where(
+                    OidcLoginState.state_hash == state_hash, OidcLoginState.expires_at > now
+                )
+            )
+
+        return await in_transaction(self._factory, work)
 
     async def take(self, state_hash: str) -> PendingLogin | None:
         now = as_datetime(self._clock())

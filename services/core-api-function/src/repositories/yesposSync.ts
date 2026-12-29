@@ -23,7 +23,6 @@ import {
   wholeStock,
 } from '../domain/yesposCatalog.ts';
 import { categoryFor } from '../domain/yesposCategories.ts';
-import { kindPhotoFor } from '../domain/yesposImages.ts';
 import type {
   UnreadableRecords,
   YesposPagination,
@@ -366,14 +365,14 @@ async function insertProducts(
     const sales = batch.map(sale);
     const { rows } = await client.query<{ yespos_id: number }>(
       `INSERT INTO products (yespos_id, sku, slug, name_uz, name_ru, unit, price_uzs,
-                             stock_quantity, yespos_stock, image_url, category_id, weight_step_g,
+                             stock_quantity, yespos_stock, category_id, weight_step_g,
                              is_active)
        SELECT n.yespos_id, n.sku, n.slug, n.name_uz, n.name_ru, n.unit::unit, n.price, n.stock,
-              n.stock, n.image_url, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $11)),
+              n.stock, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $10)),
               n.weight_step_g, n.is_active
          FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
-                     $7::bigint[], $8::int[], $9::text[], $10::text[], $12::int[], $13::bool[])
-              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, image_url, category,
+                     $7::bigint[], $8::int[], $9::text[], $11::int[], $12::bool[])
+              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, category,
                    weight_step_g, is_active)
          LEFT JOIN categories c ON c.slug = n.category
         ORDER BY n.yespos_id
@@ -388,7 +387,6 @@ async function insertProducts(
         sales.map(({ unit }) => unit),
         batch.map((item) => item.price),
         sales.map(({ stock }) => stock),
-        batch.map((item) => kindPhotoFor(item.name)),
         batch.map((item) => categoryFor(item.name, item.classcode)),
         FALLBACK_CATEGORY,
         sales.map(({ step }) => step),

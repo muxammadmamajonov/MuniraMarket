@@ -44,6 +44,19 @@ export class PostgresOidcStateStore {
     });
   }
 
+  /** Where the unexpired login for `stateHash` returns to, without consuming it. */
+  async peekReturnTo(stateHash: string): Promise<string | null> {
+    const now = this.clock();
+    return this.db.storeTx(async (client) => {
+      const { rows } = await client.query<{ return_to: string }>(
+        `SELECT return_to FROM oidc_login_states
+         WHERE state_hash = $1 AND expires_at > to_timestamp($2::float8)`,
+        [stateHash, now],
+      );
+      return rows[0]?.return_to ?? null;
+    });
+  }
+
   /** Remove and return the unexpired login for `stateHash` (`null` otherwise). */
   async take(stateHash: string): Promise<PendingLogin | null> {
     const now = this.clock();

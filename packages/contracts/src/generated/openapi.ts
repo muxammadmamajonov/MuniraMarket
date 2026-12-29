@@ -470,6 +470,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/telegram/oidc/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete App Oidc Login
+     * @description Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).
+     *
+     *     Only the app instance that started the login has the binding cookie, so a code seen by
+     *     anything else is worthless. The state is used up by the first attempt, whatever its outcome.
+     */
+    post: operations['complete_app_oidc_login_api_v1_auth_telegram_oidc_complete_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/telegram/oidc/start': {
     parameters: {
       query?: never;
@@ -1742,6 +1765,16 @@ export interface components {
      * @enum {string}
      */
     Language: 'uz' | 'ru';
+    /**
+     * OidcCompleteRequest
+     * @description What Telegram's redirect handed to the mobile app through ``/<locale>/auth/app``.
+     */
+    OidcCompleteRequest: {
+      /** Code */
+      code: string;
+      /** State */
+      state: string;
+    };
     /** OidcConfig */
     OidcConfig: {
       /** Enabled */
@@ -4217,6 +4250,84 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  complete_app_oidc_login_api_v1_auth_telegram_oidc_complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OidcCompleteRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionResponse'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
         };
       };
     };

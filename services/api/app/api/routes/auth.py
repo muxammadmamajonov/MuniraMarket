@@ -7,6 +7,7 @@ import hmac
 import logging
 import re
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -29,6 +30,7 @@ from app.core.errors import ApiError, error_responses
 from app.repositories.users import TelegramProfile, UserRepository
 from app.schemas.auth import (
     AuthConfigResponse,
+    OidcCompleteRequest,
     OidcConfig,
     OidcStartRequest,
     OidcStartResponse,
@@ -195,6 +197,27 @@ def _failure_location(return_to: str, reason: str) -> str:
     return f"/{locale}/auth/telegram?status={reason}"
 
 
+# A sign-in the mobile app started returns to this page of the storefront. Telegram redirects the
+# system browser there, not the app, so the callback cannot finish such a login (the binding cookie
+# is in the app's own cookie jar). It hands ``code`` and ``state`` to the page, the page opens the
+# app, and the app finishes with ``POST /auth/telegram/oidc/complete``.
+_APP_RETURN_RE = re.compile(r"/(?:uz|ru|en)/auth/app")
+
+
+def is_app_return_to(return_to: str) -> bool:
+    return _APP_RETURN_RE.fullmatch(return_to) is not None
+
+
+def _app_location(return_to: str, state: str, code: str | None) -> str:
+    """The app hand-over page with what the app needs to finish, or with why it cannot."""
+    query = {"state": state}
+    if code is not None and is_plausible_code(code):
+        query["code"] = code
+    else:
+        query["status"] = "cancelled"
+    return f"{return_to}?{urlencode(query)}"
+
+
 def _redirect(location: str) -> RedirectResponse:
     # The callback URL carries the authorization code: never leak it through Referer.
     return RedirectResponse(location, status_code=303, headers={"referrer-policy": "no-referrer"})
@@ -299,7 +322,7 @@ async def _complete_oidc_login(
     *,
     users: UserRepository,
     manager: SessionManager,
-) -> None:
+) -> SessionResponse:
     """Every check after the state was consumed; raises :class:`_CallbackFailedError`."""
     failed = _failure_location(login.return_to, "failed")
     settings: Settings = request.app.state.settings
@@ -331,7 +354,9 @@ async def _complete_oidc_login(
         )
         raise _CallbackFailedError(location, exc.reason) from None
     try:
-        await _sign_in(request, identity, "telegram_oidc", users, manager, entrance=login.entrance)
+        return await _sign_in(
+            request, identity, "telegram_oidc", users, manager, entrance=login.entrance
+        )
     except ApiError as exc:
         if exc.code == "account_blocked":
             raise _CallbackFailedError(
@@ -367,6 +392,9 @@ async def finish_oidc_login(
         logger.info("Rejected Telegram OIDC callback: state_malformed")
         return _redirect(_failure_location("/", "failed"))
     try:
+        return_to = await states.peek_return_to(sha256_hex(state))
+        if return_to is not None and is_app_return_to(return_to):
+            return _redirect(_app_location(return_to, state, code))
         login = await states.take(sha256_hex(state))
     except StoreUnavailableError:
         logger.error("OIDC state store unavailable; failing closed")  # noqa: TRY400
@@ -380,6 +408,61 @@ async def finish_oidc_login(
         logger.info("Rejected Telegram OIDC callback: %s", failure.reason)
         return _redirect(failure.location)
     return _redirect(login.return_to)
+
+
+@router.post(
+    "/telegram/oidc/complete",
+    response_model=SessionResponse,
+    responses=error_responses(401, 403, 404, 422, 429, 503),
+    dependencies=[
+        Depends(get_oidc_client),
+        Depends(login_rate_limit),
+        Depends(require_trusted_origin),
+    ],
+)
+async def complete_app_oidc_login(
+    request: Request,
+    payload: OidcCompleteRequest,
+    *,
+    oidc: OidcClientDep,
+    states: OidcStateStoreDep,
+    users: UserRepositoryDep,
+    manager: SessionManagerDep,
+) -> SessionResponse:
+    """Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).
+
+    Only the app instance that started the login has the binding cookie, so a code seen by
+    anything else is worthless. The state is used up by the first attempt, whatever its outcome.
+    """
+
+    def rejected(reason: str) -> ApiError:
+        logger.info("Rejected Telegram app sign-in: %s", reason)
+        return _invalid_telegram_auth("Telegram sign-in failed")
+
+    if not _STATE_RE.fullmatch(payload.state):
+        raise rejected("state_malformed")
+    try:
+        login = await states.take(sha256_hex(payload.state))
+    except StoreUnavailableError:
+        logger.error("OIDC state store unavailable; failing closed")  # noqa: TRY400
+        raise store_unavailable() from None
+    if login is None:
+        raise rejected("state_unknown")
+    if not is_app_return_to(login.return_to):
+        raise rejected("not_an_app_login")
+    try:
+        session = await _complete_oidc_login(
+            request, oidc, login, payload.code, users=users, manager=manager
+        )
+    except _CallbackFailedError as failure:
+        if failure.reason == "account_blocked":
+            raise ApiError(403, "account_blocked", "Account is blocked") from None
+        if failure.reason == "store_unavailable" or OidcError(failure.reason).telegram_unavailable:
+            logger.info("Telegram app sign-in unavailable: %s", failure.reason)
+            raise store_unavailable() from None
+        raise rejected(failure.reason) from None
+    _clear_binding_cookie(request)
+    return session
 
 
 @router.get(
