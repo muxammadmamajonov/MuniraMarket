@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useEffect, useReducer, useRef, type ReactNode } from 'react';
 
+import type { Cart } from '@muniramarket/contracts';
 import {
   EMPTY_CART,
   cartReducer,
@@ -9,14 +10,25 @@ import {
   type CartAction,
   type CartState,
 } from '@/lib/cart';
+import { applyServerCart, type Quantities } from '@/lib/cart-sync';
 
 const STORAGE_KEY = 'mm.cart';
+
+/** The account's cart after a sync that started from `before`. */
+export interface ServerCartAction {
+  type: 'server';
+  before: CartState;
+  cart: Cart;
+  refused: Quantities;
+}
+
+type StoreAction = CartAction | ServerCartAction;
 
 interface CartContextValue {
   cart: CartState;
   /** False until the saved cart has been read, so screens can avoid flashing "empty". */
   ready: boolean;
-  dispatch: (action: CartAction) => void;
+  dispatch: (action: StoreAction) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -26,7 +38,7 @@ interface Store {
   ready: boolean;
 }
 
-function storeReducer(store: Store, action: CartAction): Store {
+function storeReducer(store: Store, action: StoreAction): Store {
   if (action.type === 'hydrate') {
     // Lines added before the saved cart finished loading are kept on top of it.
     let merged = action.state;
@@ -40,11 +52,17 @@ function storeReducer(store: Store, action: CartAction): Store {
     }
     return { cart: merged, ready: true };
   }
+  if (action.type === 'server') {
+    return {
+      ...store,
+      cart: applyServerCart(store.cart, action.before, action.cart, action.refused),
+    };
+  }
   const cart = cartReducer(store.cart, action);
   return cart === store.cart ? store : { ...store, cart };
 }
 
-/** Device-local cart, persisted to AsyncStorage on every change. */
+/** The cart on this phone, persisted to AsyncStorage on every change. */
 export function CartProvider({ children }: { children: ReactNode }) {
   const [store, dispatch] = useReducer(storeReducer, { cart: EMPTY_CART, ready: false });
   const lastSaved = useRef<string | null>(null);

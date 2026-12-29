@@ -12,10 +12,10 @@ import {
 } from '@muniramarket/contracts';
 
 /**
- * The phase-1 cart lives on the device only (no account, no server cart). Each line keeps a
- * snapshot of what the shopper saw so the cart renders offline; screens refresh the snapshot from
- * the API when they can (`refresh`). The total is an estimate: the server computes the real total
- * at checkout, which phase 1 hands over to the website.
+ * The cart on the phone. It works without an account and offline; after signing in it is kept
+ * equal to the account's cart (`cart-sync.ts`). Each line keeps a snapshot of what the shopper saw
+ * and screens refresh it from the API when they can (`refresh`). The total is an estimate: the
+ * server computes the real one at checkout.
  */
 
 export interface CartProduct {

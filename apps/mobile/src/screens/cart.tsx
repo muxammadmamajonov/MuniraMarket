@@ -1,7 +1,6 @@
 import { formatQuantity, isWeighed, maxSaleQuantity } from '@muniramarket/contracts';
-import { Stack, router } from 'expo-router';
-import * as Linking from 'expo-linking';
-import { useEffect } from 'react';
+import { Stack, router, useIsFocused } from 'expo-router';
+import { useEffect, useEffectEvent } from 'react';
 import {
   Alert,
   FlatList,
@@ -28,17 +27,19 @@ import {
   toCartProduct,
   type CartLine,
 } from '@/lib/cart';
-import { API_ORIGIN } from '@/lib/config';
-import { websiteLocale } from '@/lib/locale';
 import { useCart } from '@/state/cart';
+import { useCartSync } from '@/state/cart-sync';
+import { useSession } from '@/state/session';
 import { RADIUS, SPACE } from '@/theme';
 
 const THUMB = 76;
 
 export function CartScreen() {
   const palette = usePalette();
-  const { t, locale, price, message } = useFormat();
+  const { t, price, message } = useFormat();
   const { cart, ready, dispatch } = useCart();
+  const { user } = useSession();
+  const { syncNow } = useCartSync();
 
   const count = cartItemCount(cart);
   const total = cartTotal(cart);
@@ -53,14 +54,14 @@ export function CartScreen() {
       },
     ]);
 
-  const openWebsiteCart = async () => {
-    const url = `${API_ORIGIN}/${websiteLocale(locale)}/cart`;
-    try {
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert(t.errors.openFailed, url);
-    }
-  };
+  // The same cart may have been changed on the website or in the bot.
+  const pull = useEffectEvent(() => {
+    if (user !== null) syncNow().catch(() => {});
+  });
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused) pull();
+  }, [focused]);
 
   if (!ready) return <LoadingState />;
 
@@ -132,12 +133,9 @@ export function CartScreen() {
               </Text>
               <Button
                 title={t.cart.order}
-                icon="external"
-                onPress={() => void openWebsiteCart()}
+                onPress={() => router.push('/checkout')}
                 disabled={count === 0}
-                accessibilityHint={t.cart.orderNote}
               />
-              <Text style={[styles.note, { color: palette.textMuted }]}>{t.cart.orderNote}</Text>
             </View>
           ) : undefined
         }

@@ -18,6 +18,9 @@ const ICONS = {
   truck: { ios: 'truck.box', android: 'local_shipping' },
   check: { ios: 'checkmark', android: 'check' },
   error: { ios: 'exclamationmark.triangle', android: 'error' },
+  telegram: { ios: 'paperplane.fill', android: 'send' },
+  pin: { ios: 'mappin.and.ellipse', android: 'location_on' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   storefront: { ios: 'storefront', android: 'storefront' },
 } as const;
 

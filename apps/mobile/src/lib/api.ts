@@ -1,5 +1,6 @@
 import {
   API_V1_PREFIX,
+  type ApiErrorBody,
   type ApiErrorEnvelope,
   type CategoryList,
   type CategoryNode,
@@ -9,8 +10,8 @@ import {
 import { productQueryString, type ProductQuery } from './catalog';
 
 /**
- * Read-only client for the public storefront API (`<origin>/api/v1`). Phase 1 only uses the
- * cookie-less catalog endpoints; it never calls cart, checkout or auth endpoints.
+ * Client for the storefront API (`<origin>/api/v1`). The catalog is read without cookies; what
+ * belongs to a customer (session, cart, orders) goes through `account-api.ts`.
  */
 
 /** Covers the whole request, body included: a stalled download must not spin forever. */
@@ -26,6 +27,10 @@ export class ApiError extends Error {
     readonly status: number,
     /** Machine-readable `error.code` from the API, when there is one. */
     readonly code: string | null,
+    /** The whole `error` object: some codes carry more (a new total, the stock left, …). */
+    readonly body: Partial<ApiErrorBody> | null = null,
+    /** Seconds from `Retry-After`, when the server sent them. */
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -44,23 +49,53 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
-async function getJson<T>(origin: string, path: string, signal?: AbortSignal): Promise<T> {
+export interface RequestOptions {
+  method?: string;
+  headers?: Record<string, string>;
+  /** Sent as JSON. */
+  body?: unknown;
+  timeoutMs?: number;
+  signal?: AbortSignal | undefined;
+  /** `include` only for the customer's own endpoints. */
+  credentials?: 'omit' | 'include';
+}
+
+export interface Answer<T> {
+  data: T;
+  headers: Headers;
+}
+
+/** One API request: JSON in, JSON out ({@link ApiError} for everything else). */
+export async function request<T>(
+  origin: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<Answer<T>> {
+  const { method = 'GET', headers, body, signal, credentials = 'omit' } = options;
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  }, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort);
 
   try {
     const response = await fetch(`${origin}${API_V1_PREFIX}${path}`, {
-      headers: { accept: 'application/json' },
+      method,
+      credentials,
+      headers: {
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
     });
     if (!response.ok) throw await responseError(response);
-    return (await response.json()) as T;
+    const data = (response.status === 204 ? undefined : await response.json()) as T;
+    return { data, headers: response.headers };
   } catch (cause) {
     if (cause instanceof ApiError) throw cause;
     const message = cause instanceof Error ? cause.message : 'Network error';
@@ -71,17 +106,25 @@ async function getJson<T>(origin: string, path: string, signal?: AbortSignal): P
   }
 }
 
+async function getJson<T>(origin: string, path: string, signal?: AbortSignal): Promise<T> {
+  return (await request<T>(origin, path, { signal })).data;
+}
+
 async function responseError(response: Response): Promise<ApiError> {
-  let code: string | null = null;
-  let message = `HTTP ${response.status}`;
+  let body: Partial<ApiErrorBody> | null = null;
   try {
-    const body = (await response.json()) as Partial<ApiErrorEnvelope>;
-    code = body.error?.code ?? null;
-    message = body.error?.message ?? message;
+    body = ((await response.json()) as Partial<ApiErrorEnvelope>).error ?? null;
   } catch {
     // Not JSON (e.g. an edge error page): keep the status-based message.
   }
-  return new ApiError(message, response.status, code);
+  const seconds = Number(response.headers?.get('retry-after') ?? '');
+  return new ApiError(
+    body?.message ?? `HTTP ${response.status}`,
+    response.status,
+    body?.code ?? null,
+    body,
+    Number.isFinite(seconds) && seconds > 0 ? seconds : null,
+  );
 }
 
 /** Active category tree (top-level categories with their children). */

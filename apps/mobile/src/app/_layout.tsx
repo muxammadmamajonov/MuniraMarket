@@ -8,7 +8,9 @@ import { AppState, useColorScheme } from 'react-native';
 import { usePalette } from '@/hooks/use-palette';
 import { shouldRetry } from '@/lib/api';
 import { CartProvider } from '@/state/cart';
+import { CartSyncProvider } from '@/state/cart-sync';
 import { LocaleProvider, useLocale } from '@/state/locale';
+import { SessionProvider } from '@/state/session';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -66,6 +68,9 @@ function RootStack() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t.tabs.home }} />
         <Stack.Screen name="product/[slug]" options={{ title: '' }} />
+        <Stack.Screen name="checkout" options={{ title: t.checkout.title }} />
+        <Stack.Screen name="orders/index" options={{ title: t.orders.title }} />
+        <Stack.Screen name="orders/[id]" options={{ title: '' }} />
         <Stack.Screen name="category/[slug]" options={{ title: t.catalog.title }} />
         {/* The search field sits right under the header and does not scroll, so the header must take
             up space. The default iOS 26 glass header floats over the content instead. */}
@@ -81,9 +86,13 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
-        <CartProvider>
-          <RootStack />
-        </CartProvider>
+        <SessionProvider>
+          <CartProvider>
+            <CartSyncProvider>
+              <RootStack />
+            </CartSyncProvider>
+          </CartProvider>
+        </SessionProvider>
       </LocaleProvider>
     </QueryClientProvider>
   );

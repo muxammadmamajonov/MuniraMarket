@@ -1,19 +1,31 @@
 import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Button } from '@/components/button';
 import { Icon, type IconName } from '@/components/icon';
+import { Panel } from '@/components/panel';
+import { PhoneCard } from '@/components/phone-card';
+import { SignInPrompt } from '@/components/sign-in-prompt';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { LOCALE_NAMES } from '@/i18n';
 import { API_ORIGIN, APP_VERSION } from '@/lib/config';
-import { APP_LOCALES, websiteLocale } from '@/lib/locale';
+import { APP_LOCALES, websiteLocale, type AppLocale } from '@/lib/locale';
+import { useCartSync } from '@/state/cart-sync';
+import { forgetCustomer } from '@/state/device-store';
 import { useLocale } from '@/state/locale';
+import { useSession } from '@/state/session';
 import { RADIUS, SPACE, TAP } from '@/theme';
 
 export function ProfileScreen() {
   const palette = usePalette();
   const { t, message } = useFormat();
   const { locale, setLocale } = useLocale();
+  const { user, status, client, refresh } = useSession();
+  const { leave } = useCartSync();
+  const [leaving, setLeaving] = useState(false);
   const site = `${API_ORIGIN}/${websiteLocale(locale)}`;
 
   const open = async (url: string) => {
@@ -24,19 +36,62 @@ export function ProfileScreen() {
     }
   };
 
+  const chooseLanguage = (next: AppLocale) => {
+    setLocale(next);
+    // The bot writes in this language too; the app does not wait for it.
+    if (user !== null) client.setLanguage(websiteLocale(next)).catch(() => {});
+  };
+
+  const confirmLogout = () =>
+    Alert.alert(t.auth.logoutTitle, t.auth.logoutText, [
+      { text: t.cart.cancel, style: 'cancel' },
+      {
+        text: t.auth.logout,
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          leave()
+            .then(forgetCustomer)
+            .catch(() => Alert.alert(t.errors.title, t.errors.message))
+            .finally(() => setLeaving(false));
+        },
+      },
+    ]);
+
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: palette.background }}
       contentContainerStyle={styles.content}
     >
-      <View style={[styles.card, styles.signIn, { backgroundColor: palette.brandSoft }]}>
-        <Icon name="person" size={40} color={palette.brandText} />
-        <View style={styles.signInText}>
-          <Text style={[styles.signInTitle, { color: palette.text }]}>{t.profile.signInTitle}</Text>
-          <Text style={[styles.muted, { color: palette.textMuted }]}>{t.profile.signInText}</Text>
-        </View>
-      </View>
+      {status === 'anonymous' && <SignInPrompt />}
+      {status === 'error' && (
+        <Panel>
+          <Text style={[styles.muted, { color: palette.textMuted }]}>{t.errors.message}</Text>
+          <Button title={t.errors.retry} variant="secondary" onPress={() => void refresh()} />
+        </Panel>
+      )}
+      {user !== null && (
+        <>
+          <View style={styles.user}>
+            <Icon name="person" size={44} color={palette.brandText} />
+            <Text style={[styles.userName, { color: palette.text }]} numberOfLines={2}>
+              {`${user.first_name} ${user.last_name ?? ''}`.trim()}
+            </Text>
+          </View>
+          <PhoneCard />
+          <View style={[styles.card, { backgroundColor: palette.surface }]}>
+            <Row
+              first
+              icon="receipt"
+              role="link"
+              label={t.orders.title}
+              onPress={() => router.push('/orders')}
+              trailing={<Icon name="chevronRight" size={18} color={palette.textMuted} />}
+            />
+          </View>
+        </>
+      )}
 
       <Section title={t.profile.language}>
         <View accessibilityRole="radiogroup">
@@ -46,7 +101,7 @@ export function ProfileScreen() {
               <Row
                 key={option}
                 first={index === 0}
-                onPress={() => setLocale(option)}
+                onPress={() => chooseLanguage(option)}
                 role="radio"
                 selected={selected}
                 label={LOCALE_NAMES[option]}
@@ -68,14 +123,17 @@ export function ProfileScreen() {
           onPress={() => void open(site)}
           trailing={<Icon name="external" size={18} color={palette.textMuted} />}
         />
-        <Row
-          icon="receipt"
-          role="link"
-          label={t.profile.orders}
-          onPress={() => void open(`${site}/orders`)}
-          trailing={<Icon name="external" size={18} color={palette.textMuted} />}
-        />
       </Section>
+
+      {user !== null && (
+        <Button
+          title={t.auth.logout}
+          icon="logout"
+          variant="secondary"
+          onPress={confirmLogout}
+          loading={leaving}
+        />
+      )}
 
       <Text style={[styles.version, { color: palette.textMuted }]}>
         {message(t.profile.version, { version: APP_VERSION })}
@@ -142,19 +200,15 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
-  signIn: {
+  user: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: SPACE.md,
-    padding: SPACE.lg,
-    alignItems: 'flex-start',
   },
-  signInText: {
+  userName: {
     flex: 1,
-    gap: SPACE.xs,
-  },
-  signInTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '800',
   },
   muted: {
     fontSize: 14,

@@ -30,3 +30,9 @@ export function resolveImageUrl(url: string | null | undefined, origin: string):
   const base = origin.replace(/\/+$/, '');
   return trimmed.startsWith('/') ? `${base}${trimmed}` : `${base}/${trimmed}`;
 }
+
+/** Whether `url` belongs to `origin` (scheme, host and port). */
+export function isSameOrigin(url: string, origin: string): boolean {
+  const match = /^https?:\/\/[^/?#\s]+/i.exec(url.trim());
+  return match !== null && match[0].toLowerCase() === origin.toLowerCase();
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_API_ORIGIN, normalizeOrigin, resolveImageUrl } from './origin';
+import { DEFAULT_API_ORIGIN, isSameOrigin, normalizeOrigin, resolveImageUrl } from './origin';
 
 const ORIGIN = 'https://muniramarket.uz';
 
@@ -45,5 +45,14 @@ describe('normalizeOrigin', () => {
     expect(normalizeOrigin('muniramarket.uz')).toBe(DEFAULT_API_ORIGIN);
     expect(normalizeOrigin('ftp://muniramarket.uz')).toBe(DEFAULT_API_ORIGIN);
     expect(normalizeOrigin('https://user@evil.example')).toBe(DEFAULT_API_ORIGIN);
+  });
+});
+
+describe('isSameOrigin', () => {
+  it('compares scheme, host and port', () => {
+    expect(isSameOrigin('https://shop.test/uz/app/address', 'https://shop.test')).toBe(true);
+    expect(isSameOrigin('https://shop.test.evil.uz/', 'https://shop.test')).toBe(false);
+    expect(isSameOrigin('http://shop.test/', 'https://shop.test')).toBe(false);
+    expect(isSameOrigin('about:blank', 'https://shop.test')).toBe(false);
   });
 });
