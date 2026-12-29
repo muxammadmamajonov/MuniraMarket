@@ -159,6 +159,26 @@ export function failureLocation(returnTo: string, reason: string): string {
   return `/${locale}/auth/telegram?status=${reason}`;
 }
 
+/**
+ * A sign-in the mobile app started: it asks to return to this page of the storefront. Telegram
+ * redirects the system browser there, not the app, so the callback cannot finish such a login (the
+ * binding cookie is in the app's own cookie jar). It hands `code` and `state` to the page, the page
+ * opens the app, and the app finishes with `POST /auth/telegram/oidc/complete`.
+ */
+const APP_RETURN_RE = /^\/(?:uz|ru|en)\/auth\/app$/;
+
+export function isAppReturnTo(returnTo: string): boolean {
+  return APP_RETURN_RE.test(returnTo);
+}
+
+/** The app hand-over page with what the app needs to finish, or with why it cannot. */
+export function appLocation(returnTo: string, state: string, code: string | null): string {
+  const query = new URLSearchParams({ state });
+  if (code !== null && isPlausibleCode(code)) query.set('code', code);
+  else query.set('status', 'cancelled');
+  return `${returnTo}?${query.toString()}`;
+}
+
 function redirect(c: Ctx, location: string): Response {
   // The callback URL carries the authorization code: never leak it through Referer.
   return c.body(null, 303, { location, 'referrer-policy': 'no-referrer' });
@@ -178,7 +198,7 @@ async function completeOidcLogin(
   oidc: OidcClient,
   login: PendingLogin,
   code: string | null,
-): Promise<void> {
+): Promise<SessionResponse> {
   const failed = failureLocation(login.returnTo, 'failed');
   const { settings, clock } = deps(c);
   const binding = bindingCookieFrom(c);
@@ -212,7 +232,7 @@ async function completeOidcLogin(
     throw error;
   }
   try {
-    await signIn(c, identity, 'telegram_oidc', login.entrance);
+    return await signIn(c, identity, 'telegram_oidc', login.entrance);
   } catch (error) {
     if (error instanceof ApiError && error.code === 'account_blocked') {
       throw new CallbackFailed(failureLocation(login.returnTo, 'blocked'), 'account_blocked');
@@ -232,6 +252,10 @@ function queryValue(c: Ctx, name: string): string | null {
 
 const InitDataRequest = z.strictObject({ init_data: z.string().min(1).max(4096) });
 const OidcStartRequest = z.strictObject({ return_to: z.string().max(512).nullish() });
+const OidcCompleteRequest = z.strictObject({
+  state: z.string().min(1).max(64),
+  code: z.string().min(1).max(1024),
+});
 
 export function register(router: Router): void {
   /** Which browser sign-in methods this origin may offer. */
@@ -331,7 +355,12 @@ export function register(router: Router): void {
     }
     let login: PendingLogin | null;
     try {
-      login = await securityServices(deps(c)).oidcStates.take(sha256Hex(state));
+      const states = securityServices(deps(c)).oidcStates;
+      const returnTo = await states.peekReturnTo(sha256Hex(state));
+      if (returnTo !== null && isAppReturnTo(returnTo)) {
+        return redirect(c, appLocation(returnTo, state, code));
+      }
+      login = await states.take(sha256Hex(state));
     } catch (error) {
       if (!(error instanceof StoreUnavailableError)) throw error;
       logger.error('OIDC state store unavailable; failing closed', {
@@ -357,6 +386,55 @@ export function register(router: Router): void {
       return redirect(c, error.location);
     }
     return redirect(c, login.returnTo);
+  });
+
+  /**
+   * Finish a sign-in the mobile app started (`return_to` = `/<locale>/auth/app`). The app sends the
+   * `code` and `state` Telegram gave the browser; the binding cookie proves that this client
+   * started the login (which client that is, a URL scheme cannot prove: see ADR 0014). The state is used up by the
+   * first attempt, whatever its outcome.
+   */
+  router.post('/auth/telegram/oidc/complete', async (c) => {
+    await decodeBodyFirst(c);
+    const oidc = oidcClientOf(c);
+    await rateLimit(c, RULES.AUTH_LOGIN, 'ip');
+    await requireTrustedOrigin(c);
+    const payload = await parseJson(c, OidcCompleteRequest);
+    const { logger } = deps(c);
+    const rejected = (reason: string): ApiError => {
+      logger.info('Rejected Telegram app sign-in', { reason, request_id: c.get('requestId') });
+      return invalidTelegramAuth('Telegram sign-in failed');
+    };
+    if (!STATE_RE.test(payload.state)) throw rejected('state_malformed');
+    let login: PendingLogin | null;
+    try {
+      login = await securityServices(deps(c)).oidcStates.take(sha256Hex(payload.state));
+    } catch (error) {
+      if (!(error instanceof StoreUnavailableError)) throw error;
+      logger.error('OIDC state store unavailable; failing closed', {
+        request_id: c.get('requestId'),
+      });
+      throw storeUnavailable();
+    }
+    if (login === null) throw rejected('state_unknown');
+    if (!isAppReturnTo(login.returnTo)) throw rejected('not_an_app_login');
+    let session: SessionResponse;
+    try {
+      session = await completeOidcLogin(c, oidc, login, payload.code);
+    } catch (error) {
+      if (!(error instanceof CallbackFailed)) throw error;
+      if (error.reason === 'account_blocked') throw accountBlocked();
+      if (error.reason === 'store_unavailable' || isTelegramUnavailable(error.reason)) {
+        logger.info('Telegram app sign-in unavailable', {
+          reason: error.reason,
+          request_id: c.get('requestId'),
+        });
+        throw storeUnavailable();
+      }
+      throw rejected(error.reason);
+    }
+    clearBindingCookie(c);
+    return c.json(session);
   });
 
   /** The signed-in user and the CSRF token (e.g. after a page reload). */

@@ -2,7 +2,6 @@ import type { CategoryNode, Locale } from '@muniramarket/contracts';
 import Link from 'next/link';
 import { localizedName } from '@/lib/catalog';
 import { PHOTO_SIZES, isCutout } from '@/lib/photo';
-import { categoryTint } from '@/lib/placeholder';
 import { CategoryIcon, categoryIconFor } from './category-icons';
 import { ProductImage } from './product-image';
 import { FOCUS_RING, PRESS } from './ui-classes';
@@ -17,7 +16,7 @@ export interface CategoryRailProps {
 
 /**
  * Horizontally scrollable category shortcuts: the aisle's picture, or without one its line icon,
- * on a tile in the aisle's own tint (the home page's tiles in small, see `lib/placeholder.ts`);
+ * on the same neutral tile for every aisle (the home page's tiles in small);
  * the name under it on up to three lines, which holds every category name in full. The current
  * category's photo gets a red ring, its icon tile a red fill. Plain
  * links in a list (so they work without JavaScript and by keyboard); the scrollbar is hidden, the
@@ -43,7 +42,7 @@ export function CategoryRail({ categories, locale, label, activeSlug }: Category
                 {photo ? (
                   <span
                     aria-hidden="true"
-                    className={`block size-17 overflow-hidden rounded-[22px] ${categoryTint(category.slug)} bg-(--tone-bg) ring-offset-2 ring-offset-background transition-shadow duration-150 ${
+                    className={`block size-17 overflow-hidden rounded-[22px] bg-surface ring-offset-2 ring-offset-background transition-shadow duration-150 ${
                       active
                         ? 'ring-2 ring-primary'
                         : 'group-hover:ring-2 group-hover:ring-primary/40'
@@ -64,7 +63,7 @@ export function CategoryRail({ categories, locale, label, activeSlug }: Category
                     className={`flex size-17 items-center justify-center rounded-[22px] transition-colors duration-150 ${
                       active
                         ? 'bg-primary text-primary-foreground'
-                        : `${categoryTint(category.slug)} bg-(--tone-bg) text-(--tone-fg) group-hover:bg-primary group-hover:text-primary-foreground`
+                        : 'bg-surface text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground'
                     }`}
                   >
                     <CategoryIcon kind={categoryIconFor(category.slug)} className="size-7" />

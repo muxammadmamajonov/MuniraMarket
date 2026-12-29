@@ -32,6 +32,7 @@ from app.telegram.oidc import (
 from tests.auth_helpers import (
     CONFIG_PATH,
     OIDC_CALLBACK_PATH,
+    OIDC_COMPLETE_PATH,
     OIDC_START_PATH,
     SECURE_COOKIE,
     build_app,
@@ -573,6 +574,95 @@ async def test_blocked_user_cannot_sign_in(
     users.users[TG_ID] = dataclasses.replace(record, is_blocked=True)
     response = await callback(api, await start(api), fake, code="auth-code-3")
     assert response.headers["location"] == "/uz/auth/telegram?status=blocked"
+    assert SECURE_COOKIE not in {c.name for c in set_cookies(response)}
+
+
+async def complete(
+    api: httpx.AsyncClient, started: Started, *, binding: str | None, code: str = "app-code-1"
+) -> httpx.Response:
+    headers = {"Origin": WEB, "X-MM-Entrance": "storefront"}
+    if binding is not None:
+        headers["Cookie"] = f"{BINDING_COOKIE}={binding}"
+    return await api.post(
+        OIDC_COMPLETE_PATH, json={"state": started.state, "code": code}, headers=headers
+    )
+
+
+async def test_app_login_is_handed_over_and_finished_by_the_app(
+    api: httpx.AsyncClient, fake: FakeProvider
+) -> None:
+    started = await start(api, return_to="/ru/auth/app")
+    # The system browser has no binding cookie; the state must survive this redirect.
+    handed = await callback(api, started, fake, binding="A" * 43, code="app-code-1")
+    assert handed.headers["location"] == f"/ru/auth/app?state={started.state}&code=app-code-1"
+    assert SECURE_COOKIE not in {c.name for c in set_cookies(handed)}
+    assert fake.exchanges == []
+
+    response = await complete(api, started, binding=started.binding)
+    assert response.status_code == 200
+    assert response.json()["user"]["telegram_user_id"] == TG_ID
+    assert response.json()["csrf_token"]
+    assert response.headers["cache-control"] == "no-store"
+    cookies = {c.name: c for c in set_cookies(response)}
+    assert cookies[BINDING_COOKIE].attributes["max-age"] == "0"
+    assert SECURE_COOKIE in cookies
+    assert (await complete(api, started, binding=started.binding)).status_code == 401
+
+
+async def test_app_login_needs_the_binding_of_the_app_that_started_it(
+    api: httpx.AsyncClient, fake: FakeProvider
+) -> None:
+    for binding in (None, "A" * 43):
+        started = await start(api, return_to="/uz/auth/app")
+        response = await complete(api, started, binding=binding)
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "invalid_telegram_auth"
+        assert SECURE_COOKIE not in {c.name for c in set_cookies(response)}
+    assert fake.exchanges == []
+
+
+async def test_complete_refuses_browser_logins_and_bad_states(
+    api: httpx.AsyncClient, fake: FakeProvider
+) -> None:
+    browser = await start(api, return_to="/uz/orders")
+    assert (await complete(api, browser, binding=browser.binding)).status_code == 401
+    unknown = dataclasses.replace(browser, state="x" * 43)
+    assert (await complete(api, unknown, binding=browser.binding)).status_code == 401
+    malformed = dataclasses.replace(browser, state="bad")
+    assert (await complete(api, malformed, binding=browser.binding)).status_code == 401
+    assert fake.exchanges == []
+
+
+async def test_app_login_cancelled_on_telegram(api: httpx.AsyncClient, fake: FakeProvider) -> None:
+    started = await start(api, return_to="/en/auth/app")
+    response = await callback(api, started, fake, code=None)
+    assert response.headers["location"] == f"/en/auth/app?state={started.state}&status=cancelled"
+
+
+@pytest.mark.parametrize(
+    ("reason", "status"), [("token_endpoint_503", 503), ("token_endpoint_400", 401)]
+)
+async def test_app_login_when_telegram_fails(
+    api: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, reason: str, status: int
+) -> None:
+    async def identity_for(*_: Any, **__: Any) -> Any:
+        raise OidcError(reason)
+
+    monkeypatch.setattr(OidcClient, "identity_for", identity_for)
+    started = await start(api, return_to="/uz/auth/app")
+    assert (await complete(api, started, binding=started.binding)).status_code == status
+
+
+async def test_blocked_user_cannot_sign_in_from_the_app(
+    api: httpx.AsyncClient, fake: FakeProvider, users: FakeUserRepository
+) -> None:
+    await callback(api, await start(api), fake)
+    users.users[TG_ID] = dataclasses.replace(users.users[TG_ID], is_blocked=True)
+    started = await start(api, return_to="/uz/auth/app")
+    fake.nonce_for_code["app-code-1"] = started.nonce
+    response = await complete(api, started, binding=started.binding)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "account_blocked"
     assert SECURE_COOKIE not in {c.name for c in set_cookies(response)}
 
 

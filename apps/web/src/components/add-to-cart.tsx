@@ -159,7 +159,7 @@ export function AddToCart({ product }: AddToCartProps) {
         <Button
           size="lg"
           disabled={!canAdd && !signedOut}
-          onClick={signedOut ? askToSignIn : () => void add()}
+          onClick={() => (signedOut ? askToSignIn({ product, quantity }) : void add())}
           className={`min-h-13 min-w-0 flex-1 rounded-2xl text-[17px] ${weighed ? 'px-3' : ''}`}
         >
           {weighed && !pending ? (

@@ -374,6 +374,12 @@ export const en: Dictionary = {
       unavailable: 'The service is temporarily unavailable. Try again in a moment.',
     },
     callbackBack: 'Back to home',
+    appReturn: {
+      title: 'Return to the app',
+      hint: 'If the app did not open by itself, tap the button.',
+      startInApp: 'Start signing in from the Profile tab of the app.',
+      action: 'Open the app',
+    },
   },
   units: {
     piece: 'pc',
@@ -469,6 +475,7 @@ export const en: Dictionary = {
     ordersLink: 'My orders',
     addressesLink: 'My addresses',
     languageLink: 'Language',
+    theme: { label: 'Appearance', system: 'Auto', light: 'Light', dark: 'Dark' },
     helpLink: 'Help',
     phoneMissing: 'No phone number added',
     logout: 'Sign out',

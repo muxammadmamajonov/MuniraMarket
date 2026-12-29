@@ -1,16 +1,19 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useThemeChoice } from '../theme-choice';
 import { useTelegram } from './provider';
 import type { TelegramThemeParams } from './types';
 
 /**
  * Telegram theme parameter -> design token it overrides (see packages/ui tokens.css). Only the
  * neutral surfaces and text follow the client theme, so the Mini App sits naturally in the chat;
- * the brand red (primary) is never replaced by the client's accent colour.
+ * the brand red (primary) is never replaced by the client's accent colour. The page is the client's
+ * "grouped list" ground and the cards its sections, as in Telegram's own settings: with `bg_color`
+ * behind them the white cards vanished on a light chat's white.
  */
 const TOKEN_FOR_PARAM: ReadonlyArray<[keyof TelegramThemeParams, string]> = [
-  ['bg_color', '--mm-color-background'],
+  ['secondary_bg_color', '--mm-color-background'],
   ['section_bg_color', '--mm-color-surface'],
   ['secondary_bg_color', '--mm-color-surface-muted'],
   ['text_color', '--mm-color-foreground'],
@@ -39,31 +42,41 @@ export function applyTelegramTheme(params: TelegramThemeParams, root: HTMLElemen
 }
 
 /**
- * Mirrors the Telegram theme (and its changes) onto the page inside the Mini App: light or dark as
- * `<html data-theme>`, so every token follows the chat even when the phone's own setting differs,
- * and the client's colours on top of that.
+ * Light or dark mode of the page, as `<html data-theme>`, so every token follows it.
+ *
+ * - The customer's own choice (Profile › Appearance) always wins.
+ * - Otherwise, inside the Mini App, the chat's mode, even when the phone's own differs, and its
+ *   changes while the page is open.
+ * - Otherwise no attribute: the system setting.
+ *
+ * The client's colours go on top only while its mode is the one shown.
  */
-export function useTelegramTheme(): void {
+export function useAppliedTheme(): void {
   const telegram = useTelegram();
   const webApp = telegram.kind === 'telegram' ? telegram.webApp : null;
+  const choice = useThemeChoice();
 
   useEffect(() => {
-    if (webApp === null) return undefined;
     const root = document.documentElement;
     const apply = () => {
-      root.dataset.theme = webApp.colorScheme === 'dark' ? 'dark' : 'light';
-      return applyTelegramTheme(webApp.themeParams, root);
+      const chat = webApp === null ? undefined : webApp.colorScheme === 'dark' ? 'dark' : 'light';
+      const theme = choice === 'system' ? chat : choice;
+      if (theme === undefined) delete root.dataset.theme;
+      else root.dataset.theme = theme;
+      return webApp !== null && theme === chat
+        ? applyTelegramTheme(webApp.themeParams, root)
+        : () => undefined;
     };
     let undo = apply();
     const onThemeChanged = () => {
       undo();
       undo = apply();
     };
-    webApp.onEvent('themeChanged', onThemeChanged);
+    webApp?.onEvent('themeChanged', onThemeChanged);
     return () => {
-      webApp.offEvent('themeChanged', onThemeChanged);
+      webApp?.offEvent('themeChanged', onThemeChanged);
       undo();
       delete root.dataset.theme;
     };
-  }, [webApp]);
+  }, [webApp, choice]);
 }

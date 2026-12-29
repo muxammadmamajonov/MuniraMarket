@@ -4,20 +4,23 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TelegramProvider } from './provider';
 import { installWebApp, makeWebApp, uninstallWebApp } from './test-helpers';
-import { useTelegramTheme } from './theme';
+import { THEME_BOOT } from '../theme-boot';
+import { saveThemeChoice } from '../theme-choice';
+import { useAppliedTheme } from './theme';
 
 const theme = () => document.documentElement.getAttribute('data-theme');
 
 afterEach(() => {
   uninstallWebApp();
   document.documentElement.removeAttribute('data-theme');
+  localStorage.clear();
 });
 
-describe('useTelegramTheme', () => {
+describe('useAppliedTheme', () => {
   it("follows the chat's light or dark mode, its changes included, and undoes it", () => {
     const webApp = makeWebApp({ colorScheme: 'dark' });
     installWebApp(webApp);
-    const { unmount } = renderHook(() => useTelegramTheme(), { wrapper: TelegramProvider });
+    const { unmount } = renderHook(() => useAppliedTheme(), { wrapper: TelegramProvider });
     expect(theme()).toBe('dark');
 
     const changed = vi.mocked(webApp.onEvent).mock.calls.find(([name]) => name === 'themeChanged');
@@ -30,8 +33,33 @@ describe('useTelegramTheme', () => {
     expect(theme()).toBeNull();
   });
 
+  it("puts the customer's own choice above the chat's mode and colours", () => {
+    const page = () => document.documentElement.style.getPropertyValue('--mm-color-background');
+    installWebApp(
+      makeWebApp({ colorScheme: 'dark', themeParams: { secondary_bg_color: '#000000' } }),
+    );
+    renderHook(() => useAppliedTheme(), { wrapper: TelegramProvider });
+    expect(page()).toBe('#000000');
+    act(() => saveThemeChoice('light'));
+    expect(theme()).toBe('light');
+    expect(page()).toBe('');
+    act(() => saveThemeChoice('system'));
+    expect(theme()).toBe('dark');
+    expect(page()).toBe('#000000');
+  });
+
+  it('applies a stored choice in a plain browser, before the first paint too', () => {
+    saveThemeChoice('dark');
+    new Function(THEME_BOOT)();
+    expect(theme()).toBe('dark');
+    renderHook(() => useAppliedTheme(), { wrapper: TelegramProvider });
+    expect(theme()).toBe('dark');
+    act(() => saveThemeChoice('system'));
+    expect(theme()).toBeNull();
+  });
+
   it('leaves a plain browser to the system setting', () => {
-    renderHook(() => useTelegramTheme(), { wrapper: TelegramProvider });
+    renderHook(() => useAppliedTheme(), { wrapper: TelegramProvider });
     expect(theme()).toBeNull();
   });
 });

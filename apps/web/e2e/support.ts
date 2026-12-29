@@ -162,6 +162,8 @@ export async function installTelegramStub(
   }
   // Routes registered later win, so block everything first, then allow the stub.
   await page.route(/^https:\/\/([^/]+\.)?telegram\.org\//, (route) => route.abort());
+  // What makes the page look for Telegram at all (`src/lib/telegram/loader.ts`).
+  await page.addInitScript(() => Object.assign(window, { TelegramWebviewProxy: {} }));
   await page.route(WEB_APP_SCRIPT, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: webAppStub(initData, options) }),
   );

@@ -3,7 +3,6 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import Script from 'next/script';
 import { BottomNav } from '@/components/bottom-nav';
 import { LocaleSync } from '@/components/locale-sync';
 import { SignInSheetProvider } from '@/components/sign-in-sheet';
@@ -16,9 +15,10 @@ import { readYandexMapsGeocoderApiKey, readYandexMapsJavaScriptApiKey } from '@/
 import { MapsConfigProvider } from '@/lib/maps/use-yandex-maps';
 import { SessionProvider } from '@/lib/session';
 import { DEFAULT_SHARE_IMAGE, OG_LOCALE, siteOrigin } from '@/lib/site';
-import { TELEGRAM_WEB_APP_SCRIPT_URL, TelegramProvider } from '@/lib/telegram';
+import { TELEGRAM_LOADER, TelegramProvider } from '@/lib/telegram';
 import { BotUsernameProvider } from '@/lib/telegram/bot-link';
 import { readTelegramBotUsername } from '@/lib/telegram/bot-username';
+import { THEME_BOOT } from '@/lib/theme-boot';
 import '../globals.css';
 
 // Only the supported locales exist; anything else is a 404 without rendering.
@@ -84,22 +84,31 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[lo
   // picker in its custom "map unavailable" state and nothing is ever loaded from Yandex.
   const mapsApiKey = readYandexMapsJavaScriptApiKey();
   const geocoderApiKey = readYandexMapsGeocoderApiKey();
-  // The per-request nonce from src/proxy.ts, passed to `<Script>` explicitly so the client renders
-  // the same `nonce` as the server HTML (see `nonceFromContentSecurityPolicy`).
+  // The per-request nonce from src/proxy.ts, for the inline script in `<head>`.
   const nonce = nonceFromContentSecurityPolicy((await headers()).get('content-security-policy'));
 
   return (
     // `suppressHydrationWarning` covers only this element's own attributes: the Telegram script
-    // below runs before hydration and sets `--tg-viewport-*` inline styles on <html>, which the
+    // may run before hydration and sets `--tg-viewport-*` inline styles on <html>, which the
     // client render does not have. Nothing below <html> is affected.
     <html lang={locale} suppressHydrationWarning>
       <head>
         {/*
-          Official Telegram Web Apps script. It must run before hydration so that
-          `window.Telegram.WebApp` exists on first client render. It is mutable and cannot be
-          pinned with SRI; it is loaded from Telegram's own origin by design.
+          Loads the official Telegram Web Apps script where the page may be a Mini App, and nothing
+          in a plain browser (`lib/telegram/loader.ts`). That script is mutable and cannot be
+          pinned with SRI; it comes from Telegram's own origin by design.
         */}
-        <Script src={TELEGRAM_WEB_APP_SCRIPT_URL} strategy="beforeInteractive" nonce={nonce} />
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: TELEGRAM_LOADER }}
+        />
+        {/* The customer's own light or dark mode, before the first paint. */}
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT }}
+        />
       </head>
       <body>
         <LocaleProvider locale={locale}>

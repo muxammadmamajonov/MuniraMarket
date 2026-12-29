@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.models.audit import AuditLog
 from app.models.catalog import Category, Product
@@ -336,6 +336,16 @@ async def test_admin_product_list(back: Back) -> None:
     assert [item["id"] for item in archived["items"]] == [str(gone.id)]
     by_category = (await back.get(PRODUCTS, params={"category_id": str(other.id)})).json()
     assert names(by_category) == ["Eski", "Piyoz"]
+    # An aisle lists what stands on its shelves too; a shelf only its own.
+    shelf = await add_category(back.factory, "ildizlar", parent=other)
+    await add_product(back.factory, shelf, "nested", name_uz="Sabzi")
+    nested = (await back.get(PRODUCTS, params={"category_id": str(other.id)})).json()
+    assert sorted(names(nested)) == ["Eski", "Piyoz", "Sabzi"]
+    on_shelf = (await back.get(PRODUCTS, params={"category_id": str(shelf.id)})).json()
+    assert names(on_shelf) == ["Sabzi"]
+    # Back to the list the checks below count on.
+    async with back.factory() as session, session.begin():
+        await session.execute(delete(Product).where(Product.category_id == shelf.id))
     # q is matched literally: "%" and "_" are not wildcards.
     assert names((await back.get(PRODUCTS, params={"q": "100%"})).json()) == ["Banan 100%"]
     assert names((await back.get(PRODUCTS, params={"q": "%"})).json()) == ["Banan 100%"]

@@ -372,6 +372,12 @@ export const ru: Dictionary = {
       unavailable: 'Сервис временно недоступен. Повторите чуть позже.',
     },
     callbackBack: 'На главную',
+    appReturn: {
+      title: 'Вернитесь в приложение',
+      hint: 'Если приложение не открылось само, нажмите кнопку.',
+      startInApp: 'Начните вход в приложении, в разделе «Профиль».',
+      action: 'Открыть приложение',
+    },
   },
   units: {
     piece: 'шт',
@@ -467,6 +473,7 @@ export const ru: Dictionary = {
     ordersLink: 'Мои заказы',
     addressesLink: 'Мои адреса',
     languageLink: 'Язык',
+    theme: { label: 'Оформление', system: 'Авто', light: 'Светлое', dark: 'Тёмное' },
     helpLink: 'Помощь',
     phoneMissing: 'Номер телефона не указан',
     logout: 'Выйти',

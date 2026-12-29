@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, installFakeApi, json, sessionFor, sessionHandler } from '@/test-utils/fake-api';
 import { SessionProvider, useSession, type SessionContextValue } from './session-provider';
@@ -8,7 +8,8 @@ let latest: SessionContextValue | null = null;
 
 function Probe() {
   const value = useSession();
-  useEffect(() => {
+  // In the same commit as the text: a plain effect may run after a test has already seen the text.
+  useLayoutEffect(() => {
     latest = value;
   }, [value]);
   return (

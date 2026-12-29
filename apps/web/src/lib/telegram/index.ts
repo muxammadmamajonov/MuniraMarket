@@ -24,6 +24,7 @@ export {
 } from './fullscreen';
 export { canRequestContact, requestContact, type ContactRequestOutcome } from './contact';
 export { applySafeAreaInsets, clearSafeAreaInsets, useTelegramSafeArea } from './safe-area';
-export { applyTelegramTheme, useTelegramTheme } from './theme';
+export { applyTelegramTheme, useAppliedTheme } from './theme';
 export type * from './types';
+export { TELEGRAM_LOADER } from './loader';
 export { TELEGRAM_WEB_APP_SCRIPT_URL, getTelegramWebApp, isTelegramMiniApp } from './webapp';

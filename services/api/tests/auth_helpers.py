@@ -23,6 +23,7 @@ from tests.test_identity import FAKE_BOT_TOKEN, _base_fields, _user_json, sign_h
 INIT_DATA_PATH = "/api/v1/auth/telegram/init-data"
 OIDC_START_PATH = "/api/v1/auth/telegram/oidc/start"
 OIDC_CALLBACK_PATH = "/api/v1/auth/telegram/oidc/callback"
+OIDC_COMPLETE_PATH = "/api/v1/auth/telegram/oidc/complete"
 SESSION_PATH = "/api/v1/auth/session"
 LOGOUT_PATH = "/api/v1/auth/logout"
 CONFIG_PATH = "/api/v1/auth/config"

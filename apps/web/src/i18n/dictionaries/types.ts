@@ -455,6 +455,13 @@ export interface Dictionary {
     /** Message per `?status=` of the sign-in failure page (unknown values use `failed`). */
     callbackStatus: Record<TelegramOidcFailureStatus, string>;
     callbackBack: string;
+    /** The page that sends a sign-in started in the mobile app back to the app. */
+    appReturn: {
+      title: string;
+      hint: string;
+      startInApp: string;
+      action: string;
+    };
   };
   units: Record<ProductUnit, string>;
   errors: {
@@ -547,6 +554,8 @@ export interface Dictionary {
     ordersLink: string;
     addressesLink: string;
     languageLink: string;
+    /** Light or dark mode; `system` follows the phone or the Telegram chat. */
+    theme: { label: string; system: string; light: string; dark: string };
     helpLink: string;
     /** Under the name when the account has no phone yet. */
     phoneMissing: string;

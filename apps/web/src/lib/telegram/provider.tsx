@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { isTelegramPending, onTelegramSettled } from './loader';
 import type { TelegramWebApp } from './types';
 import { getTelegramWebApp, isTelegramMiniApp } from './webapp';
 
@@ -14,16 +15,21 @@ export type TelegramContextValue =
        */
       initData: string;
     }
-  | { kind: 'browser' };
+  | {
+      kind: 'browser';
+      /** Telegram's script is still loading, so this may yet turn out to be a Mini App. */
+      pending?: true;
+    };
 
 const BROWSER: TelegramContextValue = { kind: 'browser' };
+const PENDING: TelegramContextValue = { kind: 'browser', pending: true };
 
 let cachedTelegram: Extract<TelegramContextValue, { kind: 'telegram' }> | null = null;
 
 /** Stable snapshot: the same object is returned until the WebApp object or initData changes. */
 function getSnapshot(): TelegramContextValue {
   const webApp = getTelegramWebApp();
-  if (webApp === null || !isTelegramMiniApp()) return BROWSER;
+  if (webApp === null || !isTelegramMiniApp()) return isTelegramPending() ? PENDING : BROWSER;
   if (cachedTelegram?.webApp !== webApp || cachedTelegram.initData !== webApp.initData) {
     cachedTelegram = { kind: 'telegram', webApp, initData: webApp.initData };
   }
@@ -34,12 +40,6 @@ function getServerSnapshot(): TelegramContextValue {
   return BROWSER;
 }
 
-// `window.Telegram` is defined by a script that the root layout loads with `beforeInteractive`,
-// i.e. before hydration, and it never changes afterwards, so there is nothing to subscribe to.
-function subscribe(): () => void {
-  return () => undefined;
-}
-
 const TelegramContext = createContext<TelegramContextValue | null>(null);
 
 /**
@@ -47,7 +47,7 @@ const TelegramContext = createContext<TelegramContextValue | null>(null);
  * `browser` value, then React switches to the real value on the client without a mismatch.
  */
 export function TelegramProvider({ children }: { children: ReactNode }) {
-  const value = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const value = useSyncExternalStore(onTelegramSettled, getSnapshot, getServerSnapshot);
 
   const webApp = value.kind === 'telegram' ? value.webApp : null;
   useEffect(() => {

@@ -16,23 +16,3 @@ export function toneFor(key: string): number {
   }
   return (hash >>> 0) % TONE_COUNT;
 }
-
-/**
- * Category tints (`.mm-tint-*`, globals.css), by slug without the `demo-` prefix: greens for
- * produce, a cool one for dairy, and so on, so the catalog is scanned by colour before it is
- * read. A category an operator adds later gets the neutral one.
- */
-const TINTS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(meva|sabzavot)/, 'leaf'],
-  [/^(non|choy)/, 'wheat'],
-  [/^(sut|bolalar)/, 'sky'],
-  [/^(gosht|konserva)/, 'rose'],
-  [/^(yog|gazak)/, 'amber'],
-  [/^(ichimlik|sharbat|uy-rozgor)/, 'mint'],
-  [/^uy-gigiyena/, 'lilac'],
-];
-
-export function categoryTint(slug: string): string {
-  const key = slug.toLowerCase().replace(/^demo-/, '');
-  return `mm-tint-${TINTS.find(([pattern]) => pattern.test(key))?.[1] ?? 'sand'}`;
-}
