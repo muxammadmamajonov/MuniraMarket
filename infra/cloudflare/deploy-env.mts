@@ -29,6 +29,8 @@ const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 export const PRODUCTION_WEB_HOSTNAME = 'muniramarket.uz';
 export const PRODUCTION_ADMIN_HOSTNAME = 'admin.muniramarket.uz';
 export const PRODUCTION_TELEGRAM_BOT_ID = '9038491407';
+/** The same bot's public name: browsers and the app verify a phone at `t.me/<name>?start=phone`. */
+export const PRODUCTION_TELEGRAM_BOT_USERNAME = 'MuniraMarketBot';
 const RELEASE = /^[A-Za-z0-9._-]{1,64}$/;
 const TEST_TLDS = ['.test', '.example', '.invalid', '.localhost', '.local', '.internal'];
 

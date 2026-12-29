@@ -28,7 +28,10 @@ beforeEach(() => mocks.navigateTo.mockReset());
 
 describe('AppReturn (end of a sign-in started in the mobile app)', () => {
   it('opens the app with the code and offers a button', () => {
+    window.history.replaceState(null, '', `/uz/auth/app?state=${STATE}&code=abc%2B1`);
     renderPage(`state=${STATE}&code=abc%2B1&next=https://evil.example`);
+    // The code does not stay in the address bar or the history.
+    expect(window.location.href).toMatch(/\/uz\/auth\/app$/);
     const url = `muniramarket://auth/telegram?state=${STATE}&code=abc%2B1`;
     expect(mocks.navigateTo).toHaveBeenCalledExactlyOnceWith(url);
     expect(screen.getByRole('link', { name: 'Ilovani ochish' })).toHaveAttribute('href', url);

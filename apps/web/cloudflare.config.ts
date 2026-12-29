@@ -1,4 +1,5 @@
 import { bindings, defineConfig, defineWorker } from 'cf/config';
+import { PRODUCTION_TELEGRAM_BOT_USERNAME } from '../../infra/cloudflare/deploy-env.mts';
 import { deploymentTarget } from '../../infra/cloudflare/environments.mts';
 import {
   apiInternalUrl,
@@ -44,6 +45,13 @@ export default defineConfig(({ mode }) => {
         // HTTP Referer only; JavaScript API loads the map, Geocoder authorizes the lookup.
         YANDEX_MAPS_JAVASCRIPT_API_KEY: bindings.secret(),
         YANDEX_MAPS_GEOCODER_API_KEY: bindings.secret(),
+        // Not a secret. Without it a customer in an ordinary browser has no way to verify the phone
+        // number, and the Core API refuses their order.
+        TELEGRAM_BOT_USERNAME: bindings.text(
+          target.production
+            ? PRODUCTION_TELEGRAM_BOT_USERNAME
+            : (process.env['TELEGRAM_BOT_USERNAME'] ?? ''),
+        ),
         // Cloudflare overwrites CF-Connecting-IP on every request; a client cannot set it.
         CLIENT_IP_HEADER: bindings.text('cf-connecting-ip'),
       },
