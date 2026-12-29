@@ -15,10 +15,7 @@ export default function CatalogLayout() {
         contentStyle: { backgroundColor: palette.background },
       }}
     >
-      <Stack.Screen
-        name="index"
-        options={{ title: t.catalog.title, headerLargeTitleEnabled: true }}
-      />
+      <Stack.Screen name="index" options={{ title: t.catalog.title, headerShown: false }} />
     </Stack>
   );
 }

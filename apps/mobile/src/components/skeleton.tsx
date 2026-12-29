@@ -71,16 +71,9 @@ export function ProductCardSkeleton({ width }: { width: number }) {
 }
 
 /** Same boxes as `CategoryTile`. */
-export function CategoryTileSkeleton({ width }: { width: number }) {
-  return (
-    <View style={[styles.tile, { width }]}>
-      <Photo />
-      <View>
-        <Line width="80%" height={9} lineHeight={16} align="center" />
-        <Line width="50%" height={9} lineHeight={16} align="center" />
-      </View>
-    </View>
-  );
+export function CategoryTileSkeleton({ width, height }: { width: number; height: number }) {
+  const palette = usePalette();
+  return <View style={[styles.tile, { width, height, backgroundColor: palette.tile }]} />;
 }
 
 /** Product page before the product arrives. */
@@ -113,7 +106,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   tile: {
-    gap: SPACE.xs + 2,
+    borderRadius: RADIUS.lg + 2,
+    borderCurve: 'continuous',
   },
   page: {
     padding: SPACE.lg,

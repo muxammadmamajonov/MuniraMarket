@@ -15,6 +15,7 @@ export const ru: Dictionary = {
   },
   catalog: {
     title: 'Каталог',
+    toTop: 'Наверх',
     allInCategory: 'Все',
     inStockOnly: 'Только в наличии',
     empty: 'В этом разделе пока нет товаров',

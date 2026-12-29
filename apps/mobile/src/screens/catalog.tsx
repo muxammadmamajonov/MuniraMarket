@@ -1,78 +1,140 @@
-import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import type { CategoryNode } from '@muniramarket/contracts';
+import { useCallback, useRef, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CategoryTile } from '@/components/category-tile';
+import { CatalogSection, CatalogSkeletonSections } from '@/components/catalog-section';
+import { Icon } from '@/components/icon';
 import { ErrorState } from '@/components/screen-state';
-import { CategoryTileSkeleton, SkeletonGroup } from '@/components/skeleton';
+import { SearchEntry } from '@/components/search-entry';
+import { SkeletonGroup } from '@/components/skeleton';
 import { useCategories } from '@/hooks/use-catalog';
+import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
-import { fitColumns, tileWidth } from '@/lib/layout';
-import { SPACE } from '@/theme';
+import { SPACE, TAP } from '@/theme';
 
-const PADDING = SPACE.lg;
-const GAP = SPACE.md;
+/** The "back to top" button shows once the list is this many screens down. */
+const SHOW_TOP_AFTER_SCREENS = 1.5;
 
-/** All top-level categories as a picture grid; a tile opens the category page. */
+/**
+ * Every aisle with its shelves. The title and the search stay on top while the list scrolls, which
+ * the native header cannot do on both platforms: it is off for this screen (see its layout).
+ */
 export function CatalogScreen() {
   const palette = usePalette();
+  const { t } = useFormat();
   const categories = useCategories();
   const pull = usePullRefresh(categories.refetch);
-  const { width, fontScale } = useWindowDimensions();
-  const columns = fitColumns({
-    width,
-    padding: PADDING,
-    gap: GAP,
-    minTile: 96,
-    fontScale,
-    min: 2,
-    max: width >= 600 ? 5 : 3,
-  });
-  const tile = tileWidth(width, PADDING, GAP, columns);
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const list = useRef<FlatList<CategoryNode>>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+      setScrolled(event.nativeEvent.contentOffset.y > height * SHOW_TOP_AFTER_SCREENS),
+    [height],
+  );
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: palette.background }}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={pull.refreshing}
-          onRefresh={pull.onRefresh}
-          tintColor={palette.brandText}
-        />
-      }
-    >
-      {/* `data` first: a failed background refetch must not replace tiles that are on screen. */}
-      {categories.data !== undefined ? (
-        <View style={styles.grid}>
-          {categories.data.map((category) => (
-            <CategoryTile key={category.id} category={category} width={tile} />
-          ))}
-        </View>
-      ) : categories.isError ? (
-        <ErrorState onRetry={() => void categories.refetch()} />
-      ) : (
-        <SkeletonGroup>
-          <View style={styles.grid}>
-            {Array.from({ length: columns * 4 }, (_, index) => (
-              <CategoryTileSkeleton key={index} width={tile} />
-            ))}
-          </View>
-        </SkeletonGroup>
-      )}
-    </ScrollView>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <View style={[styles.header, { paddingTop: insets.top + SPACE.xs }]}>
+        <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
+          {t.catalog.title}
+        </Text>
+        <SearchEntry />
+      </View>
+      <FlatList
+        ref={list}
+        data={categories.data ?? []}
+        keyExtractor={(aisle) => aisle.id}
+        renderItem={({ item }) => <CatalogSection aisle={item} />}
+        initialNumToRender={3}
+        windowSize={7}
+        onScroll={onScroll}
+        scrollEventThrottle={100}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={styles.content}
+        // `data` first: a failed background refetch must not replace tiles that are on screen.
+        ListEmptyComponent={
+          categories.isError ? (
+            <ErrorState onRetry={() => void categories.refetch()} />
+          ) : categories.data === undefined ? (
+            <SkeletonGroup>
+              <CatalogSkeletonSections />
+            </SkeletonGroup>
+          ) : undefined
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
+            tintColor={palette.brandText}
+          />
+        }
+      />
+      {scrolled ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.catalog.toTop}
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={({ pressed }) => [
+            styles.top,
+            { backgroundColor: palette.background, borderColor: palette.border },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Icon name="arrowUp" size={20} color={palette.text} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: PADDING,
-    flexGrow: 1,
+  screen: {
+    flex: 1,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: GAP,
-    rowGap: SPACE.lg,
+  header: {
+    gap: SPACE.sm + 2,
+    paddingBottom: SPACE.sm + 2,
+  },
+  title: {
+    paddingHorizontal: SPACE.lg,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  content: {
+    flexGrow: 1,
+    paddingTop: SPACE.sm,
+    // Clear of the tab bar, which floats over the list on iOS.
+    paddingBottom: 96,
+  },
+  top: {
+    position: 'absolute',
+    right: SPACE.lg,
+    bottom: 104,
+    width: TAP,
+    height: TAP,
+    borderRadius: TAP / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.16)',
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

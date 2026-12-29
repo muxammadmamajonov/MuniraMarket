@@ -1,10 +1,8 @@
 import type { CategoryNode } from '@muniramarket/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { router, type Href } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import {
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -17,20 +15,23 @@ import { CategoryTile } from '@/components/category-tile';
 import { Icon } from '@/components/icon';
 import { ProductCard } from '@/components/product-card';
 import { ErrorState } from '@/components/screen-state';
+import { SearchEntry } from '@/components/search-entry';
+import { SectionHeader } from '@/components/section-header';
 import { CategoryTileSkeleton, ProductCardSkeleton, SkeletonGroup } from '@/components/skeleton';
 import { useAnnounce } from '@/hooks/use-announce';
 import { useCategories, useShelf } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
+import { categoryTint } from '@/lib/category-tint';
 import { fitColumns, tileWidth } from '@/lib/layout';
-import { RADIUS, SPACE, TAP } from '@/theme';
+import { RADIUS, SPACE } from '@/theme';
 
 const PADDING = SPACE.lg;
-const TILE_GAP = SPACE.md;
+const TILE_GAP = SPACE.sm;
 const SHELF_CARD_WIDTH = 148;
 /** Home shows about this many category tiles (whole rows); the Catalog tab has all of them. */
-const HOME_CATEGORY_COUNT = 8;
+const HOME_CATEGORY_COUNT = 9;
 /** Shelves are one request each, so only the first categories get one. */
 const MAX_SHELVES = 8;
 const SHELF_SIZE = 12;
@@ -93,80 +94,40 @@ export function HomeScreen() {
   );
 }
 
-/** Looks like a search field; opens the search screen, which owns the real input. */
-function SearchEntry() {
-  const palette = usePalette();
-  const { t } = useFormat();
-  return (
-    <Pressable
-      onPress={() => router.push('/search')}
-      accessibilityRole="search"
-      accessibilityLabel={t.home.searchPlaceholder}
-      style={({ pressed }) => [
-        styles.search,
-        { backgroundColor: palette.surface, opacity: pressed ? 0.8 : 1 },
-      ]}
-    >
-      <Icon name="search" size={20} color={palette.textMuted} />
-      <Text style={[styles.searchText, { color: palette.textMuted }]}>
-        {t.home.searchPlaceholder}
-      </Text>
-    </Pressable>
-  );
-}
-
-function SectionHeader({ title, href }: { title: string; href: Href }) {
-  const palette = usePalette();
-  const { t } = useFormat();
-  return (
-    <View style={styles.sectionHeader}>
-      <Text
-        style={[styles.sectionTitle, { color: palette.text }]}
-        accessibilityRole="header"
-        numberOfLines={2}
-      >
-        {title}
-      </Text>
-      <Pressable
-        onPress={() => router.navigate(href)}
-        hitSlop={8}
-        accessibilityRole="link"
-        accessibilityLabel={`${t.home.seeAll}: ${title}`}
-        style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}
-      >
-        <Text style={[styles.seeAllText, { color: palette.brandText }]}>{t.home.seeAll}</Text>
-        <Icon name="chevronRight" size={14} color={palette.brandText} />
-      </Pressable>
-    </View>
-  );
-}
-
 function useHomeTiles() {
   const { width, fontScale } = useWindowDimensions();
   const columns = fitColumns({
     width,
     padding: PADDING,
     gap: TILE_GAP,
-    minTile: 72,
+    minTile: 100,
     fontScale,
     min: 2,
-    max: width >= 600 ? 6 : 4,
+    max: width >= 600 ? 5 : 3,
   });
+  const tile = tileWidth(width, PADDING, TILE_GAP, columns);
   return {
     count: Math.ceil(HOME_CATEGORY_COUNT / columns) * columns,
-    tile: tileWidth(width, PADDING, TILE_GAP, columns),
+    tile,
+    height: Math.round(tile * 1.18),
   };
 }
 
 function CategoryGrid({ categories }: { categories: CategoryNode[] }) {
   const { t } = useFormat();
-  const { count, tile } = useHomeTiles();
+  const { count, tile, height } = useHomeTiles();
   return (
     <View style={styles.section}>
       <SectionHeader title={t.home.categories} href="/catalog" />
       <View style={styles.grid}>
         {categories.slice(0, count).map((category) => (
-          <CategoryTile key={category.id} category={category} width={tile} />
+          <CategoryTile
+            key={category.id}
+            category={category}
+            tint={categoryTint(category.slug)}
+            width={tile}
+            height={height}
+          />
         ))}
       </View>
     </View>
@@ -175,13 +136,13 @@ function CategoryGrid({ categories }: { categories: CategoryNode[] }) {
 
 /** Category tiles and the first shelf, before the categories have loaded. */
 function HomeSkeleton() {
-  const { count, tile } = useHomeTiles();
+  const { count, tile, height } = useHomeTiles();
   return (
     <SkeletonGroup>
       <View style={styles.header}>
         <View style={[styles.grid, styles.belowTitle]}>
           {Array.from({ length: count }, (_, index) => (
-            <CategoryTileSkeleton key={index} width={tile} />
+            <CategoryTileSkeleton key={index} width={tile} height={height} />
           ))}
         </View>
         <View style={styles.belowTitle}>
@@ -289,20 +250,6 @@ const styles = StyleSheet.create({
   shelf: {
     paddingTop: SPACE.xl,
   },
-  search: {
-    marginHorizontal: PADDING,
-    minHeight: TAP,
-    borderRadius: RADIUS.md,
-    borderCurve: 'continuous',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-    paddingHorizontal: SPACE.md,
-  },
-  searchText: {
-    fontSize: 16,
-    flexShrink: 1,
-  },
   delivery: {
     marginHorizontal: PADDING,
     marginTop: -SPACE.md,
@@ -320,28 +267,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: SPACE.md,
-  },
-  sectionHeader: {
-    paddingHorizontal: PADDING,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.md,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    flexShrink: 1,
-  },
-  seeAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    minHeight: 32,
-  },
-  seeAllText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   grid: {
     flexDirection: 'row',

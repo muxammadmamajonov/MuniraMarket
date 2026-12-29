@@ -13,6 +13,7 @@ export const uz = {
   },
   catalog: {
     title: 'Katalog',
+    toTop: 'Yuqoriga',
     allInCategory: 'Hammasi',
     inStockOnly: 'Faqat mavjudlari',
     empty: 'Bu bo‘limda hozircha mahsulot yo‘q',

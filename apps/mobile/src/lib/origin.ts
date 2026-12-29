@@ -36,3 +36,10 @@ export function isSameOrigin(url: string, origin: string): boolean {
   const match = /^https?:\/\/[^/?#\s]+/i.exec(url.trim());
   return match !== null && match[0].toLowerCase() === origin.toLowerCase();
 }
+
+/** The 400px copy of one of the store's own pictures (800px `<name>.webp`); any other URL as it is. */
+export function smallPhotoUrl(url: string): string {
+  return /\/(?:products|categories)\/[a-z0-9-]+\.webp$/.test(url) && !url.endsWith('-400.webp')
+    ? url.replace(/\.webp$/, '-400.webp')
+    : url;
+}

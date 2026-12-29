@@ -15,6 +15,7 @@ export const en: Dictionary = {
   },
   catalog: {
     title: 'Catalog',
+    toTop: 'Back to top',
     allInCategory: 'All',
     inStockOnly: 'In stock only',
     empty: 'No products in this section yet',

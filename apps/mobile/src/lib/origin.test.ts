@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_API_ORIGIN, isSameOrigin, normalizeOrigin, resolveImageUrl } from './origin';
+import {
+  DEFAULT_API_ORIGIN,
+  isSameOrigin,
+  normalizeOrigin,
+  resolveImageUrl,
+  smallPhotoUrl,
+} from './origin';
 
 const ORIGIN = 'https://muniramarket.uz';
 
@@ -54,5 +60,17 @@ describe('isSameOrigin', () => {
     expect(isSameOrigin('https://shop.test.evil.uz/', 'https://shop.test')).toBe(false);
     expect(isSameOrigin('http://shop.test/', 'https://shop.test')).toBe(false);
     expect(isSameOrigin('about:blank', 'https://shop.test')).toBe(false);
+  });
+});
+
+describe('smallPhotoUrl', () => {
+  it('picks the small copy of our own pictures only', () => {
+    expect(smallPhotoUrl('https://img.example.uz/categories/sut-m1.webp')).toBe(
+      'https://img.example.uz/categories/sut-m1-400.webp',
+    );
+    expect(smallPhotoUrl('https://img.example.uz/categories/sut-m1-400.webp')).toBe(
+      'https://img.example.uz/categories/sut-m1-400.webp',
+    );
+    expect(smallPhotoUrl('https://cdn.example.com/a.png')).toBe('https://cdn.example.com/a.png');
   });
 });

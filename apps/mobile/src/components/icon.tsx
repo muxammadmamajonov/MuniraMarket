@@ -7,6 +7,7 @@ const ICONS = {
   plus: { ios: 'plus', android: 'add' },
   minus: { ios: 'minus', android: 'remove' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right' },
+  arrowUp: { ios: 'arrow.up', android: 'arrow_upward' },
   basket: { ios: 'basket', android: 'shopping_basket' },
   cart: { ios: 'cart', android: 'shopping_cart' },
   trash: { ios: 'trash', android: 'delete' },
