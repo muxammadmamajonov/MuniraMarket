@@ -194,7 +194,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       `SELECT name_en, image_url FROM categories WHERE slug = 'gazaklar'`,
     );
     expect(categories).toEqual([
-      { name_en: 'Snacks and nuts', image_url: '/categories/gazaklar.webp' },
+      {
+        name_en: 'Snacks and nuts',
+        image_url: 'https://img.muniramarket.uz/categories/gazaklar-p.webp',
+      },
     ]);
 
     const listed = await call(app, 'GET', '/api/v1/products');

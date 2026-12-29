@@ -293,6 +293,9 @@ function auditOf(row: UpdatedRow): AuditEntryInput[] {
   ];
 }
 
+/** Photographs of each aisle's own products, uploaded to the image host (not in this repository). */
+const categoryPhoto = (slug: string) => `https://img.muniramarket.uz/categories/${slug}-p.webp`;
+
 /** Adds the sync's own categories that do not exist yet. */
 async function createCategories(client: pg.PoolClient): Promise<void> {
   const { rows } = await client.query<{ id: string; slug: string }>(
@@ -305,7 +308,7 @@ async function createCategories(client: pg.PoolClient): Promise<void> {
       SYNC_CATEGORIES.map((category) => category.name_uz),
       SYNC_CATEGORIES.map((category) => category.name_ru),
       SYNC_CATEGORIES.map((category) => category.name_en),
-      SYNC_CATEGORIES.map((category) => `/categories/${category.slug}.webp`),
+      SYNC_CATEGORIES.map((category) => categoryPhoto(category.slug)),
       SYNC_CATEGORIES.map((category) => category.sort_order),
     ],
   );
