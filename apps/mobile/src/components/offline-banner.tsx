@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp, ReduceMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAnnounce } from '@/hooks/use-announce';
@@ -12,12 +12,14 @@ import { useLocale } from '@/state/locale';
 import { RADIUS, SPACE } from '@/theme';
 
 const CHECK_EVERY_MS = 5_000;
+/** Clear of the tab bar, the cart bar and the product screen's two buttons. */
+const ABOVE_BARS = 140;
 
 /** Says that there is no connection, and reads everything on screen again once there is. */
 export function OfflineBanner() {
   const palette = usePalette();
   const { t } = useLocale();
-  const { top } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
   const queries = useQueryClient();
   const online = useSyncExternalStore(subscribeConnection, isOnline);
   useAnnounce(online ? null : t.offline);
@@ -41,11 +43,11 @@ export function OfflineBanner() {
   if (online) return null;
   return (
     <Animated.View
-      entering={FadeInUp.duration(200).reduceMotion(ReduceMotion.System)}
-      exiting={FadeOutUp.duration(150).reduceMotion(ReduceMotion.System)}
-      // Lies over the header, whose buttons keep working.
+      entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}
+      exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)}
+      // What it covers keeps working.
       pointerEvents="none"
-      style={[styles.banner, { top: top + SPACE.xs, backgroundColor: palette.text }]}
+      style={[styles.banner, { bottom: bottom + ABOVE_BARS, backgroundColor: palette.text }]}
     >
       <Text style={[styles.text, { color: palette.background }]} maxFontSizeMultiplier={1.4}>
         {t.offline}
