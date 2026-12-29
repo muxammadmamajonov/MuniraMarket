@@ -4,10 +4,9 @@
  *
  * Format (template, export and import share it):
  * - UTF-8 with a byte-order mark and CRLF line endings; on import the BOM is optional.
- * - The columns in `EXPORT_COLUMNS`: every column of `COLUMNS` plus the optional `safety_stock`
- *   (after `stock_quantity`) and `updated_at` (last). An import may order them differently, but
- *   every column of `COLUMNS` must be present exactly once, each optional column at most once,
- *   and nothing else.
+ * - The columns in `EXPORT_COLUMNS`: every column of `COLUMNS` plus the `OPTIONAL_COLUMNS`. An
+ *   import may order them differently, but every column of `COLUMNS` must be present exactly once,
+ *   each optional column at most once, and nothing else.
  * - RFC 4180 quoting, parsed exactly like Python's `csv` module in strict mode (a stray quote is
  *   an error, not a silently merged field). Export quotes every cell.
  *
@@ -18,6 +17,17 @@
  * Safety stock (ADR 0018): `safety_stock` is the number of units kept back for walk-in shoppers.
  * A file without the column leaves every product's safety stock as it is (0 for a new product);
  * with the column, an empty cell means 0.
+ *
+ * Goods sold by weight (ADR 0020): `weight_step_g` tells which rows those are; their
+ * `stock_quantity` and `safety_stock` are grams, not kilograms. It can be set for a new product.
+ * Switching an existing one converts its stock and carts, which only the product page does, so a
+ * different value there is refused (`invalid_weight_step`). `name_en`: an empty cell means none. A
+ * file without either column leaves them alone.
+ *
+ * Products YesPOS manages: it owns their price and stock, so those two cells are ignored
+ * (`ImportPlan.managed_ignored` counts the rows where they differed) and the rest is imported.
+ * Their SKUs come from the till and may break the rules for new ones; such a SKU is accepted when
+ * the product exists.
  *
  * Formula injection: a text cell beginning with `= + - @ \t \r` (or `'`) is prefixed with `'` on
  * export; import strips exactly one such `'` again. An unescaped imported text cell beginning
@@ -47,17 +57,19 @@ export const COLUMNS = [
   'image_url',
 ] as const;
 /** Optional on import; always written by export and the template. */
-export const OPTIONAL_COLUMNS = ['safety_stock', 'updated_at'] as const;
-/** `safety_stock` right after `stock_quantity`; `updated_at` last. */
+export const OPTIONAL_COLUMNS = ['name_en', 'weight_step_g', 'safety_stock', 'updated_at'] as const;
+/** Each optional column next to the one it explains; `updated_at` last. */
 export const EXPORT_COLUMNS = [
   'sku',
   'slug',
   'category_slug',
   'name_uz',
   'name_ru',
+  'name_en',
   'description_uz',
   'description_ru',
   'unit',
+  'weight_step_g',
   'price_uzs',
   'old_price_uzs',
   'stock_quantity',
@@ -69,13 +81,15 @@ export const EXPORT_COLUMNS = [
 ] as const;
 export type Column = (typeof EXPORT_COLUMNS)[number];
 
-export const MAX_ROWS = 2000;
+export const MAX_ROWS = 5000;
 export const MAX_ERRORS = 200;
 export const MAX_NAME_LENGTH = 255;
 export const MAX_DESCRIPTION_LENGTH = 5000;
 export const MAX_SLUG_LENGTH = 128;
 export const MAX_PRICE_UZS = 10 ** 12;
 export const MAX_STOCK = 1_000_000;
+export const MIN_WEIGHT_STEP_G = 10;
+export const MAX_WEIGHT_STEP_G = 1000;
 export const MIN_SORT_ORDER = -100_000;
 export const MAX_SORT_ORDER = 100_000;
 /** Longest unknown header name echoed back in an error. */
@@ -128,6 +142,7 @@ export type RowErrorCode =
   | 'invalid_stock'
   | 'invalid_safety_stock'
   | 'invalid_unit'
+  | 'invalid_weight_step'
   | 'invalid_bool'
   | 'invalid_sort_order'
   | 'invalid_text'
@@ -197,6 +212,8 @@ export interface CsvRow {
   updated_at: bigint | null;
   /** `null`: the file has no `safety_stock` column (keep the product's; 0 for a new one). */
   safety_stock: number | null;
+  /** Values of the `name_en` / `weight_step_g` columns the file has. */
+  optional: { name_en?: string | null; weight_step_g?: number | null };
 }
 
 export interface ParsedCsv {
@@ -246,7 +263,7 @@ function checkHeader(header: readonly string[]): Map<string, number> {
   if (details.length > 0) {
     throw new CsvFileError(
       'csv_invalid_header',
-      `The header must be exactly: ${COLUMNS.join(',')} (optionally ,safety_stock and ,updated_at)`,
+      `The header must be exactly: ${COLUMNS.join(',')} (optionally ${OPTIONAL_COLUMNS.map((c) => `,${c}`).join(', ')})`,
       details,
     );
   }
@@ -500,13 +517,19 @@ function description(raw: string): string | null {
   return text(raw, true, MAX_DESCRIPTION_LENGTH) || null;
 }
 
+const SKU_RULE = '1-64 of A-Z a-z 0-9 . _ - starting with a letter/digit';
+
 function sku(raw: string): string {
   const value = pyStrip(raw);
   if (!value) throw new CellError('required', 'Required');
-  if (!SKU_PATTERN.test(value)) {
-    throw new CellError('invalid_sku', '1-64 of A-Z a-z 0-9 . _ - starting with a letter/digit');
+  if (SKU_PATTERN.test(value)) return value;
+  // A till's SKU (Cyrillic, spaces): `planImport` accepts it for an existing product only.
+  try {
+    return text(raw, false, 64);
+  } catch (error) {
+    if (!(error instanceof CellError)) throw error;
+    throw new CellError('invalid_sku', SKU_RULE);
   }
-  return value;
 }
 
 function slug(raw: string, required = false): string | null {
@@ -550,6 +573,20 @@ function safetyStock(raw: string): number {
     throw new CellError('invalid_safety_stock', `Empty (0) or 0..${MAX_STOCK}`);
   }
   return Number(value);
+}
+
+/** An empty cell: sold by the piece. */
+function weightStep(raw: string): number | null {
+  const value = pyStrip(raw);
+  if (!value) return null;
+  const grams = Number(value);
+  if (!STOCK.test(value) || grams < MIN_WEIGHT_STEP_G || grams > MAX_WEIGHT_STEP_G) {
+    throw new CellError(
+      'invalid_weight_step',
+      `Empty (sold by the piece) or ${MIN_WEIGHT_STEP_G}..${MAX_WEIGHT_STEP_G} grams`,
+    );
+  }
+  return grams;
 }
 
 function unit(raw: string): Unit {
@@ -665,10 +702,18 @@ const PARSERS: ReadonlyArray<readonly [Column, (raw: string) => unknown]> = [
   ['updated_at', updatedAt],
 ];
 
+/** Columns whose value is written only when the file has them. */
+const OPTIONAL_PARSERS: ReadonlyArray<readonly [Column, (raw: string) => unknown]> = [
+  ['safety_stock', safetyStock],
+  ['name_en', (raw) => text(raw, false, MAX_NAME_LENGTH) || null],
+  ['weight_step_g', weightStep],
+];
+
 function parseRow(row: number, cells: ReadonlyMap<string, string>): [CsvRow | null, CsvRowError[]] {
   const errors: CsvRowError[] = [];
   const values: Record<string, unknown> = {};
-  for (const [column, parse] of PARSERS) {
+  const present = OPTIONAL_PARSERS.filter(([column]) => cells.has(column));
+  for (const [column, parse] of [...PARSERS, ...present]) {
     try {
       values[column] = parse(cells.get(column) ?? '');
     } catch (error) {
@@ -676,17 +721,21 @@ function parseRow(row: number, cells: ReadonlyMap<string, string>): [CsvRow | nu
       errors.push({ row, column, code: error.code, message: error.message });
     }
   }
-  let safety: number | null = null;
-  const safetyCell = cells.get('safety_stock');
-  if (safetyCell !== undefined) {
-    try {
-      safety = safetyStock(safetyCell);
-    } catch (error) {
-      if (!(error instanceof CellError)) throw error;
-      errors.push({ row, column: 'safety_stock', code: error.code, message: error.message });
-    }
-  }
   if (errors.length > 0) return [null, errors];
+  const { safety_stock: safety = null, name_en, weight_step_g } = values;
+  if (typeof weight_step_g === 'number' && values['unit'] !== 'kg') {
+    return [
+      null,
+      [
+        {
+          row,
+          column: 'weight_step_g',
+          code: 'invalid_weight_step',
+          message: 'Only for goods in kg',
+        },
+      ],
+    ];
+  }
   const price = values['price_uzs'] as number;
   const oldPrice = values['old_price_uzs'] as number | null;
   if (oldPrice !== null && oldPrice <= price) {
@@ -720,7 +769,11 @@ function parseRow(row: number, cells: ReadonlyMap<string, string>): [CsvRow | nu
       sort_order: values['sort_order'] as number,
       image_url: values['image_url'] as string | null,
       updated_at: values['updated_at'] as bigint | null,
-      safety_stock: safety,
+      safety_stock: safety as number | null,
+      optional: {
+        ...(name_en === undefined ? {} : { name_en: name_en as string | null }),
+        ...(weight_step_g === undefined ? {} : { weight_step_g: weight_step_g as number | null }),
+      },
     },
     [],
   ];
@@ -728,15 +781,20 @@ function parseRow(row: number, cells: ReadonlyMap<string, string>): [CsvRow | nu
 
 // --- planning against the current catalog ---------------------------------------------------------
 
-/** Product fields an import sets (`slug` only when given or derived). */
+/**
+ * Product fields an import sets (`slug` only when given or derived, `name_en` and `weight_step_g`
+ * only when the file has the column).
+ */
 export const PRODUCT_FIELDS = [
   'slug',
   'category_id',
   'name_uz',
   'name_ru',
+  'name_en',
   'description_uz',
   'description_ru',
   'unit',
+  'weight_step_g',
   'price_uzs',
   'old_price_uzs',
   'stock_quantity',
@@ -746,6 +804,8 @@ export const PRODUCT_FIELDS = [
   'image_url',
 ] as const;
 export type ProductField = (typeof PRODUCT_FIELDS)[number];
+/** Written by the YesPOS sync alone on the products it manages. */
+export const POS_OWNED_FIELDS = ['price_uzs', 'stock_quantity'] as const;
 export type ProductValue = string | number | boolean | null;
 
 export interface ExistingProduct {
@@ -756,6 +816,8 @@ export interface ExistingProduct {
   values: Readonly<Record<string, ProductValue>>;
   /** The product's current `updated_at`, epoch microseconds. */
   updated_at: bigint;
+  /** YesPOS owns its price and stock. */
+  managed_by_pos?: boolean;
 }
 
 export interface CatalogSnapshot {
@@ -781,6 +843,8 @@ export interface PlannedChange {
 export interface ImportPlan {
   changes: PlannedChange[];
   errors: CsvRowError[];
+  /** Rows whose price or stock differed from what YesPOS last reported. */
+  managed_ignored: number;
 }
 
 export function countKind(plan: ImportPlan, kind: ChangeKind): number {
@@ -827,85 +891,150 @@ function staleRowError(row: CsvRow, existing: ExistingProduct | undefined): CsvR
   return null;
 }
 
+/** Rules that need the product's current values. */
+function existingRowErrors(
+  row: CsvRow,
+  existing: ExistingProduct,
+  target: Readonly<Record<string, ProductValue>>,
+): CsvRowError[] {
+  const errors: CsvRowError[] = [];
+  const price = existing.values['price_uzs'] as number;
+  if (existing.managed_by_pos && row.old_price_uzs !== null && row.old_price_uzs <= price) {
+    errors.push({
+      row: row.row,
+      column: 'old_price_uzs',
+      code: 'invalid_old_price',
+      message: `Must be above the price (${price})`,
+    });
+  }
+  const step = existing.values['weight_step_g'] ?? null;
+  if (row.unit === 'kg' && 'weight_step_g' in target && target['weight_step_g'] !== step) {
+    errors.push({
+      row: row.row,
+      column: 'weight_step_g',
+      code: 'invalid_weight_step',
+      message: 'Change how an existing product is sold on its page, not in a file',
+    });
+  }
+  return errors;
+}
+
+/** The product and the category the row names. */
+function referenceErrors(
+  row: CsvRow,
+  existing: ExistingProduct | undefined,
+  categoryId: string | undefined,
+): CsvRowError[] {
+  const errors: CsvRowError[] = [];
+  if (existing?.archived) {
+    errors.push({
+      row: row.row,
+      column: 'sku',
+      code: 'product_archived',
+      message: 'Restore the product first',
+    });
+  }
+  if (existing === undefined && !SKU_PATTERN.test(row.sku)) {
+    errors.push({ row: row.row, column: 'sku', code: 'invalid_sku', message: SKU_RULE });
+  }
+  const stale = staleRowError(row, existing);
+  if (stale !== null) errors.push(stale);
+  if (categoryId === undefined) {
+    errors.push({
+      row: row.row,
+      column: 'category_slug',
+      code: 'category_not_found',
+      message: 'Unknown category',
+    });
+  }
+  return errors;
+}
+
+/** The slug the row gives its product, if any. `claimed`: slug -> SKU within this file. */
+function claimSlug(
+  row: CsvRow,
+  existing: ExistingProduct | undefined,
+  snapshot: CatalogSnapshot,
+  claimed: Map<string, string>,
+): string | null | CsvRowError {
+  let slugValue = row.slug;
+  if (slugValue === null && existing === undefined) {
+    slugValue = deriveSlug(row.sku);
+    if (slugValue === null) {
+      return {
+        row: row.row,
+        column: 'slug',
+        code: 'invalid_slug',
+        message: 'Cannot derive a slug; set one',
+      };
+    }
+  }
+  if (slugValue === null) return null;
+  const owner = snapshot.slug_owners.get(slugValue);
+  if (
+    (owner !== undefined && owner !== row.sku) ||
+    (claimed.get(slugValue) ?? row.sku) !== row.sku
+  ) {
+    return {
+      row: row.row,
+      column: 'slug',
+      code: 'slug_taken',
+      message: 'Slug is used by another product',
+    };
+  }
+  claimed.set(slugValue, row.sku);
+  return slugValue;
+}
+
+/** The product values the row asks for. */
+function rowTarget(
+  row: CsvRow,
+  existing: ExistingProduct | undefined,
+  categoryId: string | undefined,
+  slugValue: string | null,
+): Record<string, ProductValue> {
+  const target: Record<string, ProductValue> = {
+    category_id: categoryId ?? null,
+    name_uz: row.name_uz,
+    name_ru: row.name_ru,
+    description_uz: row.description_uz,
+    description_ru: row.description_ru,
+    unit: row.unit,
+    price_uzs: row.price_uzs,
+    old_price_uzs: row.old_price_uzs,
+    stock_quantity: row.stock_quantity,
+    is_active: row.is_active,
+    sort_order: row.sort_order,
+    image_url: row.image_url,
+    ...row.optional,
+  };
+  // Without the column a product keeps its safety stock (a new one starts at 0).
+  if (row.safety_stock !== null) target['safety_stock'] = row.safety_stock;
+  else if (existing === undefined) target['safety_stock'] = 0;
+  if (row.unit !== 'kg') target['weight_step_g'] = null;
+  if (slugValue !== null) target['slug'] = slugValue;
+  return target;
+}
+
 /** Check the rows against the catalog and classify each SKU. Pure: writes nothing. */
 export function planImport(rows: readonly CsvRow[], snapshot: CatalogSnapshot): ImportPlan {
   const errors: CsvRowError[] = [];
   const changes: PlannedChange[] = [];
-  const claimed = new Map<string, string>(); // slug -> SKU claiming it within this file
+  const claimed = new Map<string, string>();
+  let managedIgnored = 0;
   for (const row of rows) {
     const existing = snapshot.products_by_sku.get(row.sku);
-    const rowErrors: CsvRowError[] = [];
-    if (existing !== undefined && existing.archived) {
-      rowErrors.push({
-        row: row.row,
-        column: 'sku',
-        code: 'product_archived',
-        message: 'Restore the product first',
-      });
-    }
-    const stale = staleRowError(row, existing);
-    if (stale !== null) rowErrors.push(stale);
     const categoryId = snapshot.category_ids.get(row.category_slug);
-    if (categoryId === undefined) {
-      rowErrors.push({
-        row: row.row,
-        column: 'category_slug',
-        code: 'category_not_found',
-        message: 'Unknown category',
-      });
-    }
-
-    let slugValue = row.slug;
-    if (slugValue === null && existing === undefined) {
-      slugValue = deriveSlug(row.sku);
-      if (slugValue === null) {
-        rowErrors.push({
-          row: row.row,
-          column: 'slug',
-          code: 'invalid_slug',
-          message: 'Cannot derive a slug; set one',
-        });
-      }
-    }
-    if (slugValue !== null) {
-      const owner = snapshot.slug_owners.get(slugValue);
-      if (
-        (owner !== undefined && owner !== row.sku) ||
-        (claimed.get(slugValue) ?? row.sku) !== row.sku
-      ) {
-        rowErrors.push({
-          row: row.row,
-          column: 'slug',
-          code: 'slug_taken',
-          message: 'Slug is used by another product',
-        });
-      } else {
-        claimed.set(slugValue, row.sku);
-      }
-    }
+    const rowErrors = referenceErrors(row, existing, categoryId);
+    const claim = claimSlug(row, existing, snapshot, claimed);
+    const slugValue = typeof claim === 'object' ? null : claim;
+    if (claim !== null && typeof claim === 'object') rowErrors.push(claim);
+    const target = rowTarget(row, existing, categoryId, slugValue);
+    if (existing !== undefined) rowErrors.push(...existingRowErrors(row, existing, target));
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);
       continue;
     }
-
-    const target: Record<string, ProductValue> = {
-      category_id: categoryId ?? null,
-      name_uz: row.name_uz,
-      name_ru: row.name_ru,
-      description_uz: row.description_uz,
-      description_ru: row.description_ru,
-      unit: row.unit,
-      price_uzs: row.price_uzs,
-      old_price_uzs: row.old_price_uzs,
-      stock_quantity: row.stock_quantity,
-      is_active: row.is_active,
-      sort_order: row.sort_order,
-      image_url: row.image_url,
-    };
-    if (slugValue !== null) target['slug'] = slugValue;
-    // Without the column a product keeps its safety stock (a new one starts at 0).
-    if (row.safety_stock !== null) target['safety_stock'] = row.safety_stock;
-    else if (existing === undefined) target['safety_stock'] = 0;
     if (existing === undefined) {
       const created: Record<string, readonly [ProductValue, ProductValue]> = {};
       for (const [field, value] of Object.entries(target)) created[field] = [null, value];
@@ -918,6 +1047,13 @@ export function planImport(rows: readonly CsvRow[], snapshot: CatalogSnapshot): 
         changes: created,
       });
       continue;
+    }
+    if (existing.managed_by_pos) {
+      const current = existing.values;
+      if (POS_OWNED_FIELDS.some((field) => target[field] !== (current[field] ?? null))) {
+        managedIgnored += 1;
+      }
+      for (const field of POS_OWNED_FIELDS) delete target[field];
     }
     const diff: Record<string, readonly [ProductValue, ProductValue]> = {};
     for (const [field, value] of Object.entries(target)) {
@@ -933,7 +1069,7 @@ export function planImport(rows: readonly CsvRow[], snapshot: CatalogSnapshot): 
       changes: diff,
     });
   }
-  return { changes, errors };
+  return { changes, errors, managed_ignored: managedIgnored };
 }
 
 /** Errors sorted by row (stable), at most `MAX_ERRORS`; and whether more were dropped. */
@@ -950,9 +1086,11 @@ export interface ExportRow {
   category_slug: string;
   name_uz: string;
   name_ru: string;
+  name_en: string | null;
   description_uz: string | null;
   description_ru: string | null;
   unit: Unit;
+  weight_step_g: number | null;
   price_uzs: number;
   old_price_uzs: number | null;
   stock_quantity: number | null;

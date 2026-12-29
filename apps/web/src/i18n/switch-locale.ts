@@ -17,6 +17,14 @@ export function switchLocalePath(pathname: string, target: Locale): string {
   return `/${target}${rest}`;
 }
 
+/**
+ * {@link switchLocalePath} for the page on screen, with its query (a search, a list's page and
+ * filters). Reads the address bar, so only for handlers and effects.
+ */
+export function currentPageIn(pathname: string, target: Locale): string {
+  return switchLocalePath(pathname, target) + window.location.search;
+}
+
 /** The locale in a pathname's first segment, or `null`. */
 export function localeFromPathname(pathname: string): Locale | null {
   const first = pathname.split('/')[1];

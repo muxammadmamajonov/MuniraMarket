@@ -38,6 +38,7 @@ export const ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     'old_price_uzs',
     'stock_quantity',
     'safety_stock',
+    'out_of_stock_hold',
     'is_active',
     'sort_order',
     'image_url',
@@ -158,22 +159,37 @@ export interface AuditEntryInput {
 }
 
 /** Insert an audit row with `client` (the caller's transaction). */
-export async function recordAudit(
+export function recordAudit(
   client: Queryable,
   actor: AuditActor,
   entry: AuditEntryInput,
 ): Promise<void> {
+  return recordAudits(client, actor, [entry]);
+}
+
+/** The same for many entries, in one statement. */
+export async function recordAudits(
+  client: Queryable,
+  actor: AuditActor,
+  entries: readonly AuditEntryInput[],
+): Promise<void> {
+  if (entries.length === 0) return;
   await client.query(
     `INSERT INTO audit_log
        (id, created_at, actor_user_id, actor_role, action, entity_type, entity_id, details)
-     VALUES (gen_random_uuid(), clock_timestamp(), $1, $2, $3, $4, $5, $6::jsonb)`,
+     SELECT gen_random_uuid(), clock_timestamp(), $1::uuid, $2::user_role, e.action, e.entity_type, e.entity_id,
+            e.details::jsonb
+       FROM unnest($3::text[], $4::text[], $5::text[], $6::text[])
+            AS e(action, entity_type, entity_id, details)`,
     [
       actor.userId,
       actor.role,
-      entry.action,
-      entry.entityType,
-      entry.entityId,
-      JSON.stringify(safeDetails(entry.entityType, entry.changes ?? null, entry.extra ?? null)),
+      entries.map((entry) => entry.action),
+      entries.map((entry) => entry.entityType),
+      entries.map((entry) => entry.entityId),
+      entries.map((entry) =>
+        JSON.stringify(safeDetails(entry.entityType, entry.changes ?? null, entry.extra ?? null)),
+      ),
     ],
   );
 }

@@ -59,8 +59,9 @@ export interface paths {
      * @description Create or update products by SKU from a CSV file, all or nothing.
      *
      *     File-level problems are ``422`` (``csv_invalid_encoding``, ``csv_invalid_header``,
-     *     ``csv_malformed``, ``csv_too_many_rows``); a body over 1 MiB is ``413``. Row problems are
-     *     returned in ``errors`` (at most 200) with ``applied: false``.
+     *     ``csv_malformed``, ``csv_too_many_rows``); a body over 3 MiB is ``413``. Row problems are
+     *     returned in ``errors`` (at most 200) with ``applied: false``. The price and stock of a
+     *     product YesPOS manages are ignored; ``managed_by_pos_ignored`` counts the rows it mattered for.
      */
     post: operations['csv_import_api_v1_admin_catalog_csv_import_post'];
     delete?: never;
@@ -134,7 +135,8 @@ export interface paths {
     /**
      * Update Category
      * @description Change the fields sent. ``parent_id: null`` moves it to the top level; a parent that is the
-     *     category itself or one of its descendants is ``409 category_cycle``.
+     *     category itself or one of its descendants is ``409 category_cycle``; a new slug for a
+     *     category the YesPOS sync files products under is ``409 category_slug_locked``.
      */
     patch: operations['update_category_api_v1_admin_categories__category_id__patch'];
     trace?: never;
@@ -296,6 +298,10 @@ export interface paths {
      * Update Product
      * @description Change the fields sent. ``409 product_archived`` for an archived product (restore it
      *     first); ``old_price_uzs`` must stay above ``price_uzs`` after the change (422).
+     *
+     *     ``409 managed_by_pos``: YesPOS owns the price and stock of this product and the body changes
+     *     one (sending the current value is fine). ``409 product_changed``: ``expected_updated_at`` is
+     *     not the product's ``updated_at`` any more.
      */
     patch: operations['update_product_api_v1_admin_products__product_id__patch'];
     trace?: never;
@@ -1170,6 +1176,8 @@ export interface components {
       image_url: string | null;
       /** Is Active */
       is_active: boolean;
+      /** Managed By Pos */
+      managed_by_pos: boolean;
       /** Name En */
       name_en: string | null;
       /** Name Ru */
@@ -1178,6 +1186,8 @@ export interface components {
       name_uz: string;
       /** Old Price Uzs */
       old_price_uzs: number | null;
+      /** Out Of Stock Hold */
+      out_of_stock_hold: boolean;
       /** Price Uzs */
       price_uzs: number;
       /** Safety Stock */
@@ -1315,7 +1325,10 @@ export interface components {
         | 'sku_taken'
         | 'category_cycle'
         | 'category_not_empty'
+        | 'category_slug_locked'
         | 'product_archived'
+        | 'product_changed'
+        | 'managed_by_pos'
         | 'csv_invalid_encoding'
         | 'csv_invalid_header'
         | 'csv_malformed'
@@ -1564,6 +1577,8 @@ export interface components {
       errors: components['schemas']['CsvRowErrorOut'][];
       /** Errors Truncated */
       errors_truncated: boolean;
+      /** Managed By Pos Ignored */
+      managed_by_pos_ignored: number;
       /** Total Rows */
       total_rows: number;
       /** Unchanged */
@@ -1589,6 +1604,7 @@ export interface components {
         | 'invalid_stock'
         | 'invalid_safety_stock'
         | 'invalid_unit'
+        | 'invalid_weight_step'
         | 'invalid_bool'
         | 'invalid_sort_order'
         | 'invalid_text'
@@ -1605,9 +1621,11 @@ export interface components {
             | 'category_slug'
             | 'name_uz'
             | 'name_ru'
+            | 'name_en'
             | 'description_uz'
             | 'description_ru'
             | 'unit'
+            | 'weight_step_g'
             | 'price_uzs'
             | 'old_price_uzs'
             | 'stock_quantity'
@@ -1640,6 +1658,7 @@ export interface components {
       new_orders: number;
       /** Orders Today */
       orders_today: number;
+      staff_alerts: components['schemas']['StaffAlerts'];
       /**
        * Timezone
        * @default Asia/Tashkent
@@ -2114,10 +2133,20 @@ export interface components {
     ProductUpdateRequest: {
       /** Category Id */
       category_id?: string | null;
+      /**
+       * Clear Stock Hold
+       * @description true: sell a product staff marked out of stock again (its till stock, less what open orders hold)
+       */
+      clear_stock_hold?: boolean | null;
       /** Description Ru */
       description_ru?: string | null;
       /** Description Uz */
       description_uz?: string | null;
+      /**
+       * Expected Updated At
+       * @description The product's updated_at as last read; 409 product_changed when it differs
+       */
+      expected_updated_at?: string | null;
       /**
        * Image Url
        * @description https URL of an already-hosted image, or null (never fetched)
@@ -2265,6 +2294,16 @@ export interface components {
      */
     SetLanguageRequest: {
       language: components['schemas']['Language'];
+    };
+    /**
+     * StaffAlerts
+     * @description Whether new orders reach the staff's Telegram group (ADR 0015).
+     */
+    StaffAlerts: {
+      /** Connected */
+      connected: boolean;
+      /** Last Failure At */
+      last_failure_at: string | null;
     };
     /**
      * Unit
@@ -2502,7 +2541,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    /** @description The CSV file itself (UTF-8, at most 1 MiB and 2000 product rows) */
+    /** @description The CSV file itself (UTF-8, at most 3 MiB and 5000 product rows) */
     requestBody: {
       content: {
         'text/csv': string;
@@ -5058,6 +5097,15 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
         headers: {
           [name: string]: unknown;
         };

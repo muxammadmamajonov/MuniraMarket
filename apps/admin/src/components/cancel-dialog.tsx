@@ -1,9 +1,10 @@
 'use client';
 
 import { Button } from '@muniramarket/ui';
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '@/i18n/context';
 import { TEXTAREA } from './ui/classes';
+import { Modal } from './ui/modal';
 
 /** The API requires 3-300 characters for a cancellation reason. */
 export const REASON_MIN = 3;
@@ -24,10 +25,7 @@ export interface CancelDialogProps {
   returnFocusTo: HTMLElement | null;
 }
 
-/**
- * Modal that asks for the cancellation reason. Focus moves into the dialog, Tab stays inside it,
- * Escape closes it (unless a request is running) and focus returns to the opener afterwards.
- */
+/** Asks for the cancellation reason; the field has the focus. Locked while a request is running. */
 export function CancelDialog({
   onConfirm,
   onClose,
@@ -37,21 +35,11 @@ export function CancelDialog({
 }: CancelDialogProps) {
   const { dict } = useI18n();
   const copy = dict.order.cancelDialog;
-  const titleId = useId();
-  const descriptionId = useId();
   const fieldId = useId();
   const errorId = useId();
-  const dialog = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [reason, setReason] = useState('');
   const [invalid, setInvalid] = useState(false);
-
-  useEffect(() => {
-    field.current?.focus();
-    return () => {
-      if (returnFocusTo?.isConnected === true) returnFocusTo.focus();
-    };
-  }, [returnFocusTo]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -66,86 +54,51 @@ export function CancelDialog({
     onConfirm(trimmed);
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      if (!pending) onClose();
-      return;
-    }
-    if (event.key !== 'Tab' || dialog.current === null) return;
-    const focusable = Array.from(
-      dialog.current.querySelectorAll<HTMLElement>('textarea, button:not([disabled])'),
-    );
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (first === undefined || last === undefined) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !pending) onClose();
-      }}
+    <Modal
+      title={copy.title}
+      description={copy.description}
+      onClose={onClose}
+      dismissible={!pending}
+      returnFocusTo={returnFocusTo}
+      initialFocusRef={field}
     >
-      <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        onKeyDown={onKeyDown}
-        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-3xl bg-surface p-5 shadow-xl"
-      >
-        <h2 id={titleId} className="text-lg font-bold">
-          {copy.title}
-        </h2>
-        <p id={descriptionId} className="text-muted-foreground">
-          {copy.description}
-        </p>
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-          <label htmlFor={fieldId} className="font-medium">
-            {copy.reasonLabel}
-          </label>
-          <textarea
-            id={fieldId}
-            ref={field}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            maxLength={REASON_MAX}
-            rows={4}
-            required
-            disabled={pending}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? errorId : undefined}
-            className={TEXTAREA}
-          />
-          {invalid ? (
-            <p id={errorId} role="alert" className="text-sm text-danger">
-              {copy.reasonInvalid}
-            </p>
-          ) : null}
-          {error !== null ? (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={pending}>
-              {copy.dismiss}
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {copy.confirm}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+        <label htmlFor={fieldId} className="font-medium">
+          {copy.reasonLabel}
+        </label>
+        <textarea
+          id={fieldId}
+          ref={field}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={REASON_MAX}
+          rows={4}
+          required
+          disabled={pending}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
+          className={TEXTAREA}
+        />
+        {invalid ? (
+          <p id={errorId} role="alert" className="text-sm text-danger">
+            {copy.reasonInvalid}
+          </p>
+        ) : null}
+        {error !== null ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={pending}>
+            {copy.dismiss}
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {copy.confirm}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

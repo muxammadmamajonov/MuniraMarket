@@ -112,7 +112,7 @@ export function CatalogToolbar({
           </button>
         </div>
       </BottomSheet>
-      <p className="min-w-0 px-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+      <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
         {lead === undefined ? null : (
           <>
             {lead}

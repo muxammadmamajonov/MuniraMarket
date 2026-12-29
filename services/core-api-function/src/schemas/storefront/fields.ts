@@ -51,6 +51,13 @@ export function str(options: StrOptions = {}): Validator<string> {
   return (value, loc, issues) => {
     if (value === undefined) return fail(issues, loc, 'Field required');
     if (typeof value !== 'string') return fail(issues, loc, 'Input should be a valid string');
+    if (!value.isWellFormed()) {
+      return fail(
+        issues,
+        loc,
+        'Input should be a valid string, unable to parse raw data as a unicode string',
+      );
+    }
     const text = options.strip ? pythonStrip(value) : value;
     const length = codePointLength(text);
     if (options.min !== undefined && length < options.min) {

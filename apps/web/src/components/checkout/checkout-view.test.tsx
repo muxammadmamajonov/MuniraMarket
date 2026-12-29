@@ -4,6 +4,7 @@ import { LocaleProvider } from '@/i18n/context';
 import type { Address } from '@/lib/address/address';
 import { ADDRESS_STORAGE_ITEM, resetDeliveryAddressMemory } from '@/lib/address/storage';
 import { ApiRequestError } from '@/lib/api/errors';
+import { CartProvider, useOptionalCart } from '@/lib/cart';
 import {
   WORST,
   address,
@@ -475,7 +476,7 @@ describe('CheckoutView: quote', () => {
     );
   });
 
-  it('flags lines that cannot be bought, with no in-page back link (Telegram BackButton goes to the cart)', async () => {
+  it('flags lines that cannot be bought and leads to the cart, where they can be removed', async () => {
     routes['POST /checkout/quote'] = () =>
       respond(
         quote({
@@ -488,7 +489,10 @@ describe('CheckoutView: quote', () => {
     await loaded();
     await quoted();
     expect(screen.getByTestId('cart-issues')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Savat/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Savatga o‘tish' })).toHaveAttribute(
+      'href',
+      '/uz/cart',
+    );
     expect(submitButton()).toBeDisabled();
   });
 });
@@ -667,6 +671,72 @@ describe('CheckoutView: placing the order (browser)', () => {
     expect(within(notice).getByTestId('price-was').textContent).toBe(uzs(60000));
     expect(within(notice).getByTestId('price-now').textContent).toBe(uzs(78000));
     expect(orderPosts()).toHaveLength(0);
+  });
+
+  it('does not ask to confirm a new total for a cart that cannot be ordered', async () => {
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    renderCheckout();
+    await loaded();
+    await fillValid();
+
+    offset = 61_000;
+    routes['POST /checkout/quote'] = () =>
+      respond(
+        quote({
+          total_uzs: 78000,
+          items: [line({ issue: 'product_inactive' })],
+          issues: ['cart_has_issues'],
+          can_place_order: false,
+        }),
+      );
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByTestId('cart-issues')).toBeInTheDocument();
+    expect(screen.queryByTestId('price-changed')).toBeNull();
+    expect(submitButton()).toBeDisabled();
+    expect(orderPosts()).toHaveLength(0);
+  });
+
+  it('withdraws the confirm button when the new quote says the cart cannot be ordered', async () => {
+    renderCheckout();
+    await loaded();
+    await fillValid();
+    routes['POST /orders'] = () => apiError('price_changed', 409, { total_uzs: 78000 });
+    routes['POST /checkout/quote'] = () =>
+      respond(quote({ total_uzs: 78000, issues: ['cart_has_issues'], can_place_order: false }));
+    fireEvent.click(submitButton());
+    expect(await screen.findByTestId('cart-issues')).toBeInTheDocument();
+    expect(screen.queryByTestId('price-changed')).toBeNull();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('shares the loaded cart with the badge, and the emptied one after the order', async () => {
+    function Badge() {
+      return <output data-testid="badge">{useOptionalCart()?.itemCount}</output>;
+    }
+    render(
+      <LocaleProvider locale="uz">
+        <TelegramProvider>
+          <MapsConfigProvider apiKey={null} geocoderApiKey={null}>
+            <CartProvider>
+              <Badge />
+              <CheckoutView />
+            </CartProvider>
+          </MapsConfigProvider>
+        </TelegramProvider>
+      </LocaleProvider>,
+    );
+    await loaded();
+    await fillValid();
+    await waitFor(() =>
+      expect(screen.getByTestId('badge')).toHaveTextContent(String(cart().item_count)),
+    );
+    routes['GET /cart'] = () => respond(cart({ items: [], item_count: 0, total_uzs: 0 }));
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByTestId('badge')).toHaveTextContent('0'));
   });
 
   it('does not re-quote when the quote is still fresh', async () => {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/i18n/context';
 import { ApiRequestError } from '@/lib/api/errors';
 import { apiError, order, respond, WORST } from '@/lib/checkout/test-fixtures';
@@ -45,6 +45,8 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => window.history.replaceState(null, '', '/'));
+
 function gets() {
   return session.apiFetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'GET');
 }
@@ -73,7 +75,7 @@ describe('OrderDetailView: content', () => {
     expect(delivery).not.toHaveTextContent('Qavat');
     expect(delivery).not.toHaveTextContent('Mo‘ljal');
     expect(screen.getByRole('region', { name: 'Qabul qiluvchi' })).toHaveTextContent(
-      '+998001234567',
+      '+998 00 123 45 67',
     );
     expect(screen.getByRole('region', { name: 'To‘lov usuli' })).toHaveTextContent(
       'Yetkazilganda naqd pul',
@@ -125,6 +127,56 @@ describe('OrderDetailView: content', () => {
     );
     expect(screen.getByTestId('order-number')).toHaveTextContent('MM-000123');
     expect(screen.getByText('Yangi', { selector: '[data-status]' })).toBeInTheDocument();
+  });
+
+  it('forgets ?placed once it is shown, so a reload or a shared link does not repeat it', async () => {
+    window.history.replaceState(null, '', `/uz/orders/${ID}?placed=1`);
+    const view = renderDetail(true);
+    expect(await screen.findByTestId('placed-banner')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(window.location.pathname).toBe(`/uz/orders/${ID}`);
+    // The server renders the page again without the parameter: this visit keeps its banner.
+    view.rerender(
+      <LocaleProvider locale="uz">
+        <TelegramProvider>
+          <OrderDetailView id={ID} placed={false} />
+        </TelegramProvider>
+      </LocaleProvider>,
+    );
+    expect(screen.getByTestId('placed-banner')).toBeInTheDocument();
+  });
+
+  it('never says "accepted" about a cancelled order', async () => {
+    routes[`GET /orders/${ID}`] = () =>
+      respond(order({ status: 'CANCELLED', can_cancel: false, cancel_reason: null }));
+    renderDetail(true);
+    await screen.findByTestId('order-number');
+    expect(screen.queryByTestId('placed-banner')).toBeNull();
+  });
+
+  it('is headed by the number alone, which stays in one piece', async () => {
+    renderDetail();
+    await screen.findByTestId('order-number');
+    const headings = screen.getAllByRole('heading', { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent(/^Buyurtma № MM-000123$/);
+    expect(within(headings[0] as HTMLElement).getByText('№ MM-000123')).toHaveClass('inline-block');
+  });
+
+  it('has a heading before there is a number', async () => {
+    routes[`GET /orders/${ID}`] = () => new Promise<Response>(() => undefined);
+    renderDetail();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Buyurtma');
+  });
+
+  it('joins every step of the timeline, the ones ahead in the quiet colour', async () => {
+    renderDetail();
+    const steps = within(await screen.findByTestId('timeline')).getAllByRole('listitem');
+    const lines = steps.map((step) => step.querySelector('[data-connector]'));
+    expect(lines.map((line) => line !== null)).toEqual([true, true, true, true, true, false]);
+    expect(lines[1]).toHaveClass('grow', 'bg-border');
+    // The space between two steps belongs to the text, so the line beside it reaches the next dot.
+    for (const step of steps) expect(step.className).not.toMatch(/(^|\s)pb-/);
   });
 
   it('says "we found your order" when a retry was answered with the existing order (?placed=found)', async () => {
@@ -213,8 +265,11 @@ describe('OrderDetailView: content', () => {
     routes[`GET /orders/${ID}`] = () => apiError('order_not_found', 404);
     renderDetail();
     expect(await screen.findByText('Buyurtma topilmadi')).toBeInTheDocument();
-    // No in-page back link: Telegram's BackButton (or the browser's) leads back to the list.
-    expect(screen.queryByRole('link')).toBeNull();
+    // An old link may be the first page of the visit: there is no "back" to rely on.
+    expect(screen.getByRole('link', { name: 'Buyurtmalarim' })).toHaveAttribute(
+      'href',
+      '/uz/orders',
+    );
     expect(screen.queryByTestId('order-number')).toBeNull();
   });
 
@@ -254,6 +309,19 @@ describe('OrderDetailView: cancelling', () => {
   }
   const confirm = (dialog: HTMLElement) =>
     within(dialog).getByRole('button', { name: 'Bekor qilish' });
+
+  it('takes "accepted" back when the order is cancelled on the same visit', async () => {
+    routes[`POST /orders/${ID}/cancel`] = () =>
+      respond(order({ status: 'CANCELLED', can_cancel: false, cancel_reason: 'Xato' }));
+    renderDetail(true);
+    await screen.findByTestId('placed-banner');
+    fireEvent.click(screen.getByTestId('cancel-order'));
+    const dialog = screen.getByRole('dialog', { name: 'Buyurtmani bekor qilasizmi?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xato buyurtma berdim' }));
+    fireEvent.click(confirm(dialog));
+    expect(await screen.findByTestId('cancelled-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('placed-banner')).toBeNull();
+  });
 
   it('offers cancellation only when the API says the order can be cancelled', async () => {
     routes[`GET /orders/${ID}`] = () => respond(order({ can_cancel: false, status: 'PICKING' }));

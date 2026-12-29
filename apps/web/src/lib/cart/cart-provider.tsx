@@ -40,8 +40,8 @@ export interface CartContextValue {
   /** Quantity (pieces, or grams for goods sold by weight) to show for a product: the one being applied right now, else the server's. */
   quantityOf: (productId: string) => number;
   /**
-   * Sets a product's quantity (0 removes it). The new value shows at once; requests for one
-   * product are sent one at a time and coalesced, so rapid taps cost one round trip, not many.
+   * Sets a product's quantity (0 removes it). The new value shows at once; requests are
+   * sent one at a time and coalesced per product, so rapid taps cost one round trip, not many.
    */
   setQuantity: (product: CartProduct, quantity: number) => void;
   /** Why the last change to this product failed, in the page language; `null` when it did not. */
@@ -52,6 +52,12 @@ export interface CartContextValue {
   replaceCart: (cart: Cart) => void;
   /** Resolves once no quantity change is queued or in flight (at once when idle). */
   settled: () => Promise<void>;
+  /**
+   * Runs one cart request after all earlier ones and adopts the cart it returns. Every answer is
+   * the whole cart, so two requests in flight could be answered out of order and leave the older
+   * cart on screen.
+   */
+  write: (request: () => Promise<Cart>) => Promise<Cart>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -63,6 +69,22 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
 interface Owned {
   userId: string;
   cart: Cart;
+}
+
+interface Wanted {
+  product: CartProduct;
+  quantity: number;
+  /** Chosen before the cart was known: `quantity` goes on top of what the cart turns out to hold. */
+  onTop: boolean;
+}
+
+/** A promise that something else settles. */
+function signal(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 /**
@@ -85,121 +107,164 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // The cart as the latest request answered it, readable from the request loop.
   const cartRef = useRef<Cart | null>(null);
+  const currentUser = useRef<string | null>(null);
   // Bumped whenever a cart is adopted, so a slow initial load cannot overwrite a newer cart.
   const generation = useRef(0);
-  const desired = useRef(new Map<string, number>());
-  const running = useRef(new Set<string>());
-  // Products whose quantities are grams, for the wording of a "not enough stock" answer.
-  const weighed = useRef(new Set<string>());
-  // Callers of `settled()` waiting for the last running drain to finish.
-  const idleWaiters = useRef<(() => void)[]>([]);
-
-  const settled = useCallback(
-    () =>
-      running.current.size === 0
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            idleWaiters.current.push(resolve);
-          }),
-    [],
-  );
+  // Settled when the initial load has ended, well or badly, or a cart came from elsewhere.
+  const firstLoad = useRef(signal());
+  const desired = useRef(new Map<string, Wanted>());
+  // The running request loop, and the end of the queue of requests.
+  const draining = useRef<Promise<void> | null>(null);
+  const lastWrite = useRef<Promise<unknown>>(Promise.resolve());
 
   // A cart that belongs to another (or no) user is never shown.
   const cart = owned !== null && owned.userId === userId ? owned.cart : null;
 
   const adopt = useCallback(
     (next: Cart) => {
-      if (userId === null) return;
+      if (userId === null || currentUser.current !== userId) return;
       generation.current += 1;
       cartRef.current = next;
       setOwned({ userId, cart: next });
+      firstLoad.current.resolve();
     },
     [userId],
   );
 
+  const write = useCallback(
+    (request: () => Promise<Cart>): Promise<Cart> => {
+      const run = lastWrite.current.then(async () => {
+        const next = await request();
+        adopt(next);
+        return next;
+      });
+      lastWrite.current = run.catch(() => undefined);
+      return run;
+    },
+    [adopt],
+  );
+
+  const settled = useCallback(async () => {
+    while (draining.current !== null) await draining.current;
+    await lastWrite.current;
+  }, []);
+
   useEffect(() => {
-    if (userId === null) {
+    if (currentUser.current !== userId) {
+      currentUser.current = userId;
       cartRef.current = null;
-      return undefined;
+      desired.current.clear();
     }
+    if (userId === null) return undefined;
     let cancelled = false;
     const startedAt = generation.current;
+    const load = signal();
+    firstLoad.current = load;
     getCart(apiFetch)
       .then((loaded) => {
-        if (cancelled || generation.current !== startedAt) return;
-        generation.current += 1;
-        cartRef.current = loaded;
-        setOwned({ userId, cart: loaded });
+        if (!cancelled && generation.current === startedAt) adopt(loaded);
       })
       .catch(() => {
         // The badge simply stays hidden; the cart page reports load failures itself, and the next
         // successful cart call brings this copy up to date.
-      });
+      })
+      .finally(load.resolve);
     return () => {
       cancelled = true;
+      load.resolve();
     };
-  }, [userId, apiFetch]);
+  }, [userId, apiFetch, adopt]);
 
-  const drain = useCallback(
-    async (productId: string) => {
-      if (running.current.has(productId)) return;
-      running.current.add(productId);
+  /** Sends the newest wanted quantity of one product, if it still differs from the cart. */
+  const send = useCallback(
+    async (productId: string): Promise<void> => {
+      const held = () =>
+        cartRef.current?.items.find((line) => line.product.id === productId)?.quantity ?? 0;
+
+      if (cartRef.current === null) await firstLoad.current.promise;
+      if (cartRef.current === null) await write(() => getCart(apiFetch));
+      for (const [id, wanted] of desired.current) {
+        if (!wanted.onTop) continue;
+        const inCart = cartRef.current?.items.find((line) => line.product.id === id)?.quantity ?? 0;
+        const quantity = Math.min(maxSaleQuantity(wanted.product), inCart + wanted.quantity);
+        desired.current.set(id, { ...wanted, quantity, onTop: false });
+        setPending((all) => ({ ...all, [id]: quantity }));
+      }
+
+      const target = desired.current.get(productId)?.quantity;
+      desired.current.delete(productId);
+      if (target === undefined || target === held()) return;
+      const request = () =>
+        target === 0
+          ? removeCartItem(apiFetch, productId)
+          : held() === 0
+            ? addCartItem(apiFetch, { product_id: productId, quantity: target })
+            : updateCartItem(apiFetch, productId, { quantity: target });
       try {
-        for (;;) {
-          const target = desired.current.get(productId);
-          if (target === undefined) break;
-          desired.current.delete(productId);
-          const current =
-            cartRef.current?.items.find((line) => line.product.id === productId)?.quantity ?? 0;
-          if (target === current) continue;
-          try {
-            const next =
-              target === 0
-                ? await removeCartItem(apiFetch, productId)
-                : current === 0
-                  ? await addCartItem(apiFetch, { product_id: productId, quantity: target })
-                  : await updateCartItem(apiFetch, productId, { quantity: target });
-            adopt(next);
-          } catch (error) {
-            desired.current.delete(productId);
-            haptics.notify('error');
-            if (error instanceof ApiRequestError && error.code === 'rate_limited') {
-              startCooldown(retryAfterSeconds(error.retryAfter));
-              setErrors((all) => ({ ...all, [productId]: dict.product.errors.rateLimited }));
-            } else {
-              const message = addToCartErrorMessage(
-                error,
-                dict,
-                { weighed: weighed.current.has(productId), locale },
-                retry,
-              );
-              setErrors((all) => ({ ...all, [productId]: message }));
-            }
-            break;
-          }
-        }
-      } finally {
-        running.current.delete(productId);
-        setPending((all) => without(all, productId));
-        if (running.current.size === 0) {
-          const waiters = idleWaiters.current;
-          idleWaiters.current = [];
-          for (const resolve of waiters) resolve();
-        }
+        await write(request);
+      } catch (error) {
+        if (!(error instanceof ApiRequestError) || error.code !== 'cart_item_not_found')
+          throw error;
+        // The line is gone on the server (ordered or removed in another tab): start from its cart.
+        await write(() => getCart(apiFetch));
+        await write(request);
       }
     },
-    [apiFetch, adopt, dict, locale, haptics, retry, startCooldown],
+    [apiFetch, write],
   );
+
+  const fail = useCallback(
+    (product: CartProduct, error: unknown) => {
+      haptics.notify('error');
+      if (error instanceof ApiRequestError && error.code === 'rate_limited') {
+        startCooldown(retryAfterSeconds(error.retryAfter));
+        // Whatever still waits would be refused too.
+        const refused = [product.id, ...desired.current.keys()];
+        desired.current.clear();
+        setPending({});
+        setErrors((all) => ({
+          ...all,
+          ...Object.fromEntries(refused.map((id) => [id, dict.product.errors.rateLimited])),
+        }));
+        return;
+      }
+      desired.current.delete(product.id);
+      const sale = { weighed: isWeighed(product), locale };
+      const message = addToCartErrorMessage(error, dict, sale, retry);
+      setErrors((all) => ({ ...all, [product.id]: message }));
+    },
+    [dict, haptics, locale, retry, startCooldown],
+  );
+
+  const drain = useCallback(() => {
+    if (draining.current !== null) return;
+    const run = async () => {
+      for (;;) {
+        const product = desired.current.values().next().value?.product;
+        if (product === undefined) break;
+        try {
+          await send(product.id);
+        } catch (error) {
+          fail(product, error);
+        }
+        if (!desired.current.has(product.id)) setPending((all) => without(all, product.id));
+      }
+      draining.current = null;
+    };
+    draining.current = run();
+  }, [send, fail]);
 
   const setQuantity = useCallback(
     (product: CartProduct, quantity: number) => {
       const next = Math.max(0, Math.min(maxSaleQuantity(product), Math.trunc(quantity)));
-      if (isWeighed(product)) weighed.current.add(product.id);
-      else weighed.current.delete(product.id);
       setErrors((all) => (product.id in all ? without(all, product.id) : all));
       setPending((all) => ({ ...all, [product.id]: next }));
-      desired.current.set(product.id, next);
-      void drain(product.id);
+      desired.current.set(product.id, {
+        product,
+        quantity: next,
+        onTop: cartRef.current === null,
+      });
+      drain();
     },
     [drain],
   );
@@ -218,8 +283,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       waiting: waitSeconds > 0,
       replaceCart: adopt,
       settled,
+      write,
     }),
-    [cart, pending, errors, setQuantity, waitSeconds, adopt, settled],
+    [cart, pending, errors, setQuantity, waitSeconds, adopt, settled, write],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
@@ -255,4 +321,13 @@ function alreadySettled(): Promise<void> {
  */
 export function useCartSettled(): () => Promise<void> {
   return useContext(CartContext)?.settled ?? alreadySettled;
+}
+
+function runNow(request: () => Promise<Cart>): Promise<Cart> {
+  return request();
+}
+
+/** {@link CartContextValue.write} for requests made elsewhere; runs them at once without a provider. */
+export function useCartWrite(): CartContextValue['write'] {
+  return useContext(CartContext)?.write ?? runNow;
 }

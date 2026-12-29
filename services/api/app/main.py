@@ -47,7 +47,7 @@ INIT_DATA_MAX_BODY_BYTES = 8 * 1024
 # The OIDC start request carries only a return path.
 OIDC_START_MAX_BODY_BYTES = 2 * 1024
 # Catalog CSV import (admin only): the one route allowed a body above the 64 KiB default.
-CSV_IMPORT_MAX_BODY_BYTES = 1024 * 1024
+CSV_IMPORT_MAX_BODY_BYTES = 3 * 1024 * 1024
 
 
 def build_identity_verifier(settings: Settings, clock: Clock) -> TelegramIdentityVerifier:

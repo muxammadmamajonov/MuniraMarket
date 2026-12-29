@@ -3,10 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/i18n/context';
 import ErrorPage from './error';
 import NotFound from './not-found';
+import UnknownPage from './[...rest]/page';
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn() }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mocks.refresh }),
+  notFound: () => {
+    throw new Error('NEXT_NOT_FOUND');
+  },
+}));
 
 beforeEach(() => {
   mocks.refresh.mockReset();
@@ -42,5 +48,9 @@ describe('admin not-found page', () => {
   it('links back to the locale home page', () => {
     wrap(<NotFound />, 'uz');
     expect(screen.getByRole('link').getAttribute('href')).toBe('/uz');
+  });
+
+  it('answers every unknown path under a locale', () => {
+    expect(() => UnknownPage()).toThrow('NEXT_NOT_FOUND');
   });
 });

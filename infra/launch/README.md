@@ -19,5 +19,5 @@ Status documents (read `roadmap.md` first; it is the canonical P0/P1/P2 list):
 
 Automated part of the gate: `node infra/cloudflare/scripts/launch-gate.mts` (with the production
 deploy variables exported). It fails while legal content is pending, while any production
-variable is missing or invalid, or if the admin would load images from a host its CSP does not
-allow-list.
+variable is missing or invalid, or if the admin's CSP allows images from anywhere but itself and
+the photo host. `deploy.mts` prints its result before every production deploy, without stopping on it.

@@ -24,8 +24,16 @@ export interface BackButtonConfig {
 }
 
 /**
- * Shows Telegram's native BackButton while `visible` and calls `onClick` when it is pressed.
- * The listener is always removed and the button hidden again on cleanup. No-op in a browser.
+ * Who wants the BackButton, the newest last. Telegram calls every registered listener on a press,
+ * so only the newest is ever registered: with the map open over a page, one press closes the map
+ * and nothing else.
+ */
+const backHandlers: (() => void)[] = [];
+
+/**
+ * Shows Telegram's native BackButton while `visible` and calls `onClick` when it is pressed. A
+ * dialog that uses it takes it over from the page under it and gives it back on cleanup; the
+ * button is hidden when nobody is left. No-op in a browser.
  */
 export function useBackButton({ visible, onClick }: BackButtonConfig): void {
   const webApp = useWebApp();
@@ -35,11 +43,19 @@ export function useBackButton({ visible, onClick }: BackButtonConfig): void {
     if (webApp === null || !visible) return undefined;
     const button = webApp.BackButton;
     const handler = () => handlerRef.current();
+    const covered = backHandlers.at(-1);
+    if (covered !== undefined) button.offClick(covered);
+    backHandlers.push(handler);
     button.onClick(handler);
     button.show();
     return () => {
+      const wasNewest = backHandlers.at(-1) === handler;
+      backHandlers.splice(backHandlers.indexOf(handler), 1);
+      if (!wasNewest) return;
       button.offClick(handler);
-      button.hide();
+      const next = backHandlers.at(-1);
+      if (next === undefined) button.hide();
+      else button.onClick(next);
     };
   }, [webApp, visible, handlerRef]);
 }

@@ -161,6 +161,64 @@ describe.skipIf(!hasDatabase)('admin catalog CSV', () => {
     ]);
   });
 
+  it('leaves the price and stock of a YesPOS product to YesPOS', async () => {
+    const sku = '478/00 олма';
+    const id = await addProduct(db, fruit, sku, { slug: 'olma', price: 12_000, stock: 5 });
+    await db.query(
+      `UPDATE products SET yespos_id = 7, yespos_stock = 5, unit = 'kg', weight_step_g = 500,
+              name_en = 'Apple' WHERE id = $1`,
+      [id],
+    );
+    // Exported, then sold in the shop: not a change the file has to know about.
+    const exported = new TextDecoder().decode(
+      new Uint8Array(await (await adminCall(app, admin, 'GET', EXPORT)).arrayBuffer()),
+    );
+    expect(exported).toContain('"Apple"');
+    expect(exported).toContain('"kg","500","12000"');
+    await db.query('UPDATE products SET stock_quantity = 3, yespos_stock = 3 WHERE id = $1', [id]);
+    const edited = exported.replace('"12000"', '"1"').replace('"Apple"', '"Red apple"');
+    const preview = await jsonOf(upload(edited, '?dry_run=true'));
+    expect(preview).toMatchObject({ updates: 1, errors: [], managed_by_pos_ignored: 1 });
+    expect(await jsonOf(upload(edited))).toMatchObject({
+      applied: true,
+      updates: 1,
+      managed_by_pos_ignored: 1,
+    });
+    const { rows } = await db.query(
+      'SELECT price_uzs, stock_quantity, weight_step_g, name_en FROM products',
+    );
+    expect(rows).toEqual([
+      { price_uzs: 12_000, stock_quantity: 3, weight_step_g: 500, name_en: 'Red apple' },
+    ]);
+  });
+
+  it('writes the stock an audit reader sees when a row ends the sale by weight', async () => {
+    const id = await addProduct(db, fruit, 'DEMO-OLMA', { slug: 'olma', stock: 5_500 });
+    await db.query(
+      `UPDATE products SET yespos_id = 7, yespos_stock = 5500, unit = 'kg', weight_step_g = 500`,
+    );
+    const result = await jsonOf(
+      upload(
+        toCsv([
+          csvRow({
+            sku: 'DEMO-OLMA',
+            slug: 'olma',
+            name_uz: 'Demo DEMO-OLMA',
+            name_ru: 'Демо DEMO-OLMA',
+            unit: 'piece',
+          }),
+        ]),
+      ),
+    );
+    expect(result).toMatchObject({ applied: true, updates: 1 });
+    const [audit] = await auditRows(db, "action = 'product.update' AND entity_id = $1", [id]);
+    expect(audit?.details['changes']).toEqual({
+      unit: { from: 'kg', to: 'piece' },
+      weight_step_g: { from: 500, to: null },
+      stock_quantity: { from: 5_500, to: 5 },
+    });
+  });
+
   it('dry_run never writes', async () => {
     await seed();
     const before = await products();
@@ -177,6 +235,7 @@ describe.skipIf(!hasDatabase)('admin catalog CSV', () => {
       unchanged: 0,
       errors: [],
       errors_truncated: false,
+      managed_by_pos_ignored: 0,
     });
     expect(await products()).toEqual(before);
     expect(await auditCount()).toBe(0);
@@ -342,14 +401,14 @@ describe.skipIf(!hasDatabase)('admin catalog CSV', () => {
     expect(malformed.status).toBe(422);
     expect((await errorOf(malformed)).code).toBe('csv_malformed');
 
-    const rows = Array.from({ length: 2001 }, (_, i) =>
+    const rows = Array.from({ length: 5001 }, (_, i) =>
       csvRow({ sku: `DEMO-${i}`, slug: `demo-${i}` }),
     );
     const tooMany = await upload(toCsv(rows));
     expect(tooMany.status).toBe(422);
     expect((await errorOf(tooMany)).code).toBe('csv_too_many_rows');
 
-    const tooLarge = await upload('x'.repeat(1024 * 1024 + 1));
+    const tooLarge = await upload('x'.repeat(3 * 1024 * 1024 + 1));
     expect(tooLarge.status).toBe(413);
     expect((await errorOf(tooLarge)).code).toBe('payload_too_large');
 

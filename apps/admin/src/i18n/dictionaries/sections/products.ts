@@ -67,14 +67,23 @@ export interface ProductsDict {
     };
     preview: string;
     previewAlt: string;
-    previewUnavailable: string;
-    previewDisabled: string;
+    /** The address is fine, but the panel only loads the store's own photos. */
+    previewElsewhere: string;
     submitNew: string;
     submitEdit: string;
     created: string;
     saved: string;
     noChanges: string;
     archivedBanner: string;
+    /** Shown for goods whose price and stock the till (YesPOS) owns. */
+    managedNote: string;
+    /** Weight figures above the API's limit (1 000 000 g). */
+    weightTooHeavy: string;
+    /** Staff marked the product as sold out: it stays at 0 until the till reports more. */
+    hold: { text: string; button: string; done: string; doneEmpty: string };
+    /** Somebody else saved the product while this form was open. */
+    conflict: { text: string; fields: string };
+    leave: { title: string; description: string; confirm: string };
     archive: { button: string; title: string; description: string; confirm: string };
     restore: { button: string; hint: string; done: string };
     noCategories: string;
@@ -154,16 +163,31 @@ export const productsDict: Record<Locale, ProductsDict> = {
       },
       preview: 'Ko‘rinishi',
       previewAlt: 'Mahsulot rasmi',
-      previewUnavailable:
-        'Rasm ko‘rsatilmadi: manzil noto‘g‘ri bo‘lishi yoki rasm bu panelda ochilmasligi mumkin.',
-      previewDisabled:
-        'Rasm ko‘rinishi rasm saqlash yoqilgandan keyin paydo bo‘ladi. Manzil baribir saqlanadi.',
+      previewElsewhere:
+        'Bu yerda faqat do‘konning o‘z rasmlari ko‘rinadi. Manzil baribir saqlanadi va do‘konda ochiladi.',
       submitNew: 'Mahsulotni yaratish',
       submitEdit: 'Saqlash',
       created: 'Mahsulot yaratildi.',
       saved: 'Mahsulot saqlandi.',
       noChanges: 'O‘zgarishlar yo‘q.',
       archivedBanner: 'Mahsulot arxivda. Tahrirlash uchun avval uni tiklang.',
+      managedNote: 'Kassadan (YesPOS) keladi, bu yerda o‘zgartirib bo‘lmaydi.',
+      weightTooHeavy: 'Ko‘pi bilan 1 000 000 g (1000 kg).',
+      hold: {
+        text: 'Mahsulot sotuvdan olingan: xodim uni tugagan deb belgilagan. Kassadagi qoldiq oshganda yoki siz qaytarganingizda yana sotiladi.',
+        button: 'Sotuvga qaytarish',
+        done: 'Mahsulot sotuvga qaytarildi, qoldiq kassadan olindi.',
+        doneEmpty: 'Belgi olib tashlandi, lekin kassadagi qoldiq hozir 0.',
+      },
+      conflict: {
+        text: 'Mahsulotni shu orada boshqa kishi o‘zgartirgan. Yangi ma’lumot yuklandi, siz yozganlar saqlanib turibdi. Tekshirib, qayta saqlang.',
+        fields: 'Ikkalangiz ham o‘zgartirgan: {fields}.',
+      },
+      leave: {
+        title: 'O‘zgarishlar saqlanmagan',
+        description: 'Sahifadan chiqsangiz, yozganlaringiz yo‘qoladi.',
+        confirm: 'Saqlamay chiqish',
+      },
       archive: {
         button: 'Arxivlash',
         title: 'Mahsulotni arxivlash',
@@ -251,16 +275,31 @@ export const productsDict: Record<Locale, ProductsDict> = {
       },
       preview: 'Предпросмотр',
       previewAlt: 'Изображение товара',
-      previewUnavailable:
-        'Изображение не показано: адрес может быть неверным или картинка не открывается в этой панели.',
-      previewDisabled:
-        'Предпросмотр появится после включения хранилища изображений. Адрес всё равно сохранится.',
+      previewElsewhere:
+        'Здесь видны только собственные фото магазина. Адрес всё равно сохранится и откроется в магазине.',
       submitNew: 'Создать товар',
       submitEdit: 'Сохранить',
       created: 'Товар создан.',
       saved: 'Товар сохранён.',
       noChanges: 'Изменений нет.',
       archivedBanner: 'Товар в архиве. Чтобы редактировать, сначала восстановите его.',
+      managedNote: 'Приходит из кассы (YesPOS), здесь изменить нельзя.',
+      weightTooHeavy: 'Не больше 1 000 000 г (1000 кг).',
+      hold: {
+        text: 'Товар снят с продажи: сотрудник отметил, что он закончился. Он вернётся, когда остаток в кассе вырастет или когда вы вернёте его сами.',
+        button: 'Вернуть в продажу',
+        done: 'Товар снова в продаже, остаток взят из кассы.',
+        doneEmpty: 'Отметка снята, но в кассе сейчас остаток 0.',
+      },
+      conflict: {
+        text: 'Пока вы редактировали, товар изменил кто-то другой. Новые данные загружены, ваши правки остались в форме. Проверьте и сохраните ещё раз.',
+        fields: 'Изменили вы оба: {fields}.',
+      },
+      leave: {
+        title: 'Изменения не сохранены',
+        description: 'Если уйти со страницы, введённое пропадёт.',
+        confirm: 'Уйти без сохранения',
+      },
       archive: {
         button: 'В архив',
         title: 'Архивировать товар',

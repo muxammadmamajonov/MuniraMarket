@@ -81,8 +81,8 @@ describe('worst-case data (break-ui regression)', () => {
     renderAdmin(<AuditView />);
     const row = await screen.findByTestId('audit-row');
     expect(row).toHaveTextContent(LONG_NAME);
-    expect(row).toHaveTextContent('image_url: — →');
-    expect(row).toHaveTextContent('is_active: Да → Нет');
+    expect(row).toHaveTextContent('Изображение: — →');
+    expect(row).toHaveTextContent('Показывается в магазине: Да → Нет');
     noGarbage();
   });
 

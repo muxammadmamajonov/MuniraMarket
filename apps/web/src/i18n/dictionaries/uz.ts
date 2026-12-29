@@ -589,7 +589,6 @@ export const uz: Dictionary = {
     emptyDoneHint: 'Yetkazilgan buyurtmalar shu yerda saqlanadi.',
     emptyCancelled: 'Bekor qilingan buyurtmalar yo‘q',
     emptyCancelledHint: 'Hammasi joyida: birorta buyurtma bekor qilinmagan.',
-    moreItems: '+{count}',
   },
   pageTitles: {
     catalog: 'Katalog',

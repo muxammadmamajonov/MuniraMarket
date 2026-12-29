@@ -294,72 +294,74 @@ export function UsersView() {
       </FilterSheet>
 
       <ResourceView resource={resource} loadingLabel={copy.loading}>
-        {(data) =>
-          data.items.length === 0 ? (
-            <EmptyState title={filtered ? copy.emptyFiltered : copy.empty} />
-          ) : (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground tabular">
-                {formatMessage(dict.common.total, { count: formatCount(data.total) })}
-              </p>
-              <DataTable
-                caption={copy.table}
-                columns={columns}
-                rows={data.items}
-                rowKey={(user) => user.id}
-                rowTestId="user-row"
-                mobileRow={(user) => {
-                  const name = userDisplayName(user, copy.telegramId);
-                  return (
-                    <SwipeActions
-                      open={openRow === user.id}
-                      onOpenChange={(next) => setOpenRow(next ? user.id : null)}
-                      actions={[
-                        {
-                          label: copy.changeRole,
-                          accessibleName: `${copy.changeRole}: ${name}`,
-                          tone: 'neutral',
-                          testId: 'change-role',
-                          onSelect: (opener) => setDialog({ kind: 'role', user, opener }),
-                        },
-                        {
-                          label: user.is_blocked ? copy.unblock : copy.block,
-                          accessibleName: `${user.is_blocked ? copy.unblock : copy.block}: ${name}`,
-                          tone: user.is_blocked ? 'success' : 'danger',
-                          testId: 'toggle-block',
-                          onSelect: (opener) => setDialog({ kind: 'block', user, opener }),
-                        },
-                      ]}
-                    >
-                      <div className="flex min-h-[4.5rem] items-center gap-3 px-4 py-3">
-                        <Avatar user={user} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold">{name}</span>
-                          <span className="block truncate text-[13px] text-muted-foreground">
-                            {dict.roles[user.role]}
-                            {user.username === null || user.username === ''
-                              ? null
-                              : ` · @${user.username}`}
+        {(data) => (
+          <div className="flex flex-col gap-4">
+            {data.items.length === 0 ? (
+              <EmptyState title={filtered ? copy.emptyFiltered : copy.empty} />
+            ) : (
+              <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground tabular">
+                  {formatMessage(dict.common.total, { count: formatCount(data.total) })}
+                </p>
+                <DataTable
+                  caption={copy.table}
+                  columns={columns}
+                  rows={data.items}
+                  rowKey={(user) => user.id}
+                  rowTestId="user-row"
+                  mobileRow={(user) => {
+                    const name = userDisplayName(user, copy.telegramId);
+                    return (
+                      <SwipeActions
+                        open={openRow === user.id}
+                        onOpenChange={(next) => setOpenRow(next ? user.id : null)}
+                        actions={[
+                          {
+                            label: copy.changeRole,
+                            accessibleName: `${copy.changeRole}: ${name}`,
+                            tone: 'neutral',
+                            testId: 'change-role',
+                            onSelect: (opener) => setDialog({ kind: 'role', user, opener }),
+                          },
+                          {
+                            label: user.is_blocked ? copy.unblock : copy.block,
+                            accessibleName: `${user.is_blocked ? copy.unblock : copy.block}: ${name}`,
+                            tone: user.is_blocked ? 'success' : 'danger',
+                            testId: 'toggle-block',
+                            onSelect: (opener) => setDialog({ kind: 'block', user, opener }),
+                          },
+                        ]}
+                      >
+                        <div className="flex min-h-[4.5rem] items-center gap-3 px-4 py-3">
+                          <Avatar user={user} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold">{name}</span>
+                            <span className="block truncate text-[13px] text-muted-foreground">
+                              {dict.roles[user.role]}
+                              {user.username === null || user.username === ''
+                                ? null
+                                : ` · @${user.username}`}
+                            </span>
                           </span>
-                        </span>
-                        {user.is_blocked ? (
-                          <span className="inline-flex shrink-0 items-center rounded-full bg-danger-soft px-2.5 py-0.5 text-[13px] leading-5 font-semibold text-danger">
-                            {copy.blockedBadge}
-                          </span>
-                        ) : null}
-                      </div>
-                    </SwipeActions>
-                  );
-                }}
-              />
-              <Pagination
-                page={page}
-                totalPages={data.total_pages}
-                hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
-              />
-            </div>
-          )
-        }
+                          {user.is_blocked ? (
+                            <span className="inline-flex shrink-0 items-center rounded-full bg-danger-soft px-2.5 py-0.5 text-[13px] leading-5 font-semibold text-danger">
+                              {copy.blockedBadge}
+                            </span>
+                          ) : null}
+                        </div>
+                      </SwipeActions>
+                    );
+                  }}
+                />
+              </div>
+            )}
+            <Pagination
+              page={page}
+              totalPages={data.total_pages}
+              hrefFor={(target) => hrefWith({ page: target > 1 ? String(target) : null })}
+            />
+          </div>
+        )}
       </ResourceView>
 
       {dialog?.kind === 'role' ? (

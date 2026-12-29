@@ -29,8 +29,11 @@ from app.repositories.admin_catalog import (
     CategoryCycleError,
     CategoryNotEmptyError,
     CategoryNotFoundError,
+    CategorySlugLockedError,
     InvalidOldPriceError,
+    ManagedByPosError,
     ProductArchivedError,
+    ProductChangedError,
     ProductNotFoundError,
     ProductStatusFilter,
     ReferencedCategoryNotFoundError,
@@ -83,11 +86,21 @@ def to_api_error(exc: AdminCatalogError) -> ApiError:
                 {"loc": ["body", "old_price_uzs"], "msg": "old_price_uzs must be above price_uzs"}
             ],
         )
+    if isinstance(exc, ManagedByPosError):
+        return ApiError(
+            409,
+            "managed_by_pos",
+            "YesPOS owns the price and stock of this product; change them at the till",
+            details=[{"loc": ["body", field], "msg": "Managed by YesPOS"} for field in exc.fields],
+        )
     simple: dict[type[AdminCatalogError], ApiError] = {
         CategoryNotFoundError: ApiError(404, "category_not_found", "Category not found"),
         ProductNotFoundError: ApiError(404, "product_not_found", "Product not found"),
         CategoryCycleError: ApiError(
             409, "category_cycle", "A category cannot be moved under itself or its descendants"
+        ),
+        CategorySlugLockedError: ApiError(
+            409, "category_slug_locked", "The YesPOS sync files products under this slug"
         ),
         CategoryNotEmptyError: ApiError(
             409, "category_not_empty", "The category still has subcategories or products"
@@ -96,6 +109,9 @@ def to_api_error(exc: AdminCatalogError) -> ApiError:
         SkuTakenError: ApiError(409, "sku_taken", "SKU is already used"),
         ProductArchivedError: ApiError(
             409, "product_archived", "The product is archived; restore it first"
+        ),
+        ProductChangedError: ApiError(
+            409, "product_changed", "The product changed since it was read; load it again"
         ),
     }
     return simple.get(type(exc), ApiError(500, "internal_error", "Internal server error"))
@@ -148,7 +164,8 @@ async def update_category(
     catalog: AdminCatalogRepositoryDep,
 ) -> AdminCategory:
     """Change the fields sent. ``parent_id: null`` moves it to the top level; a parent that is the
-    category itself or one of its descendants is ``409 category_cycle``."""
+    category itself or one of its descendants is ``409 category_cycle``; a new slug for a
+    category the YesPOS sync files products under is ``409 category_slug_locked``."""
     try:
         record = await catalog.update_category(
             category_id, payload.changes(), actor=actor_of(admin)
@@ -258,7 +275,11 @@ async def update_product(
     catalog: AdminCatalogRepositoryDep,
 ) -> AdminProduct:
     """Change the fields sent. ``409 product_archived`` for an archived product (restore it
-    first); ``old_price_uzs`` must stay above ``price_uzs`` after the change (422)."""
+    first); ``old_price_uzs`` must stay above ``price_uzs`` after the change (422).
+
+    ``409 managed_by_pos``: YesPOS owns the price and stock of this product and the body changes
+    one (sending the current value is fine). ``409 product_changed``: ``expected_updated_at`` is
+    not the product's ``updated_at`` any more."""
     try:
         record = await catalog.update_product(product_id, payload.changes(), actor=actor_of(admin))
     except AdminCatalogError as exc:

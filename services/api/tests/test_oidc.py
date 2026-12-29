@@ -511,6 +511,32 @@ async def test_cancelled_and_failed_exchanges(api: httpx.AsyncClient, fake: Fake
     assert failed.headers["location"] == "/uz/auth/telegram?status=failed"
 
 
+@pytest.mark.parametrize(
+    ("reason", "status"),
+    [
+        ("token_endpoint_unreachable", "unavailable"),
+        ("token_endpoint_503", "unavailable"),
+        ("jwks_unreachable", "unavailable"),
+        ("jwks_500", "unavailable"),
+        ("token_endpoint_400", "failed"),
+        ("jwks_malformed", "failed"),
+    ],
+)
+async def test_telegram_being_away_is_not_a_failed_sign_in(
+    api: httpx.AsyncClient,
+    fake: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    reason: str,
+    status: str,
+) -> None:
+    async def identity_for(*_: Any, **__: Any) -> Any:
+        raise OidcError(reason)
+
+    monkeypatch.setattr(OidcClient, "identity_for", identity_for)
+    response = await callback(api, await start(api), fake)
+    assert response.headers["location"] == f"/uz/auth/telegram?status={status}"
+
+
 async def test_unknown_or_malformed_state(api: httpx.AsyncClient) -> None:
     for params in ({"state": "x" * 43, "code": "c"}, {"state": "bad", "code": "c"}, {}):
         response = await api.get(OIDC_CALLBACK_PATH, params=params)

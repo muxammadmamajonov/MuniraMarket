@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 const cart = vi.hoisted(() => ({ itemCount: 0 }));
 vi.mock('@/lib/cart', () => ({ useOptionalCart: () => cart }));
 
-function renderNav(pathname: string, locale: 'uz' | 'ru' = 'uz') {
+function renderNav(pathname: string, locale: 'uz' | 'ru' | 'en' = 'uz') {
   nav.pathname = pathname;
   return render(
     <LocaleProvider locale={locale}>
@@ -117,5 +117,11 @@ describe('BottomNav', () => {
     expect(className).toContain('pb-(--mm-inset-bottom)');
     expect(className).toContain('pl-(--mm-inset-left)');
     expect(className).toContain('pr-(--mm-inset-right)');
+  });
+
+  it('names a cart of one item correctly in English', () => {
+    cart.itemCount = 1;
+    renderNav('/en', 'en');
+    expect(screen.getByRole('link', { name: 'Items in cart: 1' })).toBeInTheDocument();
   });
 });

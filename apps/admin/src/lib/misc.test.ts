@@ -55,12 +55,13 @@ describe('API errors', () => {
 });
 
 describe('csv helpers', () => {
-  it('checks extension, emptiness and the 1 MiB limit', () => {
+  it('checks extension, emptiness and the 3 MiB limit', () => {
     expect(csvFileProblem({ name: 'a.CSV', size: 10 })).toBeNull();
     expect(csvFileProblem({ name: 'a.xlsx', size: 10 })).toBe('not_csv');
     expect(csvFileProblem({ name: 'a.csv', size: 0 })).toBe('empty');
     expect(csvFileProblem({ name: 'a.csv', size: MAX_CSV_BYTES })).toBeNull();
     expect(csvFileProblem({ name: 'a.csv', size: MAX_CSV_BYTES + 1 })).toBe('too_large');
+    expect(MAX_CSV_BYTES).toBe(3 * 1024 * 1024); // the API's and the proxy's limit too
     expect(formatBytes(2048)).toBe('2.0 KB');
   });
 });

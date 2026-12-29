@@ -73,6 +73,7 @@ export type FieldKey =
   | 'category_id'
   | 'parent_id'
   | 'unit'
+  | 'weight_step_g'
   | 'price_uzs'
   | 'old_price_uzs'
   | 'stock_quantity'
@@ -95,6 +96,9 @@ export type AdminErrorCode =
   | 'category_cycle'
   | 'category_not_empty'
   | 'product_archived'
+  | 'product_changed'
+  | 'managed_by_pos'
+  | 'category_slug_locked'
   | 'category_not_found'
   | 'product_not_found'
   | 'user_not_found'
@@ -265,12 +269,13 @@ const validation: Record<Locale, ValidationDict> = {
       category_id: 'Kategoriyani tanlang.',
       parent_id: 'Bunday kategoriya yo‘q yoki u tsikl hosil qiladi.',
       unit: 'O‘lchov birligini tanlang.',
+      weight_step_g: 'Ro‘yxatdagi qadamlardan birini tanlang.',
       price_uzs: '0 dan 1 000 000 000 000 gacha butun son.',
       old_price_uzs: 'Joriy narxdan katta butun son yoki bo‘sh qoldiring.',
       stock_quantity: '0 dan 1 000 000 gacha butun son yoki bo‘sh (hisobsiz).',
       safety_stock: 'Butun son, 0 dan 1 000 000 gacha.',
       sort_order: '−100 000 dan 100 000 gacha butun son.',
-      image_url: 'Faqat https:// manzil, 2048 belgigacha, IP va localhost bo‘lmasin.',
+      image_url: 'https:// manzil (2048 belgigacha) yoki do‘kon rasmi: /products/….webp.',
     },
   },
   ru: {
@@ -288,12 +293,13 @@ const validation: Record<Locale, ValidationDict> = {
       category_id: 'Выберите категорию.',
       parent_id: 'Такой категории нет, или получится цикл.',
       unit: 'Выберите единицу измерения.',
+      weight_step_g: 'Выберите шаг из списка.',
       price_uzs: 'Целое число от 0 до 1 000 000 000 000.',
       old_price_uzs: 'Целое число больше текущей цены или оставьте пустым.',
       stock_quantity: 'Целое число от 0 до 1 000 000 или пусто (без учёта остатков).',
       safety_stock: 'Целое число от 0 до 1 000 000.',
       sort_order: 'Целое число от −100 000 до 100 000.',
-      image_url: 'Только адрес https://, до 2048 символов, без IP-адреса и localhost.',
+      image_url: 'Адрес https:// (до 2048 символов) или фото магазина: /products/….webp.',
     },
   },
 };
@@ -309,6 +315,10 @@ const apiErrors: Record<Locale, ApiErrorsDict> = {
       category_not_empty:
         'Kategoriyada mahsulotlar yoki ichki kategoriyalar bor. Avval ularni boshqa joyga o‘tkazing.',
       product_archived: 'Mahsulot arxivda. Tahrirlashdan oldin uni tiklang.',
+      product_changed: 'Mahsulotni boshqa kishi o‘zgartirgan. Sahifani yangilang.',
+      managed_by_pos: 'Narx va qoldiq kassadan (YesPOS) keladi. Ularni kassada o‘zgartiring.',
+      category_slug_locked:
+        'Bu slugni o‘zgartirib bo‘lmaydi: kassa (YesPOS) mahsulotlarni shu slug bo‘yicha joylaydi.',
       category_not_found: 'Kategoriya topilmadi. Sahifani yangilang.',
       product_not_found: 'Mahsulot topilmadi. U o‘chirilgan bo‘lishi mumkin.',
       user_not_found: 'Foydalanuvchi topilmadi.',
@@ -317,8 +327,8 @@ const apiErrors: Record<Locale, ApiErrorsDict> = {
       csv_invalid_encoding: 'Fayl UTF-8 kodlashida bo‘lishi kerak.',
       csv_invalid_header: 'CSV sarlavhasi shablonga mos kelmaydi. Shablonni yuklab oling.',
       csv_malformed: 'CSV fayl buzilgan (tirnoqlar yoki ustunlar soni noto‘g‘ri).',
-      csv_too_many_rows: 'Faylda 2000 tadan ortiq qator bor. Uni qismlarga bo‘ling.',
-      payload_too_large: 'Fayl juda katta (1 MB dan oshmasin).',
+      csv_too_many_rows: 'Faylda 5000 tadan ortiq qator bor. Uni qismlarga bo‘ling.',
+      payload_too_large: 'Fayl juda katta (3 MB dan oshmasin).',
       unsupported_media_type: 'Fayl turi qo‘llab-quvvatlanmaydi.',
       validation_error: 'Ma’lumotlar noto‘g‘ri. Maydonlarni tekshiring.',
       conflict: 'Ma’lumot boshqa tomonidan o‘zgartirilgan. Sahifani yangilang.',
@@ -335,6 +345,9 @@ const apiErrors: Record<Locale, ApiErrorsDict> = {
       category_cycle: 'Категорию нельзя вложить в саму себя или в своего потомка.',
       category_not_empty: 'В категории есть товары или вложенные категории. Сначала перенесите их.',
       product_archived: 'Товар в архиве. Сначала восстановите его.',
+      product_changed: 'Товар изменил кто-то другой. Обновите страницу.',
+      managed_by_pos: 'Цена и остаток приходят из кассы (YesPOS). Меняйте их в кассе.',
+      category_slug_locked: 'Этот slug менять нельзя: по нему касса (YesPOS) раскладывает товары.',
       category_not_found: 'Категория не найдена. Обновите страницу.',
       product_not_found: 'Товар не найден. Возможно, он удалён.',
       user_not_found: 'Пользователь не найден.',
@@ -343,8 +356,8 @@ const apiErrors: Record<Locale, ApiErrorsDict> = {
       csv_invalid_encoding: 'Файл должен быть в кодировке UTF-8.',
       csv_invalid_header: 'Заголовок CSV не совпадает с шаблоном. Скачайте шаблон.',
       csv_malformed: 'CSV повреждён (кавычки или число столбцов).',
-      csv_too_many_rows: 'В файле больше 2000 строк. Разделите его на части.',
-      payload_too_large: 'Файл слишком большой (не более 1 МБ).',
+      csv_too_many_rows: 'В файле больше 5000 строк. Разделите его на части.',
+      payload_too_large: 'Файл слишком большой (не более 3 МБ).',
       unsupported_media_type: 'Тип файла не поддерживается.',
       validation_error: 'Данные некорректны. Проверьте поля.',
       conflict: 'Данные уже изменены кем-то другим. Обновите страницу.',

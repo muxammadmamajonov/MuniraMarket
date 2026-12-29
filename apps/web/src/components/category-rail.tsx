@@ -17,8 +17,9 @@ export interface CategoryRailProps {
 
 /**
  * Horizontally scrollable category shortcuts: the aisle's picture, or without one its line icon,
- * on a tile in the aisle's own tint (the home page's tiles in small, see `lib/placeholder.ts`); the name under it (clamped to two lines; the category page shows it in
- * full). The current category's photo gets a red ring, its icon tile a red fill. Plain
+ * on a tile in the aisle's own tint (the home page's tiles in small, see `lib/placeholder.ts`);
+ * the name under it on up to three lines, which holds every category name in full. The current
+ * category's photo gets a red ring, its icon tile a red fill. Plain
  * links in a list (so they work without JavaScript and by keyboard); the scrollbar is hidden, the
  * rail snaps and does not chain its scroll into the page.
  */
@@ -71,7 +72,7 @@ export function CategoryRail({ categories, locale, label, activeSlug }: Category
                 )}
                 <span
                   data-user-text
-                  className="line-clamp-2 min-h-8 text-center text-xs leading-4 font-medium"
+                  className="line-clamp-3 min-h-8 text-center text-xs leading-4 font-medium"
                 >
                   {name}
                 </span>

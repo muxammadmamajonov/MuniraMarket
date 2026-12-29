@@ -1,4 +1,5 @@
 import type {
+  AccountLanguage,
   SavedAddress,
   SavedAddressList,
   SavedAddressRequest,
@@ -26,6 +27,19 @@ export async function updateProfile(
     method: 'PATCH',
     headers: JSON_HEADERS,
     body: JSON.stringify(changes),
+  });
+  return body.user;
+}
+
+/** `PUT /me/language`: the language of the account, which the bot uses too. */
+export async function saveLanguage(
+  apiFetch: ApiFetch,
+  language: AccountLanguage,
+): Promise<UserPublic> {
+  const body = await requestJson<{ user: UserPublic }>(apiFetch, '/me/language', {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ language }),
   });
   return body.user;
 }

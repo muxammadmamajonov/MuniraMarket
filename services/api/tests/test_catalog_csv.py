@@ -4,6 +4,7 @@ Pure functions only; the database side is in ``tests/test_admin_csv_integration.
 """
 
 import csv
+import dataclasses
 import io
 import uuid
 from collections.abc import Mapping, Sequence
@@ -219,7 +220,7 @@ def test_wrong_number_of_fields_is_csv_malformed() -> None:
     assert "Row 1" in error.message
 
 
-def test_2000_rows_are_fine_2001_are_too_many() -> None:
+def test_5000_rows_are_fine_5001_are_too_many() -> None:
     rows = [row(sku=f"DEMO-{i:05d}", slug=f"demo-{i}") for i in range(MAX_ROWS)]
     assert parse_catalog_csv(to_csv(rows)).total_rows == MAX_ROWS
     rows.append(row(sku="DEMO-LAST", slug="demo-last"))
@@ -233,8 +234,7 @@ def test_2000_rows_are_fine_2001_are_too_many() -> None:
     ("overrides", "column", "code"),
     [
         ({"sku": ""}, "sku", "required"),
-        ({"sku": "-DEMO"}, "sku", "invalid_sku"),
-        ({"sku": "DEMO 1"}, "sku", "invalid_sku"),
+        ({"sku": "DEMO\t1"}, "sku", "invalid_sku"),
         ({"sku": "D" * 65}, "sku", "invalid_sku"),
         ({"slug": "Demo-Olma"}, "slug", "invalid_slug"),
         ({"slug": "demo--olma"}, "slug", "invalid_slug"),
@@ -419,6 +419,8 @@ def existing(
         "is_active": True,
         "sort_order": 0,
         "image_url": None,
+        "name_en": None,
+        "weight_step_g": None,
     }
     current.update(values)
     return ExistingProduct(
@@ -610,6 +612,8 @@ def export_row(**overrides: Any) -> ExportRow:
         "is_active": False,
         "sort_order": -3,
         "image_url": "https://cdn.example.com/a.png",
+        "name_en": "Demo apple",
+        "weight_step_g": 100,
         "updated_at": UPDATED_AT,
     }
     values.update(overrides)
@@ -624,8 +628,8 @@ def test_export_format() -> None:
     assert EXPORT_COLUMNS[-1] == "updated_at"
     assert text.endswith("\r\n")
     assert (
-        '"DEMO-0001","demo-olma","mevalar","Demo olma","Демо яблоко","","яблоко\n яблоко","kg",'
-        '"12000","15000","0","2","false","-3","https://cdn.example.com/a.png",'
+        '"DEMO-0001","demo-olma","mevalar","Demo olma","Демо яблоко","Demo apple","",'
+        '"яблоко\n яблоко","kg","100","12000","15000","0","2","false","-3","https://cdn.example.com/a.png",'
         '"2026-10-31T07:15:30.123456+00:00"\r\n'
     ) in text
 
@@ -752,6 +756,8 @@ def test_export_then_import_round_trips(name: str) -> None:
                     is_active=False,
                     sort_order=-3,
                     image_url="https://cdn.example.com/a.png",
+                    name_en="Demo apple",
+                    weight_step_g=100,
                 )
             },
             slug_owners={"demo-olma": "DEMO-0001"},
@@ -759,3 +765,41 @@ def test_export_then_import_round_trips(name: str) -> None:
         ),
     )
     assert [change.kind for change in plan.changes] == ["unchanged"]
+
+
+# --- English names, goods by weight, YesPOS products ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("unit", "cell"), [("kg", "9"), ("kg", "1001"), ("kg", "0.5"), ("piece", "100")]
+)
+def test_invalid_weight_step(unit: str, cell: str) -> None:
+    raw = to_csv([row(unit=unit, weight_step_g=cell)], header=[*COLUMNS, "weight_step_g"])
+    assert single_error(raw) == ("weight_step_g", "invalid_weight_step")
+
+
+def test_name_en_and_weight_step_are_optional_columns() -> None:
+    header = [*COLUMNS, "name_en", "weight_step_g"]
+    parsed = parse_catalog_csv(
+        to_csv([row(unit="kg", name_en=" Apple ", weight_step_g="100")], header=header)
+    )
+    [created] = plan_import(parsed.rows, snapshot()).changes
+    assert (created.values["name_en"], created.values["weight_step_g"]) == ("Apple", 100)
+    # A file without the columns leaves an existing product's values alone.
+    current = existing(name_en="Apple", weight_step_g=100)
+    [unchanged] = plan_import(parsed_rows(row(unit="kg")), snapshot(current)).changes
+    assert not {"name_en", "weight_step_g"} & unchanged.values.keys()
+    # An existing product changes how it is sold on its page only.
+    plan = plan_import(parsed.rows, snapshot(existing()))
+    assert [(error.column, error.code) for error in plan.errors] == [
+        ("weight_step_g", "invalid_weight_step")
+    ]
+
+
+def test_price_and_stock_of_a_yespos_product_are_ignored_and_counted() -> None:
+    managed = dataclasses.replace(existing(price_uzs=12_000, stock_quantity=5), managed_by_pos=True)
+    same = parsed_rows(row(price_uzs="12000", stock_quantity="5"))
+    assert plan_import(same, snapshot(managed)).managed_ignored == 0
+    plan = plan_import(parsed_rows(row(price_uzs="1", stock_quantity="9")), snapshot(managed))
+    assert (plan.errors, plan.managed_ignored) == ((), 1)
+    assert not {"price_uzs", "stock_quantity"} & plan.changes[0].values.keys()

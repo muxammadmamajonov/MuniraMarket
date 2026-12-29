@@ -199,6 +199,7 @@ async def test_search_treats_percent_underscore_and_backslash_literally(
     await add_product(session_factory, category, "slash", name_uz="Demo c\\d mix")
     await add_product(session_factory, category, "slashless", name_uz="Demo cXd mix")
 
+    assert slugs(await products(api, q="100%")) == ["percent"]
     assert slugs(await products(api, q="0% s")) == ["percent"]
     assert slugs(await products(api, q="a_b")) == ["under"]
     assert slugs(await products(api, q="c\\d")) == ["slash"]
@@ -206,6 +207,59 @@ async def test_search_treats_percent_underscore_and_backslash_literally(
     assert (await products(api, q="%%"))["total"] == 0
     assert (await products(api, q="__"))["total"] == 0
     assert (await products(api, q="\\\\"))["total"] == 0
+
+
+async def test_a_word_is_looked_for_at_the_start_of_words_first(
+    api: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    category = await add_category(session_factory, "words")
+    for slug, names in {
+        "coca": {"name_uz": "Coca-Cola 1.5L", "name_ru": "Кока-Кола 1,5л"},
+        "chocolate": {
+            "name_uz": "Shokolad 100g",
+            "name_ru": "Шоколад",
+            "name_en": "Chocolate",
+        },
+        "danone": {"name_uz": "Danone yogurt 0,5 l", "name_ru": "Йогурт Данон 0,5 л"},
+        "bread": {"name_uz": "Patir non", "name_ru": "Хлеб"},
+        "honey": {"name_uz": "Asal 500 g", "name_ru": "Асал м\u0451д"},
+    }.items():
+        await add_product(session_factory, category, slug, **names)  # type: ignore[arg-type]
+
+    for query, found in {
+        "cola": ["coca"],
+        "kola": ["coca"],
+        "кола": ["coca"],
+        "non": ["bread"],
+        # Only inside words: still found.
+        "hocol": ["chocolate"],
+        "anon": ["danone"],
+        "patir non": ["bread"],
+        "cola 1.5l": ["coca"],
+        "0.5": ["danone"],
+        "0,5l": ["danone"],
+        "500g": ["honey"],
+        "м\u0435д": ["honey"],
+        "асал м\u0451д": ["honey"],
+        "cola patir": [],
+    }.items():
+        page = await products(api, q=query)
+        assert (slugs(page), page["total"]) == (found, len(found)), query
+
+
+async def test_filters_and_pages_narrow_the_same_search(
+    api: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    drinks = await add_category(session_factory, "drinks")
+    sweets = await add_category(session_factory, "sweets")
+    for number in range(3):
+        await add_product(session_factory, drinks, f"cola-{number}", name_uz=f"Cola {number}")
+    await add_product(session_factory, sweets, "chocolate", name_uz="Chocolate")
+    # "Chocolate" is no answer to "cola" while the shop has cola, whatever the filter.
+    assert (await products(api, q="cola", category="sweets"))["total"] == 0
+    pages = [await products(api, q="cola", page=page, page_size=2) for page in (1, 2)]
+    assert [page["total"] for page in pages] == [3, 3]
+    assert sorted(slugs(pages[0]) + slugs(pages[1])) == ["cola-0", "cola-1", "cola-2"]
 
 
 async def test_search_combines_with_category_filter(

@@ -1,4 +1,4 @@
-import { isLocale } from '@muniramarket/contracts';
+import { isLocale, type Locale } from '@muniramarket/contracts';
 import { Price, formatUZS } from '@muniramarket/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -14,6 +14,7 @@ import { getDictionary } from '@/i18n';
 import { fetchProduct } from '@/lib/api/server';
 import { isIllustrative } from '@/lib/shelf';
 import { formatMessage } from '@/i18n/format';
+import { pageBody } from '@/lib/page-body';
 import { pageTitle, shareCard } from '@/lib/page-metadata';
 import { pageAlternates } from '@/lib/site';
 import { JsonLd, breadcrumbs, productData } from '@/lib/structured-data';
@@ -66,8 +67,11 @@ export async function generateMetadata({
 export default async function ProductPage({ params }: PageProps<'/[locale]/p/[slug]'>) {
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
-  const dict = getDictionary(locale);
+  return pageBody(() => productBody(locale, slug));
+}
 
+async function productBody(locale: Locale, slug: string) {
+  const dict = getDictionary(locale);
   const product = await fetchProduct(slug);
   if (product === null) notFound();
 

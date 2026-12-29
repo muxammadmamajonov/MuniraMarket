@@ -49,6 +49,13 @@ export interface StrOptions {
 export function str(options: StrOptions = {}): V<string> {
   return (value, loc, issues) => {
     if (typeof value !== 'string') return issue(issues, loc, 'Input should be a valid string');
+    if (!value.isWellFormed()) {
+      return issue(
+        issues,
+        loc,
+        'Input should be a valid string, unable to parse raw data as a unicode string',
+      );
+    }
     const text = options.strip ? pyStrip(value) : value;
     const length = pyLen(text);
     if (options.minLength !== undefined && length < options.minLength) {

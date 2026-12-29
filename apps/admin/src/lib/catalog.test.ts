@@ -9,6 +9,7 @@ import {
   indentedLabel,
   isValidImageUrl,
   productToForm,
+  rebaseProductForm,
   validateProductForm,
   withSale,
 } from './catalog';
@@ -101,6 +102,64 @@ describe('product form rules', () => {
     // Another step changes nothing else; another unit ends the sale by weight.
     expect(withSale(byWeight, { weight_step: '100' }).stock).toBe('11000');
     expect(withSale(byWeight, { unit: 'piece' })).toMatchObject({ weight_step: '', stock: '11' });
+  });
+
+  it('turns every weight into grams, so one above the limit is refused instead of read as grams', () => {
+    const sugar = product({ unit: 'kg', stock_quantity: 1500 });
+    const byWeight = withSale(productToForm(sugar), { weight_step: '100' });
+    expect(byWeight.stock).toBe('1500000');
+    expect(validateProductForm(byWeight, sugar)).toEqual({ stock_quantity: 'invalid' });
+    expect(withSale(byWeight, { weight_step: '' }).stock).toBe('1500');
+  });
+
+  it('never sends or checks the price and stock of goods the till manages', () => {
+    const managed = product({ managed_by_pos: true, sku: 'Молоко 1л', stock_quantity: 2_000_000 });
+    const values = { ...productToForm(managed), price: '1', stock: '1', name_uz: 'Sut' };
+    // The till's own SKU breaks the rule for new ones; it is fine while nobody changes it.
+    expect(validateProductForm(values, managed)).toEqual({});
+    expect(validateProductForm({ ...values, sku: 'Молоко 2л' }, managed)).toEqual({
+      sku: 'invalid',
+    });
+    expect(buildUpdateRequest(values, managed)).toEqual({ name_uz: 'Sut' });
+    // The step may still change: the API converts the stock, the admin's own reserve is sent.
+    expect(
+      buildUpdateRequest(withSale(productToForm(managed), { weight_step: '100' }), managed),
+    ).toEqual({ weight_step_g: 100 });
+  });
+
+  it('carries typed changes over to a newer version of the product', () => {
+    const before = product({ stock_quantity: 25, name_uz: 'Olma', price_uzs: 30_000 });
+    const mine = { ...productToForm(before), price: '31000', name_uz: 'Qizil olma' };
+    const fresh = product({ stock_quantity: 20, name_uz: 'Olma', price_uzs: 30_000 });
+    expect(rebaseProductForm(mine, before, fresh)).toEqual({
+      values: { ...productToForm(fresh), price: '31000', name_uz: 'Qizil olma' },
+      overlapping: [],
+    });
+    // Both changed the price to something else; the name was changed to the same thing.
+    const theirs = product({ price_uzs: 29_000, name_uz: 'Qizil olma' });
+    const rebased = rebaseProductForm(mine, before, theirs);
+    expect(rebased.overlapping).toEqual(['price_uzs']);
+    expect(rebased.values.price).toBe('31000');
+  });
+
+  it('compares stock in one measure when somebody else switched the product to weight', () => {
+    const before = product({ stock_quantity: 11, safety_stock: 0 });
+    const mine = { ...productToForm(before), safety: '2' };
+    const fresh = product({ stock_quantity: 11_000, weight_step_g: 100 });
+    expect(rebaseProductForm(mine, before, fresh)).toEqual({
+      values: { ...productToForm(fresh), safety: '2000' },
+      overlapping: [],
+    });
+  });
+
+  it('drops a typed price when the product meanwhile became managed by the till', () => {
+    const before = product();
+    const mine = { ...productToForm(before), price: '1', stock: '1' };
+    const fresh = product({ managed_by_pos: true, price_uzs: 28_000 });
+    expect(rebaseProductForm(mine, before, fresh)).toEqual({
+      values: productToForm(fresh),
+      overlapping: [],
+    });
   });
 
   it('sets and clears the English name', () => {

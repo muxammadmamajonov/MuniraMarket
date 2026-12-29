@@ -1,15 +1,19 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/i18n/context';
-import { useIsOffline } from '@/lib/network-status';
+import { useIsOffline, useOnReconnect } from '@/lib/network-status';
 
 /**
  * Localized banner shown while the browser is offline or the last API request could not reach the
- * server. It disappears by itself when connectivity returns.
+ * server. It disappears by itself when connectivity returns, and the page's server-rendered part
+ * (goods, prices) is fetched again, as the banner promises.
  */
 export function OfflineBanner() {
   const { dict } = useI18n();
+  const router = useRouter();
   const offline = useIsOffline();
+  useOnReconnect(() => router.refresh());
   if (!offline) return null;
 
   return (

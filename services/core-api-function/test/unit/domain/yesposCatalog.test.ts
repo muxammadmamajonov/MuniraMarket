@@ -7,6 +7,7 @@ import {
   isPresentableName,
   isRestricted,
   latinKey,
+  looksRestricted,
   slugFor,
   unitFor,
   wholeStock,
@@ -88,6 +89,46 @@ describe('tax codes', () => {
     expect(isRestricted('02402001001000000')).toBe(true);
     expect(isRestricted('02202001001000000')).toBe(false);
     expect(isRestricted('02209001001000000')).toBe(false);
+  });
+});
+
+describe('looksRestricted', () => {
+  it.each([
+    'ПИВО Балтика 0.5',
+    'Sarbast 0.5 l',
+    'Водка Чистая 0.7',
+    'AROQ 0,5',
+    'Вино красное сухое',
+    'Коньяк 5*',
+    'Whisky 0.7',
+    'Шампанское',
+    'Ликёр кофейный',
+    'Сигареты Esse',
+    'Marlboro gold',
+    'Tamaki',
+    'Насвай',
+  ])('%s', (name) => {
+    expect(looksRestricted(name)).toBe(true);
+  });
+
+  it.each([
+    'Виноград кишмиш',
+    'Уксус винный 0.5',
+    'Uksus vino 6%',
+    'Whiskas говядина',
+    'Кукуруза к пиву',
+    'Цыплёнок табака',
+    'Шампунь Clear',
+    'Шампиньоны',
+    'Ромашка',
+    'Tonik 1 l',
+    'Арахис',
+    'Djinn chips',
+    'Sharbat',
+    'Coca-Cola 0,5 l',
+    'Ichimlik alkogolsiz',
+  ])('not %s', (name) => {
+    expect(looksRestricted(name)).toBe(false);
   });
 });
 

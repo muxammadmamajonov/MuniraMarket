@@ -18,15 +18,14 @@ import { formatMessage } from '@/i18n/format';
 import type { Locale } from '@/i18n/locale';
 import { readErrorMessage } from '@/lib/api/error-messages';
 import { ApiRequestError, readJson } from '@/lib/api/errors';
-import { formatDateTime, telHref } from '@/lib/format';
+import { formatDateTime, formatPhone, telHref } from '@/lib/format';
 import { needsFinalConfirmation, ordersHref } from '@/lib/orders';
 import { useSession } from '@/lib/session';
-import { useIsPhone } from '@/lib/use-phone';
+import { useRefreshOnReturn } from '@/lib/use-refresh-on-return';
 import { CancelDialog } from './cancel-dialog';
 import { LINK_BUTTON_PRIMARY } from './ui/classes';
 import { AdjustDialog, type OrderLine } from './order-adjust';
 import { Modal } from './ui/modal';
-import { SwipeActions } from './ui/swipe-actions';
 import { StatusBadge } from './status-badge';
 
 type Loaded =
@@ -45,7 +44,7 @@ function amount(
     : `${String(quantity)} ${dict.units[line.unit]}`;
 }
 
-type Notice = { kind: 'conflict' | 'updated'; status: OrderStatus };
+type Notice = { kind: 'conflict' | 'updated' | 'changedElsewhere'; status: OrderStatus };
 
 const JSON_HEADERS = { 'content-type': 'application/json' } as const;
 const ALERT = 'text-sm text-danger';
@@ -90,8 +89,6 @@ function OrderBody({
   onAdjust: (line: OrderLine & { product_id: string }, opener: HTMLElement) => void;
 }) {
   const { dict, locale } = useI18n();
-  const isPhone = useIsPhone();
-  const [openLine, setOpenLine] = useState<number | null>(null);
   const a = dict.order.address;
   const phone = telHref(order.recipient_phone);
   const yandexUrl = courierUrl(order.address);
@@ -119,76 +116,58 @@ function OrderBody({
               const name = locale === 'ru' ? line.name_ru : line.name_uz;
               const adjustable =
                 order.can_adjust_items && line.product_id !== null && line.quantity > 0;
-              const open = (opener: HTMLElement) =>
-                onAdjust({ ...line, product_id: line.product_id ?? '' }, opener);
-              const content = (
-                <div className="flex items-start justify-between gap-x-4 gap-y-1 py-3">
-                  <div className="min-w-0">
-                    <p className="font-medium break-words">{name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {dict.order.items.sku}: {line.sku}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm text-muted-foreground">
-                      {amount(line.quantity, line, dict, locale)} ×{' '}
-                      {formatUZS(line.unit_price_uzs, locale)}
-                      {line.weighed ? ` / ${dict.units.kg}` : ''}
-                    </p>
-                    <p
-                      className={cx(
-                        'font-semibold',
-                        line.quantity === 0 && 'text-muted-foreground line-through',
-                      )}
-                    >
-                      {formatUZS(line.line_total_uzs, locale)}
-                    </p>
-                    {line.adjusted ? (
-                      <p
-                        className="text-[13px] font-semibold text-warning"
-                        data-testid="line-adjusted"
-                      >
-                        {formatMessage(dict.order.adjust.adjustedFrom, {
-                          quantity: amount(line.original_quantity, line, dict, locale),
-                        })}
+              return (
+                <li key={`${line.sku}-${String(index)}`} className="py-3 first:pt-0 last:pb-0">
+                  {/* The amounts keep the right edge of the card; everything else is on the left. */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-medium break-words">{name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {dict.order.items.sku}: {line.sku}
                       </p>
-                    ) : null}
+                    </div>
+                    <div className="shrink-0 text-right tabular">
+                      <p className="text-sm text-muted-foreground">
+                        {amount(line.quantity, line, dict, locale)} ×{' '}
+                        {formatUZS(line.unit_price_uzs, locale)}
+                        {line.weighed ? ` / ${dict.units.kg}` : ''}
+                      </p>
+                      <p
+                        className={cx(
+                          'font-semibold',
+                          line.quantity === 0 && 'text-muted-foreground line-through',
+                        )}
+                      >
+                        {formatUZS(line.line_total_uzs, locale)}
+                      </p>
+                      {line.adjusted ? (
+                        <p
+                          className="mt-1 inline-flex rounded-full bg-warning-soft px-2.5 py-0.5 text-[13px] leading-5 font-semibold text-warning"
+                          data-testid="line-adjusted"
+                        >
+                          {formatMessage(dict.order.adjust.adjustedFrom, {
+                            quantity: amount(line.original_quantity, line, dict, locale),
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                  {adjustable && !isPhone ? (
+                  {adjustable ? (
                     <button
                       type="button"
                       data-testid="adjust-line"
                       aria-label={`${dict.order.adjust.button}: ${name}`}
-                      onClick={(event) => open(event.currentTarget)}
-                      className="inline-flex min-h-10 shrink-0 items-center justify-center self-center rounded-2xl bg-warning-soft px-3.5 text-sm font-semibold text-warning transition-transform duration-150 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.97]"
+                      onClick={(event) =>
+                        onAdjust(
+                          { ...line, product_id: line.product_id ?? '' },
+                          event.currentTarget,
+                        )
+                      }
+                      className="mt-2 inline-flex min-h-11 items-center justify-center rounded-2xl border border-border-strong bg-surface px-3.5 text-sm font-semibold transition-transform duration-150 ease-out-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.97] motion-reduce:transition-none sm:min-h-10"
                     >
                       {dict.order.adjust.button}
                     </button>
                   ) : null}
-                </div>
-              );
-              return (
-                <li key={`${line.sku}-${String(index)}`} className="first:-mt-3 last:-mb-3">
-                  {adjustable && isPhone ? (
-                    // Phones: the line reads first; "not enough" slides out on a swipe left.
-                    <SwipeActions
-                      open={openLine === index}
-                      onOpenChange={(next) => setOpenLine(next ? index : null)}
-                      actions={[
-                        {
-                          label: dict.order.adjust.button,
-                          accessibleName: `${dict.order.adjust.button}: ${name}`,
-                          tone: 'danger',
-                          testId: 'adjust-line',
-                          onSelect: open,
-                        },
-                      ]}
-                    >
-                      {content}
-                    </SwipeActions>
-                  ) : (
-                    content
-                  )}
                 </li>
               );
             })}
@@ -273,10 +252,13 @@ function OrderBody({
               [
                 dict.order.recipient.phone,
                 phone === null ? (
-                  order.recipient_phone
+                  formatPhone(order.recipient_phone)
                 ) : (
-                  <a href={phone} className="font-medium underline underline-offset-2">
-                    {order.recipient_phone}
+                  <a
+                    href={phone}
+                    className="font-medium whitespace-nowrap underline underline-offset-2"
+                  >
+                    {formatPhone(order.recipient_phone)}
                   </a>
                 ),
               ],
@@ -324,6 +306,8 @@ export function OrderDetailView({ id }: { id: string }) {
 
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
+  // Counts what this screen has shown or started: an answer from before that is out of date.
+  const version = useRef(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{
@@ -346,6 +330,7 @@ export function OrderDetailView({ id }: { id: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    version.current += 1;
     fetchOrder()
       .then((order) => {
         if (!cancelled) setLoaded({ key, order, error: null });
@@ -362,6 +347,35 @@ export function OrderDetailView({ id }: { id: string }) {
   const current = loaded?.key === key ? loaded : null;
   const order = current?.order ?? null;
 
+  // Nothing changes under an open dialog or a running request; both are followed by fresh data.
+  const busy = pending || cancelOpen || confirming !== null || adjusting !== null;
+  const busyNow = useRef(busy);
+  useEffect(() => {
+    busyNow.current = busy;
+  }, [busy]);
+
+  /**
+   * Coming back to the tab (and every 2 min while it is in use) reloads the order silently: a
+   * customer may have cancelled what is being picked. A failure keeps what is on screen.
+   */
+  useRefreshOnReturn(
+    () => {
+      const started = version.current;
+      fetchOrder()
+        .then((fresh) => {
+          if (version.current !== started || busyNow.current || order === null) return;
+          setLoaded({ key, order: fresh, error: null });
+          if (fresh.status !== order.status) {
+            setActionError(null);
+            setAdjustNotice(null);
+            setNotice({ kind: 'changedElsewhere', status: fresh.status });
+          }
+        })
+        .catch(() => undefined);
+    },
+    order !== null && !busy,
+  );
+
   /**
    * Sends one status change. Only one runs at a time (`inFlight` is a ref, so a second click that
    * lands before React re-renders the disabled button is dropped too). Returns whether the dialog
@@ -370,6 +384,7 @@ export function OrderDetailView({ id }: { id: string }) {
   const changeStatus = async (target: OrderStatus, reason?: string): Promise<boolean> => {
     if (order === null || inFlight.current) return false;
     inFlight.current = true;
+    version.current += 1;
     setPending(true);
     setNotice(null);
     setActionError(null);
@@ -462,6 +477,8 @@ export function OrderDetailView({ id }: { id: string }) {
     );
   }
 
+  // The number is read out to the customer: it moves to a new line whole, never split at its hyphen.
+  const [beforeNumber = '', afterNumber = ''] = dict.order.title.split('{number}');
   const forward = order.allowed_transitions.filter((status) => status !== 'CANCELLED');
   const canCancel = order.allowed_transitions.includes('CANCELLED');
   const errorLine =
@@ -476,7 +493,9 @@ export function OrderDetailView({ id }: { id: string }) {
       {back}
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[28px] leading-8 font-bold tracking-[-0.025em] tabular">
-          {formatMessage(dict.order.title, { number: order.number })}
+          {beforeNumber}
+          <span className="whitespace-nowrap">{order.number}</span>
+          {afterNumber}
         </h1>
         <StatusBadge status={order.status} />
       </div>
@@ -488,7 +507,7 @@ export function OrderDetailView({ id }: { id: string }) {
         className="flex flex-col gap-3 rounded-3xl bg-surface p-4 max-sm:sticky max-sm:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-sm:z-20 max-sm:order-last max-sm:bg-surface/90 max-sm:p-3 max-sm:shadow-[0_8px_28px_-12px_rgb(20_20_22/0.32)] max-sm:ring-1 max-sm:ring-hairline max-sm:backdrop-blur-xl sm:p-5"
       >
         {notice !== null ? (
-          <p role="status" className="font-medium">
+          <p role="status" data-testid="order-notice" className="font-medium">
             {formatMessage(dict.order.notices[notice.kind], { status: dict.status[notice.status] })}
           </p>
         ) : null}
@@ -553,6 +572,7 @@ export function OrderDetailView({ id }: { id: string }) {
           returnFocusTo={adjusting.opener}
           onClose={() => setAdjusting(null)}
           onAdjusted={(updated) => {
+            version.current += 1;
             setAdjusting(null);
             setLoaded({ key, order: updated, error: null });
             setAdjustNotice(

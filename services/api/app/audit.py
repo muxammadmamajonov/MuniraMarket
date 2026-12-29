@@ -51,6 +51,7 @@ ALLOWED_FIELDS: Final[Mapping[str, frozenset[str]]] = {
             "old_price_uzs",
             "stock_quantity",
             "safety_stock",
+            "out_of_stock_hold",
             "is_active",
             "sort_order",
             "image_url",

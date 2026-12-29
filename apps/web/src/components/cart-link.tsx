@@ -24,7 +24,9 @@ export function CartLink({ className }: { className: string }) {
       data-testid="header-cart"
       className={className}
     >
-      <span className="relative inline-flex">
+      {/* In the row, not laid over it: the badge covers a corner of the bag at most, and the label
+          keeps its distance however many digits there are. */}
+      <span className="inline-flex items-start">
         <BagIcon />
         {count > 0 ? (
           // Keyed by the count so a change pops once; the first paint (count already set) does not.
@@ -32,13 +34,13 @@ export function CartLink({ className }: { className: string }) {
             key={count}
             data-testid="cart-count"
             aria-hidden="true"
-            className="mm-pop absolute -top-1.5 -right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[11px] leading-none font-bold text-[#a8121b] tabular-nums"
+            className="mm-pop -mt-0.5 -ml-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[11px] leading-none font-bold text-[#a8121b] tabular-nums"
           >
             {count > BADGE_MAX ? `${String(BADGE_MAX)}+` : count}
           </span>
         ) : null}
       </span>
-      <span className="max-lg:sr-only">{dict.nav.cart}</span>
+      <span className="max-xl:sr-only">{dict.nav.cart}</span>
     </Link>
   );
 }

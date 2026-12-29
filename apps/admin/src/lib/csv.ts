@@ -1,5 +1,5 @@
-/** The API accepts at most 1 MiB of CSV (and the admin proxy forwards that much on this one route). */
-export const MAX_CSV_BYTES = 1024 * 1024;
+/** The API accepts at most 3 MiB of CSV (and the admin proxy forwards that much on this one route). */
+export const MAX_CSV_BYTES = 3 * 1024 * 1024;
 
 export type CsvFileProblem = 'not_csv' | 'too_large' | 'empty';
 

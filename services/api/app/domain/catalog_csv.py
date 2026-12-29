@@ -4,10 +4,9 @@ Format (template, export and import share it):
 
 - UTF-8, written with a byte-order mark and CRLF line endings; on import the BOM is optional.
 - The columns in :data:`EXPORT_COLUMNS` (export and template use this order): every column of
-  :data:`COLUMNS` plus the optional ``safety_stock`` (after ``stock_quantity``) and
-  ``updated_at`` (last). An import may order them differently, but every column of
-  :data:`COLUMNS` must be present exactly once, each optional column at most once, and nothing
-  else.
+  :data:`COLUMNS` plus those of :data:`OPTIONAL_COLUMNS` (``updated_at`` last). An import may
+  order them differently, but every column of :data:`COLUMNS` must be present exactly once, each
+  optional column at most once, and nothing else.
 - RFC 4180 quoting (``"`` doubled inside quoted fields), parsed with the ``csv`` module in
   strict mode, so a stray quote is an error instead of a silently merged field. Export quotes
   **every** cell, so a separator inside a value (``,``, or ``;`` / tab, which spreadsheets in
@@ -22,6 +21,17 @@ purpose; files without the column are accepted as before.
 Safety stock (ADR 0018): ``safety_stock`` is the number of units kept back for walk-in shoppers.
 A file without the column (made before it existed) leaves every product's safety stock as it is
 (0 for a new product); with the column, an empty cell means 0.
+
+Goods sold by weight (ADR 0020): ``weight_step_g`` tells which rows those are; their
+``stock_quantity`` and ``safety_stock`` are grams, not kilograms. It can be set for a new product.
+Switching an existing one converts its stock and carts, which only the product page does, so a
+different value there is refused (``invalid_weight_step``). ``name_en``: an empty cell means none.
+A file without either column leaves them alone.
+
+Products YesPOS manages: it owns their price and stock, so those two cells are ignored
+(``ImportPlan.managed_ignored`` counts the rows where they differed) and the rest is imported.
+Their SKUs come from the till and may break the rules for new ones; such a SKU is accepted when
+the product exists.
 
 Spreadsheet formula injection: a text cell beginning with ``= + - @ \\t \\r`` would be evaluated
 by Excel/LibreOffice when an exported file is opened. Export prefixes such cells (and cells that
@@ -65,12 +75,26 @@ COLUMNS: Final = (
     "image_url",
 )
 # Optional on import; always written by export and the template.
-OPTIONAL_COLUMNS: Final = ("safety_stock", "updated_at")
-# ``safety_stock`` right after ``stock_quantity``; ``updated_at`` last.
+OPTIONAL_COLUMNS: Final = ("name_en", "weight_step_g", "safety_stock", "updated_at")
+# Each optional column next to the one it explains; ``updated_at`` last.
 EXPORT_COLUMNS: Final = (
-    *COLUMNS[: COLUMNS.index("stock_quantity") + 1],
+    "sku",
+    "slug",
+    "category_slug",
+    "name_uz",
+    "name_ru",
+    "name_en",
+    "description_uz",
+    "description_ru",
+    "unit",
+    "weight_step_g",
+    "price_uzs",
+    "old_price_uzs",
+    "stock_quantity",
     "safety_stock",
-    *COLUMNS[COLUMNS.index("stock_quantity") + 1 :],
+    "is_active",
+    "sort_order",
+    "image_url",
     "updated_at",
 )
 Column = Literal[
@@ -79,9 +103,11 @@ Column = Literal[
     "category_slug",
     "name_uz",
     "name_ru",
+    "name_en",
     "description_uz",
     "description_ru",
     "unit",
+    "weight_step_g",
     "price_uzs",
     "old_price_uzs",
     "stock_quantity",
@@ -92,13 +118,15 @@ Column = Literal[
     "updated_at",
 ]
 
-MAX_ROWS: Final = 2000
+MAX_ROWS: Final = 5000
 MAX_ERRORS: Final = 200
 MAX_NAME_LENGTH: Final = 255
 MAX_DESCRIPTION_LENGTH: Final = 5000
 MAX_SLUG_LENGTH: Final = 128
 MAX_PRICE_UZS: Final = 10**12
 MAX_STOCK: Final = 1_000_000
+MIN_WEIGHT_STEP_G: Final = 10
+MAX_WEIGHT_STEP_G: Final = 1000
 MIN_SORT_ORDER: Final = -100_000
 MAX_SORT_ORDER: Final = 100_000
 # Longest unknown header name echoed back in an error.
@@ -143,6 +171,7 @@ RowErrorCode = Literal[
     "invalid_stock",
     "invalid_safety_stock",
     "invalid_unit",
+    "invalid_weight_step",
     "invalid_bool",
     "invalid_sort_order",
     "invalid_text",
@@ -215,6 +244,8 @@ class CsvRow:
     updated_at: datetime | None = None
     # ``None``: the file has no ``safety_stock`` column (keep the product's; 0 for a new one).
     safety_stock: int | None = None
+    # Values of the ``name_en`` / ``weight_step_g`` columns the file has.
+    optional: Mapping[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,7 +300,9 @@ def _check_header(header: Sequence[str]) -> dict[str, int]:
             "csv_invalid_header",
             "The header must be exactly: "
             + ",".join(COLUMNS)
-            + " (optionally ,safety_stock and ,updated_at)",
+            + " (optionally "
+            + ", ".join(f",{column}" for column in OPTIONAL_COLUMNS)
+            + ")",
             details,
         )
     return {name: index for index, name in enumerate(names)}
@@ -373,13 +406,20 @@ def _description(raw: str) -> str | None:
     return _text(raw, multiline=True, max_length=MAX_DESCRIPTION_LENGTH) or None
 
 
+_SKU_RULE: Final = "1-64 of A-Z a-z 0-9 . _ - starting with a letter/digit"
+
+
 def _sku(raw: str) -> str:
     value = raw.strip()
     if not value:
         raise _CellError("required", "Required")
-    if not SKU_PATTERN.fullmatch(value):
-        raise _CellError("invalid_sku", "1-64 of A-Z a-z 0-9 . _ - starting with a letter/digit")
-    return value
+    if SKU_PATTERN.fullmatch(value):
+        return value
+    # A till's SKU (Cyrillic, spaces): ``plan_import`` accepts it for an existing product only.
+    try:
+        return _text(raw, multiline=False, max_length=64)
+    except _CellError:
+        raise _CellError("invalid_sku", _SKU_RULE) from None
 
 
 def _slug(raw: str, *, required: bool = False) -> str | None:
@@ -420,6 +460,19 @@ def _safety_stock(raw: str) -> int:
         return 0
     if not _STOCK.fullmatch(value) or int(value) > MAX_STOCK:
         raise _CellError("invalid_safety_stock", f"Empty (0) or 0..{MAX_STOCK}")
+    return int(value)
+
+
+def _weight_step(raw: str) -> int | None:
+    """An empty cell: sold by the piece."""
+    value = raw.strip()
+    if not value:
+        return None
+    if not _STOCK.fullmatch(value) or not MIN_WEIGHT_STEP_G <= int(value) <= MAX_WEIGHT_STEP_G:
+        raise _CellError(
+            "invalid_weight_step",
+            f"Empty (sold by the piece) or {MIN_WEIGHT_STEP_G}..{MAX_WEIGHT_STEP_G} grams",
+        )
     return int(value)
 
 
@@ -500,6 +553,13 @@ _PARSERS: Final[Mapping[Column, Callable[[str], object]]] = {
 }
 
 
+# Columns whose value is written only when the file has them.
+_OPTIONAL_PARSERS: Final[Mapping[Column, Callable[[str], object]]] = {
+    "name_en": lambda raw: _text(raw, multiline=False, max_length=MAX_NAME_LENGTH) or None,
+    "weight_step_g": _weight_step,
+}
+
+
 def _parse_row(row: int, cells: Mapping[str, str]) -> tuple[CsvRow | None, list[CsvRowError]]:
     errors: list[CsvRowError] = []
     values: dict[str, object] = {}
@@ -514,8 +574,19 @@ def _parse_row(row: int, cells: Mapping[str, str]) -> tuple[CsvRow | None, list[
             safety_stock = _safety_stock(cells["safety_stock"])
         except _CellError as exc:
             errors.append(CsvRowError(row, "safety_stock", exc.code, exc.message))
+    optional: dict[str, object] = {}
+    for column, parse in _OPTIONAL_PARSERS.items():
+        if column in cells:
+            try:
+                optional[column] = parse(cells[column])
+            except _CellError as exc:
+                errors.append(CsvRowError(row, column, exc.code, exc.message))
     if errors:
         return None, errors
+    if optional.get("weight_step_g") is not None and values["unit"] is not Unit.KG:
+        return None, [
+            CsvRowError(row, "weight_step_g", "invalid_weight_step", "Only for goods in kg")
+        ]
     price = cast("int", values["price_uzs"])
     old_price = cast("int | None", values["old_price_uzs"])
     if old_price is not None and old_price <= price:
@@ -541,6 +612,7 @@ def _parse_row(row: int, cells: Mapping[str, str]) -> tuple[CsvRow | None, list[
             image_url=cast("str | None", values["image_url"]),
             updated_at=cast("datetime | None", values["updated_at"]),
             safety_stock=safety_stock,
+            optional=optional,
         ),
         [],
     )
@@ -548,15 +620,18 @@ def _parse_row(row: int, cells: Mapping[str, str]) -> tuple[CsvRow | None, list[
 
 # --- planning against the current catalog ---------------------------------------------------------
 
-# Product fields an import sets (``slug`` only when given or derived).
+# Product fields an import sets (``slug`` only when given or derived, ``name_en`` and
+# ``weight_step_g`` only when the file has the column).
 PRODUCT_FIELDS: Final = (
     "slug",
     "category_id",
     "name_uz",
     "name_ru",
+    "name_en",
     "description_uz",
     "description_ru",
     "unit",
+    "weight_step_g",
     "price_uzs",
     "old_price_uzs",
     "stock_quantity",
@@ -565,6 +640,8 @@ PRODUCT_FIELDS: Final = (
     "sort_order",
     "image_url",
 )
+# Written by the YesPOS sync alone on the products it manages.
+POS_OWNED_FIELDS: Final = ("price_uzs", "stock_quantity")
 
 
 @dataclass(frozen=True, slots=True)
@@ -576,6 +653,8 @@ class ExistingProduct:
     values: Mapping[str, object]
     # The product's current ``updated_at`` (compared with the row's, see ``stale_row``).
     updated_at: datetime
+    # YesPOS owns its price and stock.
+    managed_by_pos: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -605,6 +684,8 @@ class PlannedChange:
 class ImportPlan:
     changes: tuple[PlannedChange, ...]
     errors: tuple[CsvRowError, ...] = field(default=())
+    # Rows whose price or stock differed from what YesPOS last reported.
+    managed_ignored: int = 0
 
     def count(self, kind: ChangeKind) -> int:
         return sum(1 for change in self.changes if change.kind == kind)
@@ -654,63 +735,119 @@ def _safety_stock_target(row: CsvRow, existing: ExistingProduct | None) -> dict[
     return {} if existing is not None else {"safety_stock": 0}
 
 
+def _existing_row_errors(
+    row: CsvRow, existing: ExistingProduct, target: Mapping[str, object]
+) -> list[CsvRowError]:
+    """Rules that need the product's current values."""
+    errors: list[CsvRowError] = []
+    price = cast("int", existing.values["price_uzs"])
+    if existing.managed_by_pos and row.old_price_uzs is not None and row.old_price_uzs <= price:
+        errors.append(
+            CsvRowError(
+                row.row, "old_price_uzs", "invalid_old_price", f"Must be above the price ({price})"
+            )
+        )
+    step = existing.values.get("weight_step_g")
+    if row.unit is Unit.KG and target.get("weight_step_g", step) != step:
+        errors.append(
+            CsvRowError(
+                row.row,
+                "weight_step_g",
+                "invalid_weight_step",
+                "Change how an existing product is sold on its page, not in a file",
+            )
+        )
+    return errors
+
+
+def _reference_errors(
+    row: CsvRow, existing: ExistingProduct | None, category_id: uuid.UUID | None
+) -> list[CsvRowError]:
+    """The product and the category the row names."""
+    errors: list[CsvRowError] = []
+    if existing is not None and existing.archived:
+        errors.append(CsvRowError(row.row, "sku", "product_archived", "Restore the product first"))
+    if existing is None and not SKU_PATTERN.fullmatch(row.sku):
+        errors.append(CsvRowError(row.row, "sku", "invalid_sku", _SKU_RULE))
+    stale = _stale_row_error(row, existing)
+    if stale is not None:
+        errors.append(stale)
+    if category_id is None:
+        errors.append(
+            CsvRowError(row.row, "category_slug", "category_not_found", "Unknown category")
+        )
+    return errors
+
+
+def _claim_slug(
+    row: CsvRow,
+    existing: ExistingProduct | None,
+    snapshot: CatalogSnapshot,
+    claimed: dict[str, str],
+) -> tuple[str | None, CsvRowError | None]:
+    """The slug the row gives its product, if any. ``claimed``: slug -> SKU within this file."""
+    slug = row.slug
+    if slug is None and existing is None:
+        slug = derive_slug(row.sku)
+        if slug is None:
+            return None, CsvRowError(
+                row.row, "slug", "invalid_slug", "Cannot derive a slug; set one"
+            )
+    if slug is None:
+        return None, None
+    owner = snapshot.slug_owners.get(slug)
+    if (owner is not None and owner != row.sku) or claimed.get(slug, row.sku) != row.sku:
+        return None, CsvRowError(row.row, "slug", "slug_taken", "Slug is used by another product")
+    claimed[slug] = row.sku
+    return slug, None
+
+
+def _row_target(
+    row: CsvRow, existing: ExistingProduct | None, category_id: uuid.UUID | None, slug: str | None
+) -> dict[str, object]:
+    """The product values the row asks for."""
+    target: dict[str, object] = {
+        "category_id": category_id,
+        "name_uz": row.name_uz,
+        "name_ru": row.name_ru,
+        "description_uz": row.description_uz,
+        "description_ru": row.description_ru,
+        "unit": row.unit,
+        "price_uzs": row.price_uzs,
+        "old_price_uzs": row.old_price_uzs,
+        "stock_quantity": row.stock_quantity,
+        "is_active": row.is_active,
+        "sort_order": row.sort_order,
+        "image_url": row.image_url,
+        **row.optional,
+        **_safety_stock_target(row, existing),
+    }
+    if row.unit is not Unit.KG:
+        target["weight_step_g"] = None
+    if slug is not None:
+        target["slug"] = slug
+    return target
+
+
 def plan_import(rows: Sequence[CsvRow], snapshot: CatalogSnapshot) -> ImportPlan:
     """Check the rows against the catalog and classify each SKU. Pure: writes nothing."""
     errors: list[CsvRowError] = []
     changes: list[PlannedChange] = []
-    claimed: dict[str, str] = {}  # slug -> SKU claiming it within this file
+    claimed: dict[str, str] = {}
+    managed_ignored = 0
     for row in rows:
         existing = snapshot.products_by_sku.get(row.sku)
-        row_errors: list[CsvRowError] = []
-        if existing is not None and existing.archived:
-            row_errors.append(
-                CsvRowError(row.row, "sku", "product_archived", "Restore the product first")
-            )
-        stale = _stale_row_error(row, existing)
-        if stale is not None:
-            row_errors.append(stale)
         category_id = snapshot.category_ids.get(row.category_slug)
-        if category_id is None:
-            row_errors.append(
-                CsvRowError(row.row, "category_slug", "category_not_found", "Unknown category")
-            )
-
-        slug = row.slug
-        if slug is None and existing is None:
-            slug = derive_slug(row.sku)
-            if slug is None:
-                row_errors.append(
-                    CsvRowError(row.row, "slug", "invalid_slug", "Cannot derive a slug; set one")
-                )
-        if slug is not None:
-            owner = snapshot.slug_owners.get(slug)
-            if (owner is not None and owner != row.sku) or claimed.get(slug, row.sku) != row.sku:
-                row_errors.append(
-                    CsvRowError(row.row, "slug", "slug_taken", "Slug is used by another product")
-                )
-            else:
-                claimed[slug] = row.sku
+        row_errors = _reference_errors(row, existing, category_id)
+        slug, slug_error = _claim_slug(row, existing, snapshot, claimed)
+        if slug_error is not None:
+            row_errors.append(slug_error)
+        target = _row_target(row, existing, category_id, slug)
+        if existing is not None:
+            row_errors += _existing_row_errors(row, existing, target)
         if row_errors:
             errors += row_errors
             continue
-
-        target: dict[str, object] = {
-            "category_id": category_id,
-            "name_uz": row.name_uz,
-            "name_ru": row.name_ru,
-            "description_uz": row.description_uz,
-            "description_ru": row.description_ru,
-            "unit": row.unit,
-            "price_uzs": row.price_uzs,
-            "old_price_uzs": row.old_price_uzs,
-            "stock_quantity": row.stock_quantity,
-            "is_active": row.is_active,
-            "sort_order": row.sort_order,
-            "image_url": row.image_url,
-        }
-        if slug is not None:
-            target["slug"] = slug
-        target.update(_safety_stock_target(row, existing))
         if existing is None:
             changes.append(
                 PlannedChange(
@@ -723,6 +860,11 @@ def plan_import(rows: Sequence[CsvRow], snapshot: CatalogSnapshot) -> ImportPlan
                 )
             )
             continue
+        if existing.managed_by_pos:
+            if any(target[name] != existing.values.get(name) for name in POS_OWNED_FIELDS):
+                managed_ignored += 1
+            for name in POS_OWNED_FIELDS:
+                del target[name]
         diff = {
             name: (existing.values.get(name), value)
             for name, value in target.items()
@@ -738,7 +880,7 @@ def plan_import(rows: Sequence[CsvRow], snapshot: CatalogSnapshot) -> ImportPlan
                 changes=diff,
             )
         )
-    return ImportPlan(changes=tuple(changes), errors=tuple(errors))
+    return ImportPlan(changes=tuple(changes), errors=tuple(errors), managed_ignored=managed_ignored)
 
 
 # --- export ---------------------------------------------------------------------------------------
@@ -751,9 +893,11 @@ class ExportRow:
     category_slug: str
     name_uz: str
     name_ru: str
+    name_en: str | None
     description_uz: str | None
     description_ru: str | None
     unit: Unit
+    weight_step_g: int | None
     price_uzs: int
     old_price_uzs: int | None
     stock_quantity: int | None

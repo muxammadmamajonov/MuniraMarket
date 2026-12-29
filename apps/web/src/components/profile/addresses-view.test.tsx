@@ -84,6 +84,8 @@ describe('labelKind', () => {
     expect(labelKind('Uy')).toBe('home');
     expect(labelKind('дом')).toBe('home');
     expect(labelKind('Работа')).toBe('work');
+    expect(labelKind('Home')).toBe('home');
+    expect(labelKind('work')).toBe('work');
     expect(labelKind('Onamnikida')).toBe('other');
     expect(labelKind(null)).toBe('other');
   });
@@ -185,5 +187,60 @@ describe('AddressesView', () => {
     renderView();
     expect(await screen.findByText(/Ko‘pi bilan 10 ta manzil/)).toBeInTheDocument();
     expect(screen.queryByTestId('address-add')).toBeNull();
+  });
+
+  it('a deleted address stays deleted when only the reload of the list fails', async () => {
+    session.apiFetch.mockResolvedValueOnce(Response.json({ items: [saved(), WORK] }));
+    renderView();
+    const rows = await screen.findAllByTestId('address-row');
+    session.apiFetch
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fireEvent.click(within(rows[1] as HTMLElement).getByTestId('swipe-delete'));
+    expect(await screen.findByText('Manzil o‘chirildi')).toBeInTheDocument();
+    await waitFor(() => expect(session.apiFetch).toHaveBeenCalledTimes(3));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getAllByTestId('address-row')).toHaveLength(1);
+    expect(screen.queryByText(/Manzilni o‘chirib bo‘lmadi/)).toBeNull();
+  });
+
+  it('keyboard: focus moves to the list after a delete, and to "add" after the last one', async () => {
+    session.apiFetch.mockResolvedValueOnce(Response.json({ items: [saved(), WORK] }));
+    renderView();
+    const rows = await screen.findAllByTestId('address-row');
+    session.apiFetch
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({ items: [saved()] }));
+    const button = within(rows[1] as HTMLElement).getByTestId('swipe-delete');
+    act(() => button.focus());
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByTestId('address-list')).toHaveFocus());
+    await screen.findByText('Manzil o‘chirildi');
+
+    session.apiFetch
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    const last = screen.getByTestId('swipe-delete');
+    act(() => last.focus());
+    fireEvent.click(last);
+    await waitFor(() => expect(screen.getByTestId('address-add')).toHaveFocus());
+  });
+
+  it('a swipe the system takes over puts the row back and never deletes', async () => {
+    session.apiFetch.mockResolvedValueOnce(Response.json({ items: [saved()] }));
+    renderView();
+    const swipe = await screen.findByTestId('swipe-row');
+    vi.spyOn(swipe, 'offsetWidth', 'get').mockReturnValue(375);
+    const front = swipe.firstElementChild as HTMLElement;
+    front.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(front, { pointerId: 1, clientX: 360, clientY: 20, timeStamp: 0 });
+    fireEvent.pointerMove(front, { pointerId: 1, clientX: 200, clientY: 21, timeStamp: 40 });
+    fireEvent.pointerMove(front, { pointerId: 1, clientX: 60, clientY: 21, timeStamp: 80 });
+    fireEvent.pointerCancel(front, { pointerId: 1, clientX: 60, clientY: 21, timeStamp: 90 });
+    expect(session.apiFetch).toHaveBeenCalledTimes(1);
+    expect(swipe).toHaveAttribute('data-open', 'false');
+    expect(front.style.transform).toBe('');
   });
 });

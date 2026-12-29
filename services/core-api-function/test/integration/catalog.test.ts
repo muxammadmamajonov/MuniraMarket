@@ -132,6 +132,10 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     expect(await slugs('a_b')).toEqual(['under']);
     expect(await slugs('k\\s')).toEqual(['slash']);
     expect(await slugs('zzz')).toEqual([]);
+    // Signs alone are looked for as they are.
+    expect(await slugs('_ _')).toEqual(['under']);
+    expect(await slugs('% %')).toEqual(['pct']);
+    expect(await slugs('__')).toEqual([]);
   });
 
   it('finds names in any word order, without apostrophes and from Cyrillic', async () => {
@@ -151,6 +155,83 @@ describe.skipIf(!hasDatabase)('catalog', () => {
     expect(await slugs('nutella pechenye')).toEqual(['cookie']);
     expect(await slugs('nutella gosht')).toEqual([]);
     expect(await slugs("''")).toEqual([]);
+  });
+
+  describe('search words', () => {
+    let cat: string;
+    const found = async (q: string, extra = '') => {
+      const response = await get(`/api/v1/products?q=${encodeURIComponent(q)}${extra}`);
+      const body = (await response.json()) as { total: number; items: { slug: string }[] };
+      expect(response.status, `${q}: ${JSON.stringify(body)}`).toBe(200);
+      return { total: body.total, slugs: body.items.map((item) => item.slug) };
+    };
+    const slugs = async (q: string, extra = '') => (await found(q, extra)).slugs.sort();
+
+    beforeEach(async () => {
+      cat = await addCategory(db, 'cat');
+      const goods: [string, string, string, string | null][] = [
+        ['cola', 'Coca-Cola, 1,5 l', 'Напиток Coca-Cola, 1,5 л', 'Coca-Cola, 1.5 l'],
+        ['cola-small', 'Coca-Cola, 0,5 l', 'Напиток Coca-Cola, 0,5 л', null],
+        ['alpen', 'Shokolad Alpen Gold, 85 g', 'Шоколад Alpen Gold, 85 г', 'Chocolate Alpen Gold'],
+        ['milka', 'Shokolad Milka, 90 g', 'Шоколад Milka, 90 г', 'Milka chocolate'],
+        ['honey', 'Asal, 500 g', 'Мёд, 500 г', 'Honey'],
+        ['rice', 'Guruch Lazer, 1500 g', 'Рис Лазер, 1500 г', null],
+      ];
+      for (const [slug, nameUz, nameRu, nameEn] of goods) {
+        await addProduct(db, cat, slug, {
+          nameUz,
+          nameRu,
+          ...(nameEn === null ? {} : { nameEn }),
+        });
+      }
+    });
+
+    it('a word some product has at the start of a word finds only those', async () => {
+      expect(await slugs('cola')).toEqual(['cola', 'cola-small']);
+      expect(await slugs('kola')).toEqual(['cola', 'cola-small']);
+      expect(await slugs('chocolate')).toEqual(['alpen', 'milka']);
+    });
+
+    it('a word that is only inside words still finds them', async () => {
+      expect(await slugs('okolad')).toEqual(['alpen', 'milka']);
+      expect(await slugs('околад milka')).toEqual(['milka']);
+    });
+
+    it('decides for each word on its own, and gives way when the words never meet', async () => {
+      expect(await slugs('cola 1,5')).toEqual(['cola']);
+      expect(await slugs('gold okolad')).toEqual(['alpen']);
+      // 'cola' starts a word of the drinks, but only a chocolate has it together with 'milka'.
+      expect(await slugs('milka cola')).toEqual(['milka']);
+      expect(await slugs('milka guruch')).toEqual([]);
+    });
+
+    it('reads sizes and ё the way people type them', async () => {
+      expect(await slugs('0.5')).toEqual(['cola-small']);
+      expect(await slugs('cola 1.5l')).toEqual(['cola']);
+      expect(await slugs('cola 1,5л')).toEqual(['cola']);
+      expect(await slugs('500g')).toEqual(['honey']);
+      expect(await slugs('мед')).toEqual(['honey']);
+      expect(await slugs('МЁД')).toEqual(['honey']);
+      expect(await slugs('coca - cola, 0,5 l')).toEqual(['cola-small']);
+    });
+
+    it('counts what it lists, on every page and in every order', async () => {
+      const seen: string[] = [];
+      for (const page of [1, 2, 3]) {
+        const result = await found('shokolad', `&page_size=1&page=${String(page)}`);
+        expect(result.total).toBe(2);
+        seen.push(...result.slugs);
+      }
+      expect(seen.sort()).toEqual(['alpen', 'milka']);
+      expect((await found('cola', '&sort=price_asc')).total).toBe(2);
+    });
+
+    it('filters do not bring back what the search left out', async () => {
+      const sweets = await addCategory(db, 'sweets');
+      await addProduct(db, sweets, 'kinder', { nameUz: 'Kinder', nameEn: 'Kinder chocolate' });
+      expect(await slugs('cola', '&category=sweets')).toEqual([]);
+      expect(await slugs('chocolate', '&category=sweets')).toEqual(['kinder']);
+    });
   });
 
   it('filters by category including active descendants; unknown or hidden is 404', async () => {
@@ -335,8 +416,10 @@ describe.skipIf(!hasDatabase)('catalog', () => {
         }
       ).items.map((item) => item.slug);
 
-    // Whole word, then the start of a word, then inside one; the shorter name first.
-    expect(await slugs('q=piyoz')).toEqual(['kok-piyoz', 'chips', 'piyoz', 'danone', 'sous']);
+    // Whole word, then the start of a word; the shorter name first. Not 'Sous Tarpiyoz': there it
+    // is only inside a word.
+    expect(await slugs('q=piyoz')).toEqual(['kok-piyoz', 'chips', 'piyoz', 'danone']);
+    expect(await slugs('q=arpiyoz')).toEqual(['sous']);
     expect(await slugs(`q=${encodeURIComponent('пиёз')}`)).toEqual(await slugs('q=piyoz'));
     expect(await slugs(`q=${encodeURIComponent('ko’k')}`)).toEqual(['kok-piyoz']);
     expect(await slugs('q=piyoz&sort=relevance')).toEqual(await slugs('q=piyoz'));

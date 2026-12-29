@@ -16,6 +16,11 @@ export interface QuantityStepperProps extends Omit<
   /** How to show the value, e.g. grams as "1,5 kg". Default: the number itself. */
   formatValue?: (value: number) => string;
   disabled?: boolean;
+  /**
+   * A change is being saved: taps are ignored and the buttons look disabled, but they keep
+   * keyboard focus, which a natively disabled button loses.
+   */
+  busy?: boolean;
   /** Accessible labels (already localized). */
   decreaseLabel: string;
   increaseLabel: string;
@@ -26,7 +31,8 @@ export interface QuantityStepperProps extends Omit<
 const STEP_BUTTON =
   'inline-flex min-h-11 min-w-11 items-center justify-center text-xl font-semibold ' +
   'hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 ' +
-  'focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-40';
+  'focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-40 ' +
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-40';
 
 /** Minus / value / plus control. Values are clamped to `[min, max]`; touch targets are 44px. */
 export function QuantityStepper({
@@ -37,12 +43,16 @@ export function QuantityStepper({
   step = 1,
   formatValue = String,
   disabled = false,
+  busy = false,
   decreaseLabel,
   increaseLabel,
   label,
   className,
   ...rest
 }: QuantityStepperProps) {
+  const change = (next: number) => {
+    if (!busy) onChange(next);
+  };
   return (
     <div
       role="group"
@@ -57,7 +67,8 @@ export function QuantityStepper({
         type="button"
         aria-label={decreaseLabel}
         disabled={disabled || value <= min}
-        onClick={() => onChange(Math.max(min, (Math.ceil(value / step) - 1) * step))}
+        aria-disabled={busy || undefined}
+        onClick={() => change(Math.max(min, (Math.ceil(value / step) - 1) * step))}
         className={STEP_BUTTON}
       >
         <span aria-hidden="true">−</span>
@@ -72,7 +83,8 @@ export function QuantityStepper({
         type="button"
         aria-label={increaseLabel}
         disabled={disabled || value >= max}
-        onClick={() => onChange(Math.min(max, (Math.floor(value / step) + 1) * step))}
+        aria-disabled={busy || undefined}
+        onClick={() => change(Math.min(max, (Math.floor(value / step) + 1) * step))}
         className={STEP_BUTTON}
       >
         <span aria-hidden="true">+</span>

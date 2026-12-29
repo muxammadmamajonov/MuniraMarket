@@ -67,6 +67,12 @@ export function ProductImage({
   const measure = useCallback(
     (img: HTMLImageElement | null) => {
       if (img === null || !src) return;
+      // It failed before hydration, so `onError` never ran: loading is over and there is nothing
+      // to show. (`currentSrc` is empty while a lazy photo has not been asked for.)
+      if (img.complete && img.naturalWidth === 0 && img.currentSrc !== '') {
+        setFailedSrc(src);
+        return;
+      }
       const how = img.complete && img.naturalWidth > 0 ? 'instant' : 'pending';
       setShown((current) => (current?.src === src ? current : { src, how }));
     },

@@ -7,6 +7,7 @@ import { readDeliveryAddress, writeDeliveryAddress } from '@/lib/address/storage
 import { getCart } from '@/lib/api/cart';
 import { ApiRequestError } from '@/lib/api/errors';
 import { createOrder, listOrders, quoteCheckout } from '@/lib/api/orders';
+import { useCartSettled, useCartWrite } from '@/lib/cart';
 import { useSession } from '@/lib/session';
 import { useCooldown } from '@/lib/use-cooldown';
 import { classifyCheckoutError, type CheckoutFailure } from './failures';
@@ -89,6 +90,8 @@ function displayName(user: { first_name: string; last_name: string | null } | nu
 export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: CheckoutFlowOptions) {
   const { status, user, apiFetch, retry } = useSession();
   const controller = useSubmissionController();
+  const cartSettled = useCartSettled();
+  const writeCart = useCartWrite();
 
   const [load, setLoad] = useState<CheckoutLoad>({ kind: 'loading' });
   // The address saved on this device (home card or an earlier checkout) is the starting point.
@@ -112,7 +115,12 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
   if (!prefilled && user !== null) {
     setPrefilled(true);
     const name = displayName(user);
-    if (name !== '') setValues((current) => ({ ...current, recipientName: name }));
+    setValues((current) => ({
+      ...current,
+      // Read again: until now it was not known whose the address on this device is.
+      address: readDeliveryAddress(),
+      recipientName: name === '' ? current.recipientName : name,
+    }));
   }
 
   const owner = user?.id ?? '';
@@ -137,7 +145,9 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
   const loadData = useCallback(async () => {
     setLoad({ kind: 'loading' });
     try {
-      const cart = await getCart(apiFetch);
+      // Changes tapped just before coming here may still be in flight.
+      await cartSettled();
+      const cart = await writeCart(() => getCart(apiFetch));
       const recovered = cart.items.length === 0 ? await recoverOrder() : null;
       setLoad({ kind: 'ready', cart, recovered });
       // A "session ended" notice from before the re-login no longer applies.
@@ -146,7 +156,7 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
       if (error instanceof ApiRequestError && error.code === 'session_required') retry();
       setLoad({ kind: 'failed' });
     }
-  }, [apiFetch, retry, recoverOrder]);
+  }, [apiFetch, retry, recoverOrder, cartSettled, writeCart]);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -280,12 +290,14 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
         focusField?.('quote');
         return;
       }
-      if (seenTotal !== null && fresh.total_uzs !== seenTotal) {
-        setPriceChange({ from: seenTotal, to: fresh.total_uzs });
+      // First of all: a new total is nothing to confirm for a cart that cannot be ordered.
+      if (!fresh.can_place_order) {
+        setPriceChange(null);
         onError?.();
         return;
       }
-      if (!fresh.can_place_order) {
+      if (seenTotal !== null && fresh.total_uzs !== seenTotal) {
+        setPriceChange({ from: seenTotal, to: fresh.total_uzs });
         onError?.();
         return;
       }
@@ -304,6 +316,9 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
         controller.reset();
         onSuccess?.();
         onPlaced(result.order, result.replayed);
+        // The order took the cart's items: bring the badge and the product cards up to date. In
+        // the background; if it fails, the next cart request does it.
+        void writeCart(() => getCart(apiFetch)).catch(() => undefined);
       } catch (error) {
         const classified = classifyCheckoutError(error);
         onError?.();
@@ -359,6 +374,7 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
     onError,
     focusField,
     focusFirstInvalid,
+    writeCart,
   ]);
 
   return {
@@ -373,7 +389,8 @@ export function useCheckoutFlow({ onPlaced, onSuccess, onError, focusField }: Ch
     formValid,
     quote,
     readyQuote,
-    priceChange,
+    // Withdrawn when the quote behind it says the cart cannot be ordered (any more).
+    priceChange: readyQuote?.can_place_order === false ? null : priceChange,
     failure,
     submitting,
     cooldown,

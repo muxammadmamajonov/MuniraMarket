@@ -41,6 +41,11 @@ export class OidcError extends Error {
   }
 }
 
+/** `OidcError` reasons that mean Telegram did not answer: the person can try again later. */
+export function isTelegramUnavailable(reason: string): boolean {
+  return /^(token_endpoint|jwks)_(unreachable|5\d\d)$/.test(reason);
+}
+
 export interface OidcEndpoints {
   issuer: string;
   authorization: string;

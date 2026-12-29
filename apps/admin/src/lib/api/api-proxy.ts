@@ -9,11 +9,11 @@ import { upstreamFetch } from './upstream-fetch';
 export const MAX_BODY_BYTES = 64 * 1024;
 
 /**
- * The one route with a larger limit: the catalog CSV import (a raw `text/csv` body, 1 MiB at the
+ * The one route with a larger limit: the catalog CSV import (a raw `text/csv` body, 3 MiB at the
  * API as well). Only this exact path (POST) gets it; everything else stays at
  * {@link MAX_BODY_BYTES}.
  */
-export const MAX_CSV_IMPORT_BYTES = 1024 * 1024;
+export const MAX_CSV_IMPORT_BYTES = 3 * 1024 * 1024;
 const CSV_IMPORT_PATH = 'admin/catalog/csv/import';
 
 function bodyLimitFor(method: string, segments: readonly string[]): number {

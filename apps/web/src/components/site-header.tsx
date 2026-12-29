@@ -1,4 +1,5 @@
 import type { Locale } from '@muniramarket/contracts';
+import { cx } from '@muniramarket/ui';
 import Link from 'next/link';
 import type { Dictionary } from '@/i18n';
 import { AccountMenu } from './account-menu';
@@ -30,8 +31,15 @@ export interface SiteHeaderProps {
    * photo): the heading stays for screen readers, without the visible line under the header.
    */
   ownTitle?: boolean;
+  /**
+   * The page prints its own `h1` (an order: its number, known only once it has loaded). The title
+   * here is then a plain caption of the phone header, and there is no visible copy below it.
+   */
+  headingInPage?: boolean;
   /** Same meaning as `PageContainer`'s: lines the visible title up with the page under it. */
   wide?: boolean;
+  /** The page's content is one narrow column (`max-w-xl`: the profile pages). */
+  narrow?: boolean;
 }
 
 const NAV_LINK =
@@ -69,11 +77,14 @@ export function SiteHeader({
   parentHref,
   query,
   ownTitle = false,
+  headingInPage = false,
   wide = false,
+  narrow = false,
 }: SiteHeaderProps) {
   const home = `/${locale}`;
   const homeLabel = `${dict.meta.title}: ${dict.nav.home}`;
   const isHome = title === undefined;
+  const Title = headingInPage ? 'p' : 'h1';
 
   return (
     <>
@@ -101,13 +112,14 @@ export function SiteHeader({
             <Wordmark name={dict.meta.title} />
           </Link>
           {isHome || title === null ? null : (
-            <h1
+            <Title
               data-testid="header-title"
               title={title}
-              className="min-w-0 flex-1 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em] max-md:[:root[data-tg-fullscreen]_&]:max-w-[calc(100%-2*var(--mm-tg-controls))] max-md:[:root[data-tg-fullscreen]_&]:text-center md:sr-only"
+              aria-hidden={headingInPage ? true : undefined}
+              className={`min-w-0 flex-1 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em] max-md:[:root[data-tg-fullscreen]_&]:max-w-[calc(100%-2*var(--mm-tg-controls))] max-md:[:root[data-tg-fullscreen]_&]:text-center ${headingInPage ? 'md:hidden' : 'md:sr-only'}`}
             >
               {title}
-            </h1>
+            </Title>
           )}
           <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:hidden">
             <Link
@@ -127,7 +139,7 @@ export function SiteHeader({
             <nav aria-label={dict.nav.mainNavigation} className="flex shrink-0 items-center">
               <Link href={`/${locale}/orders`} aria-label={dict.nav.orders} className={NAV_LINK}>
                 <ReceiptIcon />
-                <span className="max-lg:sr-only">{dict.nav.orders}</span>
+                <span className="max-xl:sr-only">{dict.nav.orders}</span>
               </Link>
               <CartLink className={NAV_LINK} />
               <Link href={`/${locale}/profile`} aria-label={dict.nav.profile} className={NAV_LINK}>
@@ -143,9 +155,13 @@ export function SiteHeader({
       {/* Below the header: the header pads itself by the top safe-area inset, so a banner above
           it would sit under the notch / status bar in fullscreen and installed modes. */}
       <OfflineBanner />
-      {isHome || title === null || ownTitle ? null : (
+      {isHome || title === null || ownTitle || headingInPage ? null : (
         // The visible copy of the header's `h1` for wide screens, so not announced twice.
-        <PageContainer wide={wide} aria-hidden="true" className="pt-7 max-md:hidden">
+        <PageContainer
+          wide={wide}
+          aria-hidden="true"
+          className={cx('pt-7 max-md:hidden', narrow && 'max-w-xl')}
+        >
           <p className={`${PAGE_TITLE} text-balance`}>{title}</p>
         </PageContainer>
       )}

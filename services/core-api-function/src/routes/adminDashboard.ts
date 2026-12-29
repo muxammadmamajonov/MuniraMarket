@@ -24,6 +24,10 @@ async function dashboard(c: Ctx): Promise<Response> {
     gmv_today_uzs: record.gmv_today_uzs,
     average_order_value_uzs: record.average_order_value_uzs,
     cancelled_today: record.cancelled_today,
+    staff_alerts: {
+      connected: record.staff_chat_connected,
+      last_failure_at: record.staff_alert_failed_at,
+    },
   });
 }
 

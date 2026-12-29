@@ -12,6 +12,7 @@
  *
  * Every check is read-only (GET, or a POST the API must refuse); nothing is created.
  */
+import { PHOTO_ORIGIN } from '../../../apps/admin/src/lib/config.ts';
 
 type Check = { name: string; run: () => Promise<void> };
 
@@ -110,7 +111,7 @@ const checks: Check[] = [
     },
   },
   {
-    name: 'admin page: no framing, no indexing, no external images',
+    name: 'admin page: no framing, no indexing, images only from the photo host',
     run: async () => {
       const response = await get(`${admin}/uz`);
       expect(response.status === 200, `status ${response.status}`);
@@ -118,13 +119,26 @@ const checks: Check[] = [
       expect(csp.get('frame-ancestors')?.join(' ') === "'none'", "frame-ancestors is not 'none'");
       const images = csp.get('img-src') ?? [];
       expect(
-        !images.some((v) => v === 'https:' || v === '*' || v.startsWith('http')),
-        `img-src allows external images: ${images.join(' ')}`,
+        images.join(' ') === `'self' data: ${PHOTO_ORIGIN}`,
+        `img-src is not 'self', data: and the photo host: ${images.join(' ')}`,
       );
       expect(response.headers.get('x-frame-options') === 'DENY', 'X-Frame-Options is not DENY');
       expect(response.headers.get('x-robots-tag')?.includes('noindex'), 'admin is indexable');
       expect(response.headers.get('cache-control')?.includes('no-store'), 'admin page cacheable');
       await response.body?.cancel();
+    },
+  },
+  {
+    name: 'unknown admin URL: the localized 404 page, with a nonce',
+    run: async () => {
+      const response = await get(`${admin}/uz/no-such-page`);
+      expect(response.status === 404, `status ${response.status}`);
+      const csp = directives(response.headers.get('content-security-policy'));
+      expect(
+        csp.get('script-src')?.some((v) => v.startsWith("'nonce-")),
+        'script-src has no nonce',
+      );
+      expect((await response.text()).includes('Sahifa topilmadi'), 'not the localized page');
     },
   },
   {

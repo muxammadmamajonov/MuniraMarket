@@ -138,3 +138,8 @@ export function stockLabel(state: StockState, dict: Dictionary, locale: Locale):
       return dict.product.inStock;
   }
 }
+
+/** Whether an old link points past the last page (goods were sold out or hidden since). */
+export function isPastLastPage(page: number, totalPages: number): boolean {
+  return totalPages > 0 && page > totalPages;
+}

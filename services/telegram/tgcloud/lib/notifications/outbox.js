@@ -5,9 +5,9 @@
  * Flow: `claimNotifications` leases a batch; each message is validated, handed to a transport, and
  * its outcome is reported back. Delivery is AT LEAST ONCE: a message whose result is not reported
  * before the lease expires (60 s) is redelivered, and a crash between "sent" and "reported" sends
- * it twice. Nothing in this module runs on its own: the api-gateway Worker's Cloudflare Cron
- * Trigger calls `drainOrderNotifications` every minute (Telegram Serverless has no scheduler; see
- * services/telegram/README.md). Four event types are delivered: `order.status_changed` and
+ * it twice. Nothing in this module runs on its own (Telegram Serverless has no scheduler): the
+ * api-gateway Worker starts a drain right after every order write and, as a fallback, every 30
+ * minutes from its Cron Trigger; the Core API Function runs it (see services/telegram/README.md). Four event types are delivered: `order.status_changed` and
  * `order.adjusted` (to the customer), `order.staff_alert` and `order.staff_adjusted` (to the
  * connected staff group).
  *

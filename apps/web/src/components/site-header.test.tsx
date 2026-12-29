@@ -9,7 +9,10 @@ import { parentFor } from '@/lib/back-navigation';
 import { SiteHeader, type SiteHeaderProps } from './site-header';
 
 const nav = vi.hoisted(() => ({ pathname: '/uz' }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -141,5 +144,14 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('link', { name: 'Корзина' })).toHaveAttribute('href', '/ru/cart');
     expect(screen.getByRole('link', { name: 'Мои заказы' })).toHaveAttribute('href', '/ru/orders');
     expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute('href', '/ru/profile');
+  });
+
+  it('leaves the h1 to a page that has its own, and keeps the title on phones', () => {
+    renderHeader('uz', { title: 'Buyurtma', headingInPage: true });
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    const titles = screen.getAllByText('Buyurtma');
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toHaveAttribute('data-testid', 'header-title');
+    expect(titles[0]).toHaveClass('md:hidden');
   });
 });

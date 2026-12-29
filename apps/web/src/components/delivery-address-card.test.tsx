@@ -236,4 +236,19 @@ describe('DeliveryAddressCard', () => {
     fireEvent.click(await screen.findByTestId('address-chooser-new'));
     expect(await screen.findByTestId('address-picker')).toBeInTheDocument();
   });
+
+  it('signed in: closing the picker opened from the chooser returns focus to the card', async () => {
+    session.status = 'authenticated';
+    session.apiFetch.mockResolvedValue(Response.json({ items: [savedAddress()] }));
+    renderCard();
+    const card = await screen.findByRole('button', { name: /Navoiy ko‘chasi/ });
+    card.focus();
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByTestId('address-chooser-new'));
+    const picker = await screen.findByTestId('address-picker');
+    await waitFor(() => expect(screen.queryByTestId('address-chooser')).toBeNull());
+    fireEvent.click(within(picker).getByRole('button', { name: 'Orqaga' }));
+    await waitFor(() => expect(screen.queryByTestId('address-picker')).toBeNull());
+    expect(card).toHaveFocus();
+  });
 });

@@ -167,6 +167,17 @@ function CategoryDialog({
       image_url: form.image_url.trim() === '' ? null : form.image_url.trim(),
     };
 
+    // Only what changed: a full copy would undo what another admin saved meanwhile.
+    const changes = Object.fromEntries(
+      Object.entries(body).filter(
+        ([key, value]) => category === null || category[key as keyof typeof body] !== value,
+      ),
+    ) as CategoryUpdateRequest;
+    if (Object.keys(changes).length === 0) {
+      onSaved(dict.categories.noChanges);
+      return;
+    }
+
     void run(async () => {
       const result =
         category === null
@@ -178,15 +189,16 @@ function CategoryDialog({
           : await request<AdminCategory>(
               apiFetch,
               `/admin/categories/${encodeURIComponent(category.id)}`,
-              jsonInit('PATCH', body satisfies CategoryUpdateRequest),
+              jsonInit('PATCH', changes),
             );
       if (result.ok) {
         onSaved(category === null ? dict.categories.created : dict.categories.saved);
         return;
       }
       const { error } = result;
-      if (error.code === 'slug_taken') setErrors({ slug: dict.apiErrors.codes.slug_taken });
-      else if (error.code === 'category_cycle') {
+      if (error.code === 'slug_taken' || error.code === 'category_slug_locked') {
+        setErrors({ slug: dict.apiErrors.codes[error.code] });
+      } else if (error.code === 'category_cycle') {
         setErrors({ parent_id: dict.apiErrors.codes.category_cycle });
       } else if (error.code === 'category_not_found') {
         setErrors({ parent_id: dict.apiErrors.codes.category_not_found });
@@ -322,7 +334,7 @@ function CategoryDialog({
 
 type DialogState =
   | { kind: 'form'; category: AdminCategory | null; opener: HTMLElement | null }
-  | { kind: 'delete'; category: AdminCategory; opener: HTMLElement | null };
+  | { kind: 'hide' | 'delete'; category: AdminCategory; opener: HTMLElement | null };
 
 /** Category tree: create, edit (incl. parent), activate/deactivate, delete (only when empty). */
 export function CategoriesView() {
@@ -343,18 +355,26 @@ export function CategoriesView() {
     [resource.data, locale],
   );
 
-  const toggle = (category: AdminCategory) =>
-    run(async () => {
-      setRowError(null);
-      setNotice(null);
-      const result = await request<AdminCategory>(
-        apiFetch,
-        `/admin/categories/${encodeURIComponent(category.id)}`,
-        jsonInit('PATCH', { is_active: !category.is_active }),
-      );
-      if (result.ok) resource.reload();
-      else setRowError(writeErrorMessage(dict, result.error));
-    });
+  /** Resolves with an error message, or `null` when saved. */
+  const setActive = async (category: AdminCategory, active: boolean): Promise<string | null> => {
+    const result = await request<AdminCategory>(
+      apiFetch,
+      `/admin/categories/${encodeURIComponent(category.id)}`,
+      jsonInit('PATCH', { is_active: active } satisfies CategoryUpdateRequest),
+    );
+    if (!result.ok) return writeErrorMessage(dict, result.error);
+    setNotice(active ? copy.shown : copy.hidden);
+    resource.reload();
+    return null;
+  };
+
+  /** Showing happens at once; hiding takes the whole branch off the shop, so it is asked first. */
+  const toggle = (category: AdminCategory, opener: HTMLElement) => {
+    setRowError(null);
+    setNotice(null);
+    if (category.is_active) setDialog({ kind: 'hide', category, opener });
+    else void run(async () => setRowError(await setActive(category, true)));
+  };
 
   const remove = async (category: AdminCategory): Promise<string | null> => {
     const result = await request(
@@ -400,13 +420,11 @@ export function CategoriesView() {
                       onOpenChange={(next) => setOpenRow(next ? category.id : null)}
                       actions={[
                         {
-                          label: category.is_active ? dict.common.inactive : dict.common.active,
-                          accessibleName: formatMessage(copy.toggleLabel, {
-                            name: localName(category, locale),
-                          }),
+                          label: category.is_active ? copy.hide : copy.show,
+                          accessibleName: `${category.is_active ? copy.hide : copy.show}: ${localName(category, locale)}`,
                           tone: category.is_active ? 'neutral' : 'success',
                           disabled: pending,
-                          onSelect: () => void toggle(category),
+                          onSelect: (opener) => toggle(category, opener),
                         },
                         {
                           label: copy.remove,
@@ -477,7 +495,7 @@ export function CategoriesView() {
                           name: localName(category, locale),
                         })}
                         disabled={pending}
-                        onClick={() => void toggle(category)}
+                        onClick={(event) => toggle(category, event.currentTarget)}
                         className={`${SWITCH} disabled:opacity-50`}
                       >
                         <span
@@ -537,14 +555,17 @@ export function CategoriesView() {
           }}
         />
       ) : null}
-      {dialog?.kind === 'delete' ? (
+      {dialog?.kind === 'hide' || dialog?.kind === 'delete' ? (
         <ConfirmDialog
-          title={copy.delete.title}
-          description={formatMessage(copy.delete.description, {
-            name: localName(dialog.category, locale),
-          })}
-          confirmLabel={copy.delete.confirm}
-          onConfirm={() => remove((dialog as Extract<DialogState, { kind: 'delete' }>).category)}
+          title={dialog.kind === 'hide' ? copy.deactivate.title : copy.delete.title}
+          description={formatMessage(
+            dialog.kind === 'hide' ? copy.deactivate.description : copy.delete.description,
+            { name: localName(dialog.category, locale) },
+          )}
+          confirmLabel={dialog.kind === 'hide' ? copy.deactivate.confirm : copy.delete.confirm}
+          onConfirm={() =>
+            dialog.kind === 'hide' ? setActive(dialog.category, false) : remove(dialog.category)
+          }
           onClose={() => setDialog(null)}
           returnFocusTo={dialog.opener}
         />

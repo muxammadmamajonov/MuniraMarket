@@ -4,9 +4,9 @@
  *
  * Delivery path: Core API writes a transactional outbox row for every status change (ADR 0008);
  * `drainOrderNotifications` (`./outbox.js`) claims rows and hands each one to a transport
- * (`./transport.js`), which calls `sendOrderStatusNotification` below. The trigger that runs the
- * drain runs from the api-gateway Worker's Cloudflare Cron Trigger (see services/telegram/README.md),
- * which reuses this module unchanged.
+ * (`./transport.js`), which calls `sendOrderStatusNotification` below. The api-gateway Worker starts
+ * the drain after every order write and every 30 minutes (see services/telegram/README.md); the Core
+ * API Function runs it with this module unchanged.
  */
 import { BotApiError } from 'sdk';
 import { isOrderStatus, messagesFor, pickLocale } from '../i18n.js';

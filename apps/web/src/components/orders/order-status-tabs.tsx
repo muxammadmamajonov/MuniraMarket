@@ -31,7 +31,7 @@ export function OrderStatusTabs({ active }: { active: OrderStatusGroup }) {
     <nav aria-label={t.label} className="-mx-4 sm:mx-0">
       <ul
         data-testid="order-tabs"
-        className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain px-4 py-0.5 [scrollbar-width:none] sm:px-0 [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 py-0.5 [scrollbar-width:none] sm:scroll-px-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
       >
         {ORDER_STATUS_GROUPS.map((group) => {
           const current = group === active;

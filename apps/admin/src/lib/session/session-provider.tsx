@@ -38,8 +38,8 @@ export interface SessionContextValue {
    * `/admin/orders`). Sends the session cookie, adds `X-CSRF-Token` on unsafe methods and, on a
    * 403 `csrf_failed`, refreshes the session once and retries once. A 401 from anything but the
    * `/auth/*` routes means the session is gone: the provider moves to `anonymous` (the gate then
-   * shows sign-in). Resolves with the raw `Response` (also for non-2xx); rejects with a network
-   * {@link ApiRequestError} when there is no response.
+   * shows sign-in). Resolves with the raw `Response` (also for non-2xx); rejects with an
+   * {@link ApiRequestError} when there is no response, or when that session refresh failed.
    */
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** Re-runs session establishment. */
@@ -196,6 +196,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (unsafe && response.status === 403 && (await isCsrfFailure(response))) {
         // The token is stale (session rotated or expired): refresh it once and retry once.
         const outcome = await establishSession();
+        // An outage says nothing about the session: only this request fails. Applying it would
+        // replace the page, and whatever is typed in it, with an error screen.
+        if (outcome.kind === 'error') throw outcome.error;
         apply(outcome);
         if (outcome.kind === 'ok') response = await send();
       }

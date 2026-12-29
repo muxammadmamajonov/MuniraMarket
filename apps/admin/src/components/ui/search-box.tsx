@@ -23,31 +23,45 @@ export function SearchBox({
   delayMs?: number;
 }) {
   const [text, setText] = useState(value);
-  // The last query this box pushed (or saw); a different `value` came from outside.
   const [seen, setSeen] = useState(value);
+  // The query this box last asked for. When the URL catches up with it, the text stays (more may
+  // have been typed since); any other new `value` came from outside and replaces the text.
+  const [asked, setAsked] = useState(value);
   if (value !== seen) {
     setSeen(value);
-    setText(value);
+    if (value !== asked) {
+      setAsked(value);
+      setText(value);
+    }
   }
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
-  const push = (next: string) => {
-    clearTimeout(timer.current);
-    const query = next.trim();
-    if (query === seen) return;
-    setSeen(query);
-    onSearch(query);
-  };
+  // The pause may outlast a render: call the `onSearch` of the latest one.
+  const latest = useRef(onSearch);
+  useEffect(() => {
+    latest.current = onSearch;
+  }, [onSearch]);
+
+  // Text that came from outside equals `asked`, so nothing is left waiting to undo it.
+  const query = text.trim();
+  useEffect(() => {
+    if (query === asked) return undefined;
+    const timer = setTimeout(() => {
+      setAsked(query);
+      latest.current(query);
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [query, asked, delayMs]);
 
   return (
     <form
       role="search"
       onSubmit={(event) => {
         event.preventDefault();
-        push(text);
+        if (query === asked) return;
+        setAsked(query);
+        onSearch(query);
       }}
-      className="min-w-0 flex-1 basis-56"
+      className="w-full min-w-0"
     >
       <input
         type="search"
@@ -61,12 +75,7 @@ export function SearchBox({
         autoCorrect="off"
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => {
-          setText(event.target.value);
-          clearTimeout(timer.current);
-          const next = event.target.value;
-          timer.current = setTimeout(() => push(next), delayMs);
-        }}
+        onChange={(event) => setText(event.target.value)}
         className={INPUT_ON_PAGE}
       />
     </form>

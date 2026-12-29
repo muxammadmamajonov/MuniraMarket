@@ -27,6 +27,14 @@ export function telHref(phone: string): string | null {
   return /\d/.test(dialable) ? `tel:${dialable}` : null;
 }
 
+/** `+998001234567` -> `+998 00 123-45-67`, as numbers are read out. Any other number stays as it is. */
+export function formatPhone(phone: string): string {
+  const match = /^998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone.replace(/\D/g, ''));
+  if (match === null) return phone;
+  const [, code, first, second, third] = match;
+  return `+998 ${code} ${first}-${second}-${third}`;
+}
+
 const NBSP = ' ';
 
 /** `1284` -> `1 284` (NBSP groups, so a count never wraps in the middle). Non-integers are returned as `String`. */

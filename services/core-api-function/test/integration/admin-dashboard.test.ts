@@ -70,7 +70,50 @@ describe.skipIf(!hasDatabase)('admin dashboard', () => {
       gmv_today_uzs: 0,
       average_order_value_uzs: 0,
       cancelled_today: 0,
+      staff_alerts: { connected: false, last_failure_at: null },
     });
+  });
+
+  it('says when new orders stopped reaching the staff group', async () => {
+    const alerts = async () =>
+      (await jsonOf(adminCall(app, operator, 'GET', DASHBOARD))).staff_alerts;
+    const alert = async (minute: number, outcome: string | null, type = 'order.staff_alert') => {
+      const id = await addOrder(db, buyer.user.id);
+      await db.query(
+        `INSERT INTO notification_outbox (order_id, event_type, payload, created_at, processed_at,
+                                          outcome)
+         VALUES ($1, $2, '{}'::jsonb, $3, $4, $5)`,
+        [
+          id,
+          type,
+          new Date(NOW + minute * MINUTE),
+          outcome === null ? null : new Date(NOW + minute * MINUTE + 1),
+          outcome,
+        ],
+      );
+    };
+    await db.query(
+      'INSERT INTO staff_notification_chat (id, chat_id, connected_at) VALUES (1, -1001, $1)',
+      [new Date(NOW)],
+    );
+    expect(await alerts()).toEqual({ connected: true, last_failure_at: null });
+
+    await alert(1, 'recipient_blocked');
+    await alert(2, null); // still being retried
+    await alert(3, 'delivered', 'order.status_changed'); // the customer's message
+    const failed = { connected: true, last_failure_at: '2026-11-01T07:01:00.001000Z' };
+    expect(await alerts()).toEqual(failed);
+    // Another group since then: what the old one missed is history.
+    await db.query('UPDATE staff_notification_chat SET connected_at = $1', [
+      new Date(NOW + 4 * MINUTE),
+    ]);
+    expect((await alerts()).last_failure_at).toBeNull();
+    await alert(5, 'failed');
+    expect((await alerts()).last_failure_at).not.toBeNull();
+    await alert(6, 'delivered');
+    expect((await alerts()).last_failure_at).toBeNull();
+    await db.query('DELETE FROM staff_notification_chat');
+    expect((await alerts()).connected).toBe(false);
   });
 
   it('figures around local midnight', async () => {
@@ -95,6 +138,7 @@ describe.skipIf(!hasDatabase)('admin dashboard', () => {
       gmv_today_uzs: 133_333,
       average_order_value_uzs: 66_667,
       cancelled_today: 2,
+      staff_alerts: { connected: false, last_failure_at: null },
     });
 
     now = LOCAL_MIDNIGHT - 1000;

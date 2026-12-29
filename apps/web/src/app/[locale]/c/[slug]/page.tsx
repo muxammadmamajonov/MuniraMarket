@@ -1,7 +1,7 @@
-import { isLocale } from '@muniramarket/contracts';
+import { isLocale, type Locale } from '@muniramarket/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { CartBar } from '@/components/cart-bar';
 import { CatalogToolbar } from '@/components/catalog-toolbar';
 import { CategoryChips } from '@/components/category-chips';
@@ -19,6 +19,7 @@ import { ApiRequestError } from '@/lib/api/errors';
 import { fetchCategories, fetchProducts } from '@/lib/api/server';
 import {
   findCategoryPath,
+  isPastLastPage,
   listingHref,
   localizedName,
   parseInStock,
@@ -26,6 +27,7 @@ import {
   parseSort,
 } from '@/lib/catalog';
 import { formatMessage } from '@/i18n/format';
+import { pageBody } from '@/lib/page-body';
 import { pageTitle, shareCard } from '@/lib/page-metadata';
 import { pageAlternates } from '@/lib/site';
 import { JsonLd, breadcrumbs } from '@/lib/structured-data';
@@ -66,6 +68,14 @@ export default async function CategoryPage({
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
   const query = await searchParams;
+  return pageBody(() => categoryBody(locale, slug, query));
+}
+
+async function categoryBody(
+  locale: Locale,
+  slug: string,
+  query: Awaited<PageProps<'/[locale]/c/[slug]'>['searchParams']>,
+) {
   const dict = getDictionary(locale);
   const sort = parseSort(query['sort']);
   const page = parsePage(query['page']);
@@ -90,12 +100,12 @@ export default async function CategoryPage({
     throw error;
   }
   const products = productsResult.value;
-
   const parent = path.length > 1 ? path.at(-2) : undefined;
   const chips = category.children.length > 0 ? category.children : (parent?.children ?? []);
 
   const base = `/${locale}/c/${encodeURIComponent(slug)}`;
   const hrefFor = (nextPage: number) => listingHref(base, { sort, inStock, page: nextPage });
+  if (isPastLastPage(page, products.total_pages)) redirect(hrefFor(products.total_pages));
 
   const name = localizedName(category, locale);
   // Telegram's BackButton without history: up one level (sub-category -> category -> catalog).

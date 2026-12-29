@@ -2,6 +2,7 @@ import type { Cart, CartLine, ProductSummary } from '@muniramarket/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/i18n/context';
+import { CartProvider } from '@/lib/cart';
 import { TelegramProvider } from '@/lib/telegram';
 import { installWebApp, makeWebApp, uninstallWebApp } from '@/lib/telegram/test-helpers';
 import { CartView } from './cart-view';
@@ -278,6 +279,142 @@ describe('CartView', () => {
     expect(await screen.findByText('Omborda yetarli emas. Mavjud: 2.')).toBeInTheDocument();
     // The previous cart stays on screen.
     expect(screen.getByText('Demo olma')).toBeInTheDocument();
+  });
+
+  it('steps a line down to what is left in stock, not to one less than it holds', async () => {
+    session.apiFetch.mockResolvedValueOnce(
+      respond(
+        cart({
+          items: [
+            line({
+              product: product({ stock_quantity: 2 }),
+              quantity: 5,
+              issue: 'insufficient_stock',
+            }),
+          ],
+          has_issues: true,
+        }),
+      ),
+    );
+    renderCart();
+    await screen.findByText('Demo olma');
+    session.apiFetch.mockResolvedValueOnce(respond(cart()));
+    fireEvent.click(screen.getByRole('button', { name: 'Kamaytirish' }));
+    await waitFor(() => expect(session.apiFetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(session.apiFetch.mock.calls[1]?.[1]?.body))).toEqual({ quantity: 2 });
+  });
+
+  it.each([
+    ['sold out', { stock_quantity: 0 }, 'insufficient_stock'],
+    ['less than one step left', { stock_quantity: 300, weight_step_g: 500 }, 'insufficient_stock'],
+    ['withdrawn from sale', {}, 'product_inactive'],
+  ] as const)('offers only removal for a line that is %s', async (_, overrides, issue) => {
+    session.apiFetch.mockResolvedValue(
+      respond(
+        cart({
+          items: [line({ product: product(overrides), quantity: 5, issue })],
+          has_issues: true,
+        }),
+      ),
+    );
+    renderCart();
+    await screen.findByText('Demo olma');
+    expect(screen.getByRole('button', { name: 'Kamaytirish' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ko‘paytirish' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'O‘chirish: Demo olma' })).toBeEnabled();
+  });
+
+  it('keeps keyboard focus on the stepper while a change is being saved', async () => {
+    session.apiFetch.mockResolvedValueOnce(respond(cart()));
+    renderCart();
+    await screen.findByText('Demo olma');
+    let release: (response: Response) => void = () => undefined;
+    session.apiFetch.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+    const more = screen.getByRole('button', { name: 'Ko‘paytirish' });
+    more.focus();
+    fireEvent.click(more);
+    await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'));
+    expect(more).toBeEnabled();
+    fireEvent.click(more);
+    await act(async () => release(respond(cart({ items: [line({ quantity: 3 })] }))));
+    await waitFor(() => expect(more).not.toHaveAttribute('aria-disabled'));
+    expect(more).toHaveFocus();
+    // The second tap, made while busy, sent nothing.
+    expect(session.apiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves focus to the list when the removed line took it away', async () => {
+    const pear = line({ product: product({ id: 'p2', slug: 'pear', name_uz: 'Demo nok' }) });
+    session.apiFetch.mockResolvedValueOnce(respond(cart({ items: [line(), pear] })));
+    renderCart();
+    await screen.findByText('Demo olma');
+    session.apiFetch.mockResolvedValueOnce(respond(cart({ items: [pear] })));
+    const remove = screen.getByRole('button', { name: 'O‘chirish: Demo olma' });
+    remove.focus();
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByText('Demo olma')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('list')).toHaveFocus());
+  });
+
+  it('asks the session layer to recover when a change says the session ended', async () => {
+    session.apiFetch.mockResolvedValueOnce(respond(cart()));
+    renderCart();
+    await screen.findByText('Demo olma');
+    session.apiFetch.mockResolvedValueOnce(
+      respond({ error: { code: 'session_required', message: 'x' } }, 401),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ko‘paytirish' }));
+    await waitFor(() => expect(session.retry).toHaveBeenCalled());
+  });
+
+  it('shows the real cart when the changed line is gone on the server', async () => {
+    session.apiFetch.mockResolvedValueOnce(respond(cart()));
+    renderCart();
+    await screen.findByText('Demo olma');
+    session.apiFetch.mockResolvedValueOnce(
+      respond({ error: { code: 'cart_item_not_found', message: 'x' } }, 404),
+    );
+    session.apiFetch.mockResolvedValueOnce(
+      respond(cart({ items: [], item_count: 0, subtotal_uzs: 0, total_uzs: 0 })),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ko‘paytirish' }));
+    expect(await screen.findByText('Savatingiz bo‘sh')).toBeInTheDocument();
+  });
+
+  it('saves changes to two lines one after another and keeps each line busy until then', async () => {
+    const pear = product({ id: 'p2', slug: 'pear', name_uz: 'Demo nok' });
+    const both = (first: number, second: number) =>
+      cart({ items: [line({ quantity: first }), line({ product: pear, quantity: second })] });
+    const releases: ((response: Response) => void)[] = [];
+    session.apiFetch.mockImplementation((path, init) =>
+      init?.method === 'GET'
+        ? Promise.resolve(respond(both(2, 2)))
+        : new Promise((resolve) => releases.push(resolve)),
+    );
+    render(
+      <LocaleProvider locale="uz">
+        <TelegramProvider>
+          <CartProvider>
+            <CartView />
+          </CartProvider>
+        </TelegramProvider>
+      </LocaleProvider>,
+    );
+    await screen.findByText('Demo nok');
+    const [first, second] = screen.getAllByRole('button', { name: 'Ko‘paytirish' });
+    fireEvent.click(first as HTMLElement);
+    fireEvent.click(second as HTMLElement);
+    await waitFor(() => expect(releases).toHaveLength(1));
+    expect(first).toHaveAttribute('aria-disabled', 'true');
+    expect(second).toHaveAttribute('aria-disabled', 'true');
+
+    await act(async () => releases[0]?.(respond(both(3, 2))));
+    await waitFor(() => expect(releases).toHaveLength(2));
+    expect(first).not.toHaveAttribute('aria-disabled');
+    expect(second).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => releases[1]?.(respond(both(3, 3))));
+    await waitFor(() => expect(second).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getAllByText('3', { selector: 'output' })).toHaveLength(2);
   });
 
   describe('when the API says to slow down (429)', () => {

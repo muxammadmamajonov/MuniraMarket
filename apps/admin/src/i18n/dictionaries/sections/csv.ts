@@ -18,7 +18,10 @@ export type CsvRowCode =
   | 'formula_not_allowed'
   | 'invalid_image_url'
   | 'product_archived'
-  | 'stale_row';
+  | 'stale_row'
+  | 'invalid_safety_stock'
+  | 'invalid_updated_at'
+  | 'invalid_weight_step';
 
 export interface CsvDict {
   title: string;
@@ -32,6 +35,10 @@ export interface CsvDict {
     title: string;
     fileLabel: string;
     hint: string;
+    /** The button that opens the file picker, and its label once a file is chosen. */
+    choose: string;
+    chooseOther: string;
+    none: string;
     chosen: string;
     notCsv: string;
     tooLarge: string;
@@ -53,7 +60,12 @@ export interface CsvDict {
     creates: string;
     updates: string;
     unchanged: string;
+    /** Rows whose price or stock differed but belongs to the till. */
+    managedIgnored: string;
+    managedIgnoredHint: string;
   };
+  /** The apply request ended without an answer: it may still have been saved. */
+  applyUnknown: string;
   errors: {
     title: string;
     table: string;
@@ -73,7 +85,7 @@ export const csvDict: Record<Locale, CsvDict> = {
     intro:
       'Mahsulotlarni CSV fayl orqali ommaviy yangilang. Avval faylni tekshiring (hech narsa saqlanmaydi), xatolar bo‘lmasa — qo‘llang.',
     columnsHint:
-      'Mavjud artikul bo‘yicha mahsulot yangilanadi, yangi artikul bo‘yicha yaratiladi. Xato bo‘lsa, hech narsa saqlanmaydi.',
+      'Mavjud artikul bo‘yicha mahsulot yangilanadi, yangi artikul bo‘yicha yaratiladi. Xato bo‘lsa, hech narsa saqlanmaydi. Kassadagi (YesPOS) mahsulotlarning narxi va qoldig‘i fayldan olinmaydi. weight_step_g to‘ldirilgan bo‘lsa, qoldiq grammda yoziladi.',
     template: {
       title: 'Shablon',
       description: 'To‘g‘ri sarlavhali bo‘sh CSV fayl.',
@@ -90,10 +102,13 @@ export const csvDict: Record<Locale, CsvDict> = {
     upload: {
       title: 'Import',
       fileLabel: 'CSV fayl',
-      hint: 'Faqat .csv, UTF-8, 1 MB gacha, 2000 qatorgacha.',
+      choose: 'Fayl tanlash',
+      chooseOther: 'Boshqa fayl tanlash',
+      none: 'Fayl tanlanmagan',
+      hint: 'Faqat .csv, UTF-8, 3 MB gacha, 5000 qatorgacha.',
       chosen: 'Tanlangan fayl: {name} ({size})',
       notCsv: 'Faqat .csv kengaytmali fayl yuklash mumkin.',
-      tooLarge: 'Fayl 1 MB dan katta. Uni qismlarga bo‘ling.',
+      tooLarge: 'Fayl 3 MB dan katta. Uni qismlarga bo‘ling.',
       empty: 'Fayl bo‘sh.',
       readFailed: 'Faylni o‘qib bo‘lmadi. Boshqa fayl tanlang.',
     },
@@ -112,7 +127,12 @@ export const csvDict: Record<Locale, CsvDict> = {
       creates: 'Yangi',
       updates: 'Yangilanadi',
       unchanged: 'O‘zgarmagan',
+      managedIgnored: 'Kassaniki qoldi',
+      managedIgnoredHint:
+        '{count} ta qatorda narx yoki qoldiq fayldagidan farq qiladi. Ular kassadan (YesPOS) keladi, shuning uchun o‘zgarmaydi.',
     },
+    applyUnknown:
+      'Javob kelmadi, import saqlangan bo‘lishi ham mumkin. Faylni qayta tekshiring: hammasi «O‘zgarmagan» bo‘lsa, u saqlangan.',
     errors: {
       title: 'Faylda xatolar bor',
       table: 'Faylning xatolari',
@@ -136,10 +156,14 @@ export const csvDict: Record<Locale, CsvDict> = {
         invalid_sort_order: 'Saralash tartibi −100 000 dan 100 000 gacha butun son bo‘lishi kerak.',
         invalid_text: 'Matn noto‘g‘ri: boshqaruv belgilari, buzilgan harflar yoki juda uzun.',
         formula_not_allowed: 'Matn =, +, @ bilan boshlanmasin (jadval formulasi deb o‘qiladi).',
-        invalid_image_url: 'Rasm manzili noto‘g‘ri: faqat https:// bilan boshlanishi kerak.',
+        invalid_image_url: 'Rasm manzili noto‘g‘ri: https://… yoki /products/… bo‘lishi kerak.',
         product_archived: 'Mahsulot arxivda. Avval uni tiklang.',
         stale_row:
           'Mahsulot eksportdan keyin o‘zgargan. Mahsulotlarni qayta eksport qiling va yangi fayl bilan ishlang.',
+        invalid_safety_stock: 'Zaxira 0 dan 1 000 000 gacha butun son bo‘lishi kerak.',
+        invalid_updated_at: 'updated_at ustunini o‘zgartirmang: eksportdagi qiymatni qoldiring.',
+        invalid_weight_step:
+          'Tarozi qadami: bo‘sh yoki 10–1000 g, faqat kg uchun. Mavjud mahsulotda uni o‘z sahifasida o‘zgartiring.',
       },
       unknown: 'Noma’lum xato.',
     },
@@ -149,7 +173,7 @@ export const csvDict: Record<Locale, CsvDict> = {
     intro:
       'Массово обновляйте товары через CSV. Сначала проверьте файл (ничего не сохраняется), а если ошибок нет — примените.',
     columnsHint:
-      'Товар с существующим артикулом обновляется, с новым — создаётся. При любой ошибке ничего не сохраняется.',
+      'Товар с существующим артикулом обновляется, с новым — создаётся. При любой ошибке ничего не сохраняется. Цена и остаток товаров из кассы (YesPOS) из файла не берутся. Если заполнен weight_step_g, остаток указывается в граммах.',
     template: {
       title: 'Шаблон',
       description: 'Пустой CSV с правильным заголовком.',
@@ -166,10 +190,13 @@ export const csvDict: Record<Locale, CsvDict> = {
     upload: {
       title: 'Импорт',
       fileLabel: 'CSV-файл',
-      hint: 'Только .csv, UTF-8, до 1 МБ и до 2000 строк.',
+      choose: 'Выбрать файл',
+      chooseOther: 'Выбрать другой файл',
+      none: 'Файл не выбран',
+      hint: 'Только .csv, UTF-8, до 3 МБ и до 5000 строк.',
       chosen: 'Выбран файл: {name} ({size})',
       notCsv: 'Можно загрузить только файл с расширением .csv.',
-      tooLarge: 'Файл больше 1 МБ. Разделите его на части.',
+      tooLarge: 'Файл больше 3 МБ. Разделите его на части.',
       empty: 'Файл пустой.',
       readFailed: 'Не удалось прочитать файл. Выберите другой.',
     },
@@ -188,7 +215,12 @@ export const csvDict: Record<Locale, CsvDict> = {
       creates: 'Новых',
       updates: 'Обновится',
       unchanged: 'Без изменений',
+      managedIgnored: 'Осталось из кассы',
+      managedIgnoredHint:
+        'Строк, где цена или остаток отличаются от файла: {count}. Они приходят из кассы (YesPOS), поэтому не меняются.',
     },
+    applyUnknown:
+      'Ответ не пришёл, но импорт мог сохраниться. Проверьте файл ещё раз: если всё «Без изменений», он сохранён.',
     errors: {
       title: 'В файле есть ошибки',
       table: 'Ошибки файла',
@@ -213,10 +245,14 @@ export const csvDict: Record<Locale, CsvDict> = {
         invalid_text: 'Неверный текст: управляющие символы, «кракозябры» или слишком длинный.',
         formula_not_allowed:
           'Текст не должен начинаться с =, +, @ (таблица прочтёт его как формулу).',
-        invalid_image_url: 'Неверный адрес изображения: нужен адрес, начинающийся с https://.',
+        invalid_image_url: 'Неверный адрес изображения: нужен https://… или /products/….',
         product_archived: 'Товар в архиве. Сначала восстановите его.',
         stale_row:
           'Товар изменился после экспорта. Экспортируйте товары заново и работайте с новым файлом.',
+        invalid_safety_stock: 'Резерв должен быть целым числом от 0 до 1 000 000.',
+        invalid_updated_at: 'Не меняйте столбец updated_at: оставьте значение из экспорта.',
+        invalid_weight_step:
+          'Шаг веса: пусто или 10–1000 г, только для кг. У существующего товара меняйте его на странице товара.',
       },
       unknown: 'Неизвестная ошибка.',
     },

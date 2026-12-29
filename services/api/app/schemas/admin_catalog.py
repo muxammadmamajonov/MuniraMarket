@@ -15,6 +15,7 @@ from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -280,6 +281,22 @@ class ProductUpdateRequest(_PatchModel):
     image_url: ImageUrl = None
     sort_order: SortOrder | None = None
     is_active: bool | None = None
+    # Not product fields: how to apply the change.
+    clear_stock_hold: bool | None = Field(
+        default=None,
+        description="true: sell a product staff marked out of stock again (its till stock, less "
+        "what open orders hold)",
+    )
+    expected_updated_at: AwareDatetime | None = Field(
+        default=None,
+        description="The product's updated_at as last read; 409 product_changed when it differs",
+    )
+
+    @model_validator(mode="after")
+    def _check_change(self) -> Self:
+        if self.model_fields_set == {"expected_updated_at"}:
+            raise ValueError("send at least one field")
+        return self
 
 
 class AdminProduct(BaseModel):
@@ -309,7 +326,12 @@ class AdminProduct(BaseModel):
     is_active: bool
     # Set when archived (soft-deleted); an archived product is always inactive.
     archived_at: datetime | None
+    # Kept in step with YesPOS, which owns the price and the stock: neither can be edited here.
+    managed_by_pos: bool
+    # Staff found the shelf empty: not for sale until YesPOS reports more or an admin lifts it.
+    out_of_stock_hold: bool
     created_at: datetime
+    # Changes of the price or stock of a ``managed_by_pos`` product leave it as it was.
     updated_at: datetime
 
     @classmethod
@@ -337,6 +359,8 @@ class AdminProduct(BaseModel):
             sort_order=record.sort_order,
             is_active=record.is_active,
             archived_at=record.archived_at,
+            managed_by_pos=record.managed_by_pos,
+            out_of_stock_hold=record.out_of_stock_hold is not None,
             created_at=record.created_at,
             updated_at=record.updated_at,
         )
@@ -387,6 +411,9 @@ class CsvImportResult(BaseModel):
     errors: list[CsvRowErrorOut]
     # More than 200 errors: only the first 200 (by row) are listed.
     errors_truncated: bool
+    # Rows whose price or stock differed from a ``managed_by_pos`` product's: those cells are
+    # ignored (YesPOS owns them), the rest of the row is imported.
+    managed_by_pos_ignored: int
 
     @classmethod
     def from_outcome(cls, outcome: CsvImportOutcome) -> Self:
@@ -399,4 +426,5 @@ class CsvImportResult(BaseModel):
             unchanged=outcome.unchanged,
             errors=[CsvRowErrorOut.from_error(error) for error in outcome.errors],
             errors_truncated=outcome.errors_truncated,
+            managed_by_pos_ignored=outcome.managed_by_pos_ignored,
         )

@@ -324,7 +324,12 @@ async def _complete_oidc_login(
             now=clock(),
         )
     except OidcError as exc:
-        raise _CallbackFailedError(failed, exc.reason) from None
+        location = (
+            _failure_location(login.return_to, "unavailable")
+            if exc.telegram_unavailable
+            else failed
+        )
+        raise _CallbackFailedError(location, exc.reason) from None
     try:
         await _sign_in(request, identity, "telegram_oidc", users, manager, entrance=login.entrance)
     except ApiError as exc:

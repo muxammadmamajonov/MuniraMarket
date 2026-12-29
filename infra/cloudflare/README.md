@@ -1,8 +1,8 @@
 # Cloudflare: Workers and environments (Free plan)
 
 Configuration lives next to each app (`cloudflare.config.ts`, `vite.config.ts`); this directory
-holds what they share (`environments.mts`, `vinext.mts`), the deploy-time validator and the smoke
-test. Design: [ADR 0011](../../architecture/0011-cloudflare-neon-deployment.md), updated by
+holds what they share (`environments.mts`, `vinext.mts`), the deploy script, its validators and the
+smoke test. Design: [ADR 0011](../../architecture/0011-cloudflare-neon-deployment.md), updated by
 [ADR 0016](../../architecture/0016-core-api-on-neon-functions.md): the Core API runs as the
 `coreapi` Neon Function; Cloudflare runs Workers only (no Containers, Durable Objects, image
 registry, Redis or other compute).
@@ -20,8 +20,8 @@ every extra origin would need to be in `CSRF_TRUSTED_ORIGINS` and registered as 
 redirect URL. Production hostnames are fixed: storefront `muniramarket.uz`, admin
 `admin.muniramarket.uz` (their `/api/v1/auth/telegram/oidc/callback` URLs are registered with
 BotFather); `munira-market.uz` is not canonical. The API hostname serves only health checks and the
-two service-signed Telegram Serverless routes (`internal/telegram/session`,
-`internal/telegram/staff-chat/connect`). Browsers never see the Function URL.
+four service-signed Telegram Serverless routes (`internal/telegram/session`, `language`, `phone` and
+`staff-chat/connect`). Browsers never see the Function URL.
 Logs and traces are enabled everywhere, query strings are redacted, production traces are sampled
 at 10%.
 
@@ -44,8 +44,8 @@ cd services/api-gateway && pnpm exec cf build --mode staging   # Worker bundle o
 
 ## Deploy-time variables (not secret, not committed)
 
-Copy [`deploy-env.example`](deploy-env.example) to a git-ignored file, fill it in, export it, and
-validate before every deploy:
+Copy [`deploy-env.example`](deploy-env.example) to a git-ignored file, fill it in and export it. The
+deploy script validates it; to check it alone:
 
 ```bash
 node infra/cloudflare/scripts/validate-deploy-env.mts --mode staging
@@ -103,11 +103,19 @@ Plan a quiet minute; the Function logs `401`s from the gateway in between.
    Migrations must be backward compatible with the running release (expand → deploy → contract).
 2. **Core API Function**: `neon config plan --env <git-ignored file>` must show only
    `coreapi`; then `neon deploy --env <file>` (infra/neon/README.md). Note its `invocation_url`.
-3. **Gateway**: Worker secrets set (above), then `cd services/api-gateway && cf deploy --mode <env>`.
-4. **Admin, then web**: `cf deploy --mode <env>` in each app (they bind to the gateway by name, so
-   the gateway goes first).
-5. **Smoke test**: `node infra/cloudflare/scripts/smoke.mts --web https://… --admin https://… --api https://…`
-6. Watch Workers Logs and `neon logs query --branch production --source function --since 15m`
+3. **Workers**: secrets set (above), then one script for all three, never `cf deploy` by hand:
+
+   ```bash
+   node infra/cloudflare/scripts/deploy.mts --mode production --dry-run   # everything but the upload
+   node infra/cloudflare/scripts/deploy.mts --mode production             # add --only admin,web for a part
+   ```
+
+   It refuses uncommitted changes and an incomplete deploy environment; for production also a commit
+   that is not on `origin/main` or has no green CI run (it asks `gh`). What the launch gate still
+   waits for is printed, not enforced. It builds every Worker first, deploys the gateway, the admin and the web app in that order (the apps
+   bind to the gateway by name), tags each version with the commit, and ends with the smoke test.
+
+4. Watch Workers Logs and `neon logs query --branch production --source function --since 15m`
    (5xx, `service_unavailable`, readiness, gateway `upstream rejected the request`).
 
 Production is deployed from the same commit that passed CI (and staging, when one exists).
@@ -127,12 +135,13 @@ Production is deployed from the same commit that passed CI (and staging, when on
 
 ## Scheduler (Cron Trigger)
 
-The gateway keeps a Cloudflare Cron Trigger `* * * * *` in deployed modes (ADR 0015, ADR 0016; no
-Neon Function Trigger). A Free-plan invocation has 10 ms of CPU, so each tick only signs (ADR 0003,
+The gateway keeps a Cloudflare Cron Trigger `*/30 * * * *` in deployed modes (ADR 0015, ADR 0016; no
+Neon Function Trigger). Not every minute: that kept the Neon compute awake around the clock and used
+up its quota. Order messages do not wait for it: the gateway drains the outbox right after every order
+write, and the tick is the fallback. A Free-plan invocation has 10 ms of CPU, so each tick only signs (ADR 0003,
 empty actor, key id `SCHEDULER_SERVICE_KEY_ID`, secret `SCHEDULER_SERVICE_SECRET`) and forwards
-`POST internal/scheduler/notifications/drain`; every 15th minute also
-`POST internal/maintenance/cleanup`, and every tick ends with `POST internal/scheduler/yespos/sync`
-(prices, stock and new products from YesPOS). The Function does the batch work next to Postgres: it claims
+`POST internal/scheduler/notifications/drain`, `POST internal/maintenance/cleanup` and, last,
+`POST internal/scheduler/yespos/sync` (prices, stock and new products from YesPOS). The Function does the batch work next to Postgres: it claims
 the outbox (60 s lease, `attempt` fencing), sends the Telegram messages and reports outcomes, so an
 overlapping, late or failed tick never loses or double-reports a notification. Without the secret
 every tick logs `signing key unavailable` and nothing is delivered.

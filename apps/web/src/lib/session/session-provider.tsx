@@ -17,8 +17,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { claimDeliveryAddress, forgetDeliveryAddress } from '@/lib/address/storage';
 import { ApiRequestError, apiPath, readJson } from '@/lib/api/errors';
-import { reportNetworkFailure, reportNetworkSuccess } from '@/lib/network-status';
+import { reportNetworkFailure, reportNetworkSuccess, useOnReconnect } from '@/lib/network-status';
 import { useTelegram } from '@/lib/telegram';
 
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous' | 'error';
@@ -45,7 +46,7 @@ export interface SessionContextValue {
    * the session cookie set. Rejects with {@link ApiRequestError}.
    */
   startTelegramLogin: (returnTo: string) => Promise<string>;
-  /** Ends the session on the server and forgets the CSRF token. */
+  /** Ends the session on the server; forgets the CSRF token and the address kept on this device. */
   logout: () => Promise<void>;
   /**
    * Re-reads `GET /auth/session` without showing a loading state (for example after the bot
@@ -191,6 +192,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const apply = useCallback((outcome: Outcome) => {
     if (outcome.kind === 'ok') {
       csrfToken.current = outcome.session.csrf_token;
+      // Before anything renders for this account.
+      claimDeliveryAddress(outcome.session.user.id);
       setState({ status: 'authenticated', user: outcome.session.user, error: null });
     } else if (outcome.kind === 'anonymous') {
       csrfToken.current = null;
@@ -246,6 +249,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setAttempt((value) => value + 1);
   }, []);
 
+  // Signing in failed for want of a connection: try again as soon as there is one.
+  useOnReconnect(() => {
+    if (state.status === 'error') retry();
+  });
+
   const startTelegramLogin = useCallback(async (returnTo: string): Promise<string> => {
     // No CSRF token yet (there is no session); the API checks the trusted `Origin` instead.
     const body: TelegramOidcStartRequest = { return_to: returnTo };
@@ -270,6 +278,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const response = await apiFetch('/auth/logout', { method: 'POST' });
     // 401 means the session is already gone, which is the state we want.
     if (!response.ok && response.status !== 401) throw await ApiRequestError.fromResponse(response);
+    forgetDeliveryAddress();
     apply({ kind: 'anonymous' });
   }, [apiFetch, apply]);
 

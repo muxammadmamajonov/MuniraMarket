@@ -122,6 +122,7 @@ class OrderItem(UUIDPrimaryKeyMixin, Base):
             name="line_total_is_product",
         ),
         Index("ix_order_items_order_id", "order_id"),
+        Index("ix_order_items_product_id", "product_id"),
     )
 
 

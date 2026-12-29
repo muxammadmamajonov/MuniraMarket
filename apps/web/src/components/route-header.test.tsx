@@ -7,7 +7,10 @@ import { TelegramProvider } from '@/lib/telegram';
 import { RouteHeader, type RouteHeaderProps } from './route-header';
 
 const nav = vi.hoisted(() => ({ pathname: '/uz' }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 const session = vi.hoisted(() => ({
   status: 'anonymous' as const,

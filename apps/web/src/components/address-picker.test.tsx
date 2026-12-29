@@ -314,6 +314,49 @@ describe('AddressPicker: the address is looked up when the map stops', () => {
   });
 });
 
+describe('AddressPicker: saving while the address is still being looked up', () => {
+  it('never saves the street of the previous point with the new pin', async () => {
+    const answer = deferred();
+    geocoder.answer.mockImplementation((() => answer.promise) as GeocoderAnswer);
+    const { onSave } = await ready({ initial: SAVED });
+    drag([69.25, 41.3]);
+
+    // From the moment the map rests, not only once the request is out.
+    expect(screen.getByTestId('map-status')).toHaveTextContent('Manzil aniqlanmoqda…');
+    expect(screen.getByTestId('map-confirm')).toBeDisabled();
+    fireEvent.submit(screen.getByTestId('address-form'));
+    await settle();
+    expect(screen.getByTestId('map-confirm')).toBeDisabled();
+    fireEvent.submit(screen.getByTestId('address-form'));
+    expect(onSave).not.toHaveBeenCalled();
+
+    await act(async () => answer.resolve(houseResult('Navoiy ko‘chasi', '3')));
+    expect(screen.getByTestId('map-confirm')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('map-confirm'));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ lat: 41.3, lon: 69.25, street: 'Navoiy ko‘chasi', house: '3' }),
+    );
+  });
+
+  it('keeps what the customer types meanwhile and fills in the rest', async () => {
+    const answer = deferred();
+    geocoder.answer.mockImplementation((() => answer.promise) as GeocoderAnswer);
+    await ready();
+    drag([69.25, 41.3]);
+    fireEvent.change(input('Uy'), { target: { value: '3A' } });
+    await settle();
+    await act(async () => answer.resolve(houseResult('Navoiy ko‘chasi', '3')));
+    expect(input('Ko‘cha')).toHaveValue('Navoiy ko‘chasi');
+    expect(input('Uy')).toHaveValue('3A');
+
+    // The next point is a new address: nothing typed for the old one stays.
+    geocoder.answer.mockResolvedValue(houseResult('Bobur ko‘chasi', '8'));
+    drag([69.26, 41.31]);
+    await settle();
+    expect(input('Uy')).toHaveValue('8');
+  });
+});
+
 describe('AddressPicker: "Deliver here"', () => {
   it('before the map was moved, asks to place the pin and saves nothing', async () => {
     const { onSave } = await ready();
@@ -578,6 +621,52 @@ describe('AddressPicker: privacy', () => {
 });
 
 describe('AddressPicker: inside Telegram', () => {
+  const manager = () => ({
+    isInited: true,
+    isLocationAvailable: true,
+    isAccessRequested: true,
+    isAccessGranted: true,
+    init: vi.fn((ready?: () => void) => {
+      ready?.();
+      return manager();
+    }),
+    getLocation: vi.fn(),
+    openSettings: vi.fn(),
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'geolocation');
+  });
+
+  it("uses Telegram's own location where the client supports it (Bot API 8.0)", async () => {
+    const LocationManager = manager();
+    installWebApp(makeWebApp({ LocationManager, isVersionAtLeast: () => true }));
+    await ready();
+    fireEvent.click(screen.getByTestId('map-locate'));
+    expect(LocationManager.getLocation).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to the browser on an older client, where the manager exists but never answers', async () => {
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+    const LocationManager = manager();
+    installWebApp(makeWebApp({ LocationManager, isVersionAtLeast: () => false }));
+    await ready();
+    fireEvent.click(screen.getByTestId('map-locate'));
+    expect(LocationManager.init).not.toHaveBeenCalled();
+    expect(getCurrentPosition).toHaveBeenCalledOnce();
+  });
+
+  it('draws the map in the theme of the chat, not of the phone', async () => {
+    document.documentElement.dataset.theme = 'dark';
+    await ready();
+    expect(fake.maps[0]?.props.theme).toBe('dark');
+    delete document.documentElement.dataset.theme;
+  });
+
   it('drives the native BackButton', async () => {
     const webApp = makeWebApp();
     installWebApp(webApp);

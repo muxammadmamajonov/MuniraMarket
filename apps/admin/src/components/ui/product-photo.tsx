@@ -2,14 +2,14 @@
 
 import { cx } from '@muniramarket/ui';
 import { useState } from 'react';
-import { ownPhotoPath } from '@/lib/photo';
+import { isCutout, photoSrc } from '@/lib/photo';
 
 /**
  * A product or category photo on the store's photo tile (`.mm-photo`, shared with the storefront
  * in `@muniramarket/ui/styles/photo.css`): our own photos are transparent cut-outs, shown whole on
- * a warm neutral tile with a soft contact shadow, exactly as customers see them. Anything else
- * (no photo, a pasted external link the admin's CSP will not load, a file that fails) shows a
- * quiet placeholder of the same size, so rows never shift.
+ * a warm neutral tile with a soft contact shadow, exactly as customers see them; another file of the
+ * image host fills the tile. Anything else (no photo, a pasted external link the admin's CSP will
+ * not load, a file that fails) shows a quiet placeholder of the same size, so rows never shift.
  *
  * Decorative by default (`alt=""`): next to a name the photo adds nothing for a screen reader.
  */
@@ -25,14 +25,15 @@ export function ProductPhoto({
   /** Box classes: width and rounding. Square. */
   className?: string;
 }) {
-  const path = ownPhotoPath(src, size);
-  // Remember which path failed so a different photo gets a fresh attempt.
+  const url = photoSrc(src, size);
+  // Remember which address failed so a different photo gets a fresh attempt.
   const [failed, setFailed] = useState<string | null>(null);
-  const show = path !== null && failed !== path;
+  const show = url !== null && failed !== url;
+  const cutout = show && isCutout(url);
 
   return (
     <span
-      data-cutout={show ? 'tile' : undefined}
+      data-cutout={cutout ? 'tile' : undefined}
       data-testid="product-photo"
       className={cx(
         'mm-photo relative block aspect-square shrink-0 overflow-hidden rounded-xl',
@@ -40,14 +41,17 @@ export function ProductPhoto({
       )}
     >
       {show ? (
-        // eslint-disable-next-line @next/next/no-img-element -- static same-origin files, no optimizer
+        // eslint-disable-next-line @next/next/no-img-element -- ready-made sizes, no optimizer
         <img
-          src={path}
+          src={url}
           alt={alt}
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(path)}
-          className="absolute inset-0 size-full object-contain p-[9%]"
+          onError={() => setFailed(url)}
+          className={cx(
+            'absolute inset-0 size-full',
+            cutout ? 'object-contain p-[9%]' : 'object-cover',
+          )}
         />
       ) : (
         <span

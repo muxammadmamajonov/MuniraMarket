@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { isDatabaseUnavailable } from './db.ts';
 import { ApiError, apiErrorResponse, errorJson, StoreUnavailableError } from './errors.ts';
 import { API_PREFIX, bodyLimitFor } from './http/body.ts';
 import type { AppBindings, Deps, Entrance } from './http/context.ts';
@@ -131,6 +132,16 @@ export function createApp(deps: Deps): Hono<AppBindings> {
         request_id: c.get('requestId'),
       });
       return errorJson(503, 'service_unavailable', 'Service temporarily unavailable');
+    }
+    if (isDatabaseUnavailable(error)) {
+      log.error('Database busy or unreachable', {
+        route: c.get('routeTemplate') ?? c.req.path,
+        request_id: c.get('requestId'),
+        ...errorFields(error),
+      });
+      return errorJson(503, 'service_unavailable', 'Service temporarily unavailable', {
+        headers: { 'cache-control': 'no-store' },
+      });
     }
     log.error(`Unhandled exception on ${c.req.method} ${c.get('routeTemplate') ?? c.req.path}`, {
       request_id: c.get('requestId'),

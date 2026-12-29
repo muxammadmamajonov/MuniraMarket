@@ -11,9 +11,21 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, cast
 
-from sqlalchemy import CTE, ColumnElement, and_, case, func, literal, null, or_, select, true
+from sqlalchemy import (
+    CTE,
+    ColumnElement,
+    and_,
+    case,
+    false,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Category, Product
@@ -117,7 +129,14 @@ class CatalogRepository(Protocol):
 # Every mark people type for the apostrophe in Uzbek Latin letters.
 APOSTROPHES: Final = "'`\u00b4\u2018\u2019\u02bb\u02bc"
 MAX_SEARCH_WORDS: Final = 8
-_PUNCTUATION: Final = '[[:space:],.;:()"«»%/+&!?*_-]+'
+# Signs that separate words.
+_SEPARATORS: Final = ',.;:()"«»%/+&!?*_-'
+_SEPARATORS_TO_SPACES = str.maketrans(dict.fromkeys(_SEPARATORS, " "))
+_EDGE_SIGNS: Final = ',.;:()"«»!?'
+_YO: Final = "\u0451"
+_YE: Final = "\u0435"
+# Letters of the text ``_search_text`` makes (lowercase, no ``_YO``), for a regex set.
+_LETTERS: Final = "a-z\u0430-\u044f\u045e\u049b\u0493\u04b3"
 _DROP_APOSTROPHES = str.maketrans("", "", APOSTROPHES)
 _CYRILLIC_TO_LATIN = str.maketrans(
     dict(zip("абвгдезийклмнопрстуфхыэўқғҳ", "abvgdeziyklmnoprstufxieoqgh", strict=True))
@@ -250,50 +269,14 @@ def summary_from_row(row: Any) -> ProductSummaryRecord:
     )
 
 
-def _search_rank(query: str) -> ColumnElement[int]:
-    """How well a found product fits the words (lower is better): 0 when every word is a whole word
-    of the name ("non" in "Patir non"), 1 when every word starts one, 2 when it is only somewhere
-    inside ("non" in "Danone"). Names are compared like ``search_filter`` does."""
-    # Letters and digits only, so no word can carry a LIKE wildcard.
-    bare = query.lower().translate(_DROP_APOSTROPHES)
-    words = [word for word in re.split(r"[\W_]+", bare) if word][:MAX_SEARCH_WORDS]
-    if not words:
-        return literal(0)
-    names = func.concat(
-        " ",
-        func.translate(Product.name_uz, APOSTROPHES, ""),
-        " ",
-        Product.name_ru,
-        " ",
-        func.coalesce(Product.name_en, ""),
-        " ",
-    )
-    text = func.regexp_replace(func.lower(names), _PUNCTUATION, " ", "g")
-
-    def every(end: str) -> ColumnElement[bool]:
-        return and_(
-            *(
-                or_(
-                    *(
-                        text.like(f"% {spelling}{end}")
-                        for spelling in sorted({word, to_latin(word).translate(_DROP_APOSTROPHES)})
-                    )
-                )
-                for word in words
-            )
-        )
-
-    return case((every(" %"), 0), (every("%"), 1), else_=2)
-
-
-def _order_by(sort: ProductSort, query: str | None) -> list[ColumnElement[Any]]:
+def _order_by(sort: ProductSort, found: CTE | None) -> list[ColumnElement[Any]]:
     """Every ordering ends with ``id`` so pages never overlap or skip equal-keyed rows."""
     # Sold-out products after the ones that can be bought.
     sold_out_last = (sellable_stock() == 0).is_(True)
-    if sort is ProductSort.RELEVANCE and query is not None:
+    if sort is ProductSort.RELEVANCE and found is not None:
         # A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
         return [
-            _search_rank(query),
+            found.c.rank.asc(),
             sold_out_last,
             func.length(Product.name_uz),
             Product.created_at.desc(),
@@ -310,27 +293,133 @@ def _order_by(sort: ProductSort, query: str | None) -> list[ColumnElement[Any]]:
             return [Product.name_uz.asc(), Product.id.asc()]
 
 
-def search_filter(query: str, *columns: Any) -> ColumnElement[bool]:
-    """Every word of ``query`` appears in one of ``columns``, in any order.
+def search_words(query: str) -> list[list[str]]:
+    """The words of a query, each with its spellings: as typed and in Latin letters.
 
-    The Uzbek name is also compared without apostrophes and with the word in Latin
-    letters, so any spelling finds it; that comparison cannot use the trigram index, which is fine
-    for a catalogue of a few thousand rows.
+    Lowercase, without apostrophes, ``_YO`` as ``_YE``, "1.5l" as "1,5" and "l". Signs around a
+    word are dropped and those inside it stay ("a_b"); a query of signs alone is looked up as it is.
     """
-    bare_name = func.translate(Product.name_uz, APOSTROPHES, "")
-    conditions: list[ColumnElement[bool]] = []
-    for word in query.split()[:MAX_SEARCH_WORDS]:
-        pattern = f"%{escape_like(word)}%"
-        arms = [column.ilike(pattern, escape="\\") for column in columns]
-        latin = to_latin(word).translate(_DROP_APOSTROPHES)
-        if latin:
-            arms.append(bare_name.ilike(f"%{escape_like(latin)}%", escape="\\"))
-        conditions.append(or_(*arms))
-    return and_(*conditions) if conditions else true()
+    text = query.lower().translate(_DROP_APOSTROPHES)
+    text = re.sub(r"([0-9])[.,](?=[0-9])", r"\1,", text)
+    text = re.sub(rf"([0-9])(?=[{_LETTERS}{_YO}])", r"\1 ", text)
+    plain = [word for raw in text.split() if (word := raw.strip(_EDGE_SIGNS))]
+    worded = [word for word in plain if any(char.isalnum() for char in word)]
+    spelled = []
+    for word in (worded or plain)[:MAX_SEARCH_WORDS]:
+        spellings = (word.replace(_YO, _YE), to_latin(word).translate(_DROP_APOSTROPHES))
+        spelled.append(list(dict.fromkeys(spelling for spelling in spellings if spelling)))
+    return spelled
 
 
-def _search_filter(query: str) -> ColumnElement[bool]:
-    return search_filter(query, Product.name_uz, Product.name_ru, Product.name_en, Product.sku)
+def _search_text(*columns: Any) -> ColumnElement[str]:
+    """``columns`` (text, may be NULL) as one text to compare with ``search_words``."""
+    joined = func.concat_ws(" ", *columns)
+    plain = func.translate(func.lower(joined), _YO + APOSTROPHES, _YE)
+    decimals = func.regexp_replace(plain, "([0-9])[.,](?=[0-9])", r"\1,", "g")
+    return func.regexp_replace(decimals, f"([0-9])(?=[{_LETTERS}])", r"\1 ", "g")
+
+
+def product_search(query: str, *, scope: ColumnElement[bool], codes: Sequence[Any]) -> CTE:
+    """The products a query finds: a CTE of ``id`` and ``rank``.
+
+    Every word has to be in some name or code, in any order. For each word the products where it
+    starts a word win ("cola" finds "Coca-Cola", not "Chocolate"); when there is none, those where
+    it does with c and k taken for one letter ("kola"), and then those where it is anywhere inside.
+    When no product has all words that way, each may be anywhere inside. ``scope`` selects the
+    products this is decided among.
+
+    ``rank`` (lower is better): 0 when every word is a whole word of the name ("non" in "Patir
+    non"), 1 when every word starts one, 2 otherwise. No index helps here, which is fine for a
+    catalogue of a few thousand rows.
+    """
+    words = search_words(query)
+    if not words:
+        return select(Product.id, literal(0).label("rank")).where(false()).cte("search_match")
+    names = _search_text(Product.name_uz, Product.name_ru, Product.name_en)
+    text = (
+        select(
+            Product.id.label("id"),
+            names.label("names"),
+            _search_text(*codes).label("codes"),
+        )
+        .where(scope)
+        .cte("search_text")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+
+    def spaced(value: Any) -> ColumnElement[str]:
+        blanks = " " * len(_SEPARATORS)
+        return literal(" ").concat(func.translate(value, _SEPARATORS, blanks)).concat(" ")
+
+    spaces = (
+        select(
+            text.c.id,
+            text.c.names,
+            text.c.codes,
+            spaced(text.c.names).label("name_words"),
+            spaced(text.c.codes).label("code_words"),
+        )
+        .cte("search_spaced")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+
+    def has(value: Any, part: str) -> ColumnElement[bool]:
+        return cast("ColumnElement[bool]", value.like(f"%{escape_like(part)}%", escape="\\"))
+
+    flags: list[ColumnElement[bool]] = []
+    for n, spellings in enumerate(words):
+        starts, folded, inside, in_name, whole = [], [], [], [], []
+        for word in spellings:
+            inside += [has(spaces.c.names, word), has(spaces.c.codes, word)]
+            start = " " + word.translate(_SEPARATORS_TO_SPACES)
+            if start.isspace():  # signs alone start no word
+                continue
+            # The signs inside a word count too: "50%" is not in "50 off".
+            signs = has(spaces.c.names, word) if start != f" {word}" else true()
+            in_name.append(and_(has(spaces.c.name_words, start), signs))
+            whole.append(and_(has(spaces.c.name_words, f"{start} "), signs))
+            starts.append(has(spaces.c.code_words, start))
+            folded.append(
+                has(func.translate(spaces.c.name_words, "c", "k"), start.replace("c", "k"))
+            )
+        flags += [
+            or_(false(), *in_name, *starts).label(f"start_{n}"),
+            or_(false(), *folded).label(f"folded_{n}"),
+            or_(*inside).label(f"inside_{n}"),
+            or_(false(), *in_name).label(f"name_{n}"),
+            or_(false(), *whole).label(f"whole_{n}"),
+        ]
+    word_fit = (
+        select(spaces.c.id, *flags)
+        .cte("search_word")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+
+    def every(prefix: str) -> ColumnElement[bool]:
+        return and_(*(word_fit.c[f"{prefix}_{n}"] for n in range(len(words))))
+
+    def best(n: int) -> ColumnElement[bool]:
+        start, fold = word_fit.c[f"start_{n}"], word_fit.c[f"folded_{n}"]
+        return case(
+            (func.bool_or(start).over(), start),
+            (func.bool_or(fold).over(), fold),
+            else_=word_fit.c[f"inside_{n}"],
+        )
+
+    fit = select(
+        word_fit.c.id,
+        and_(*(best(n) for n in range(len(words)))).label("close"),
+        and_(
+            *(or_(word_fit.c[f"folded_{n}"], word_fit.c[f"inside_{n}"]) for n in range(len(words)))
+        ).label("loose"),
+        case((every("whole"), 0), (every("name"), 1), else_=2).label("rank"),
+    ).subquery("search_fit")
+    decided = select(fit, func.bool_or(fit.c.close).over().label("any_close")).subquery()
+    return (
+        select(decided.c.id, decided.c.rank)
+        .where(case((decided.c.any_close, decided.c.close), else_=decided.c.loose))
+        .cte("search_match")
+    )
 
 
 # --- SQLAlchemy implementation -------------------------------------------------------------------
@@ -408,8 +497,12 @@ class SqlAlchemyCatalogRepository:
             )
             conditions.append(Product.category_id.in_(select(subtree.c.id)))
 
+        listed = select(Product)
+        found: CTE | None = None
         if query is not None:
-            conditions.append(_search_filter(query))
+            # Among everything on sale, whatever the filters: they narrow a search, never widen it.
+            found = product_search(query, scope=product_is_visible(visible), codes=(Product.sku,))
+            listed = listed.join(found, found.c.id == Product.id)
         if in_stock_only:
             conditions.append(
                 or_(
@@ -422,7 +515,9 @@ class SqlAlchemyCatalogRepository:
 
         total = (
             await self._session.execute(
-                select(func.count()).select_from(Product).where(*conditions)
+                listed.with_only_columns(func.count(), maintain_column_froms=True).where(
+                    *conditions
+                )
             )
         ).scalar_one()
         offset = (page - 1) * page_size
@@ -431,9 +526,9 @@ class SqlAlchemyCatalogRepository:
 
         rows = (
             await self._session.execute(
-                select(*PRODUCT_SUMMARY_COLUMNS)
+                listed.with_only_columns(*PRODUCT_SUMMARY_COLUMNS, maintain_column_froms=True)
                 .where(*conditions)
-                .order_by(*_order_by(sort or ProductSort.RELEVANCE, query))
+                .order_by(*_order_by(sort or ProductSort.RELEVANCE, found))
                 .limit(page_size)
                 .offset(offset)
             )

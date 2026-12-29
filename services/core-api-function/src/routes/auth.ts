@@ -40,6 +40,7 @@ import {
   isPlausibleCode,
   newCodeVerifier,
   newSecretValue,
+  isTelegramUnavailable,
   OidcError,
   type OidcClient,
 } from '../telegram/oidc.ts';
@@ -202,7 +203,12 @@ async function completeOidcLogin(
       now: clock(),
     });
   } catch (error) {
-    if (error instanceof OidcError) throw new CallbackFailed(failed, error.reason);
+    if (error instanceof OidcError) {
+      const location = isTelegramUnavailable(error.reason)
+        ? failureLocation(login.returnTo, 'unavailable')
+        : failed;
+      throw new CallbackFailed(location, error.reason);
+    }
     throw error;
   }
   try {

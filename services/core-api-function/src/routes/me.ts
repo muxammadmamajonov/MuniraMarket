@@ -93,6 +93,7 @@ function addressInput(payload: SavedAddressRequest): AddressInput {
 
 /** The saved addresses: the default first, then the most recently updated. */
 async function getAddresses(c: Ctx): Promise<Response> {
+  await rateLimit(c, RULES.PREFERENCES_READ, 'user');
   const user = await currentUser(c);
   const records = await listAddresses(deps(c).db.pool, user.id);
   return c.json({ items: records.map(savedAddress) });

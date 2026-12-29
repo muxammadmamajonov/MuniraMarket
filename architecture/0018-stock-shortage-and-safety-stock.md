@@ -55,7 +55,8 @@ Options 2 and 3 now; option 1 stays the long-term fix and plugs into the ADR 001
     recomputed;
   - stock: by default the units the line no longer takes go back to the product (only what the
     order actually took, as when cancelling); with `mark_out_of_stock` the product's stock is set
-    to 0 instead (the goods physically ran out, the shelf count is wrong anyway);
+    to 0 instead (the goods physically ran out, the shelf count is wrong anyway). A product YesPOS
+    manages is also held at 0, see below;
   - an `order_item_adjustments` row (from/to quantity, reason, out-of-stock flag, actor), an
     `order.item_adjust` audit entry (quantities, SKU, flag; never the reason text), and, when the
     stock was zeroed, a `product.update` audit entry;
@@ -65,6 +66,15 @@ Options 2 and 3 now; option 1 stays the long-term fix and plugs into the ADR 001
   - if every line is now 0 the order is cancelled through the normal cancel path (reason
     "Mahsulotlar tugab qoldi"), which writes the history, the audit and the usual cancellation
     messages instead of the adjustment ones.
+- **Holding a YesPOS product at 0.** YesPOS still counts the units nobody can find, and its sync
+  would put them back on sale within half an hour. So marking such a product out of stock stores
+  YesPOS's own figure in `products.out_of_stock_hold` (migration 0014; null: no hold). While it is
+  set, the sync keeps the stock at 0, and cancelled or shortened orders return nothing. The hold
+  ends when YesPOS reports more than the held figure (a delivery), or when an admin lifts it
+  (`clear_stock_hold` on the product): the stock is then what YesPOS has less what open orders
+  hold. When YesPOS reports less, the held figure follows it down, so that ringing up sold units
+  never looks like a delivery and a later one is still noticed. A product missing from YesPOS's
+  answer keeps its hold.
 - **The customer may back out.** A customer can cancel a `NEW`/`CONFIRMED` order as before, and
   now also a `PICKING` order that staff adjusted: they did not agree to the smaller order.
 - **Retries and races.** Setting the quantity a line already has changes nothing (a retried or
@@ -83,5 +93,7 @@ Options 2 and 3 now; option 1 stays the long-term fix and plugs into the ADR 001
   cancelled because everything ran out). The migration's downgrade restores such lines to their
   original quantity.
 - `mark_out_of_stock` makes the product unsellable until someone counts the shelf and sets the
-  stock again; that is deliberate (the count was wrong).
-- Real stock accuracy still depends on the POS integration (option 1, ADR 0012).
+  stock again, or for a YesPOS product until a delivery is entered there or an admin lifts the
+  hold; that is deliberate (the count was wrong).
+- Real stock accuracy still depends on the POS integration (option 1, ADR 0012). For the products
+  YesPOS manages, its count is the stock; the admin panel does not change it.

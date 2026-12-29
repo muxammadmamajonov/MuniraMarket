@@ -43,6 +43,22 @@ function setup() {
   return { api, onAdjusted, patches };
 }
 
+describe('AdjustDialog: quantity', () => {
+  it.each(['2', '', '1.5', '-1'])('explains why %j is refused and sends nothing', async (value) => {
+    const { patches } = setup(); // the order has 2
+    const field = await screen.findByTestId('adjust-quantity');
+    fireEvent.change(field, { target: { value } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('adjust-confirm'));
+    const message = 'Введите целое число: от 0, но меньше, чем в заказе.';
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining(message));
+    expect(field).toHaveFocus();
+    expect(patches()).toHaveLength(0);
+  });
+});
+
 describe('AdjustDialog: out-of-stock marking', () => {
   it('leaves "mark as out of stock" off by default and sends mark_out_of_stock: false', async () => {
     const { onAdjusted, patches } = setup();

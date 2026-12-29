@@ -1,9 +1,9 @@
 /**
  * Configuration. The environment readers (`getApiInternalUrl`, `getClientIpHeader`) are only
- * imported by the API proxy (a Route Handler); client components may import only the pure feature
- * switches below (`isImagePreviewEnabled`), which read nothing from the environment. (`apps/web`
- * marks its twin with the `server-only` package; the admin does not depend on it, and nothing here
- * is a secret: `API_INTERNAL_URL` is simply never exposed to the browser because it is not
+ * imported by the API proxy (a Route Handler); client components may import only the constant
+ * `PHOTO_ORIGIN`, which reads nothing from the environment. (`apps/web` marks its twin with the
+ * `server-only` package; the admin does not depend on it, and nothing here is a secret:
+ * `API_INTERNAL_URL` is simply never exposed to the browser because it is not
  * `NEXT_PUBLIC_`-prefixed.)
  */
 
@@ -38,17 +38,8 @@ export function getClientIpHeader(): string | null {
 }
 
 /**
- * Whether the product form may load the image at `image_url` to preview it.
- *
- * Always `false` for now: the admin's Content-Security-Policy is `img-src 'self' data:` (see
- * `csp.ts`) and must stay that way, so an external image would only be blocked and reported as a
- * violation. Until image storage (R2) is enabled the form shows its placeholder and a note for
- * such URLs (the store's own `/products/*.webp` photos are same-origin and always preview, see
- * `lib/photo.ts`). This
- * flips to `true` together with allow-listing the R2 CDN hostname in `img-src`; both changes
- * belong in one commit. The `image_url` field itself, its validation and saving are unaffected
- * (an https URL still works on the storefront).
+ * The image host: R2 behind its own domain, where the photos of the products live. The one external
+ * origin in the admin's `img-src` (`csp.ts`), and the one `photo.ts` loads from. Name exactly this
+ * host in both, never a wildcard or `https:`.
  */
-export function isImagePreviewEnabled(): boolean {
-  return false;
-}
+export const PHOTO_ORIGIN = 'https://img.muniramarket.uz';

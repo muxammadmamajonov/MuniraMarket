@@ -175,6 +175,15 @@ export function SwipeRow({
     if (next !== open) onOpenChange(next);
   };
 
+  // The system took the gesture over (a call, an edge swipe, a scroll): nobody let go on purpose,
+  // so the row returns to where it was and never deletes.
+  const cancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current === null || drag.current.id !== event.pointerId) return;
+    drag.current = null;
+    suppressClick.current = false; // no click follows a cancelled press
+    place(open ? -ACTION_WIDTH : 0, true);
+  };
+
   return (
     <div
       ref={rootRef}
@@ -187,7 +196,7 @@ export function SwipeRow({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={finish}
-        onPointerCancel={finish}
+        onPointerCancel={cancel}
         onClickCapture={(event) => {
           if (suppressClick.current) {
             event.preventDefault();

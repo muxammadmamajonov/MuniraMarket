@@ -123,6 +123,7 @@ describe('parsing', () => {
         image_url: 'https://cdn.example.com/olma.webp',
         updated_at: null,
         safety_stock: null,
+        optional: {},
       },
     ]);
   });
@@ -190,7 +191,7 @@ describe('file-level errors', () => {
     const error = fileError(toCsv([], { header }));
     expect(error.code).toBe('csv_invalid_header');
     expect(error.message).toBe(
-      `The header must be exactly: ${COLUMNS.join(',')} (optionally ,safety_stock and ,updated_at)`,
+      `The header must be exactly: ${COLUMNS.join(',')} (optionally ,name_en, ,weight_step_g, ,safety_stock, ,updated_at)`,
     );
     expect(error.details).toEqual([
       ['duplicate', 'sku'],
@@ -231,7 +232,8 @@ describe('file-level errors', () => {
     expect(error.message).toBe(`Row 1 has 2 fields, expected ${COLUMNS.length}`);
   });
 
-  it('2000 rows are fine, 2001 are too many', () => {
+  it('5000 rows are fine, 5001 are too many', () => {
+    expect(MAX_ROWS).toBe(5000);
     const rows = Array.from({ length: MAX_ROWS }, (_, i) =>
       row({ sku: `DEMO-${String(i).padStart(5, '0')}`, slug: `demo-${i}` }),
     );
@@ -244,8 +246,7 @@ describe('file-level errors', () => {
 describe('row errors', () => {
   it.each([
     [{ sku: '' }, 'sku', 'required'],
-    [{ sku: '-DEMO' }, 'sku', 'invalid_sku'],
-    [{ sku: 'DEMO 1' }, 'sku', 'invalid_sku'],
+    [{ sku: 'DEMO\t1' }, 'sku', 'invalid_sku'],
     [{ sku: 'D'.repeat(65) }, 'sku', 'invalid_sku'],
     [{ slug: 'Demo-Olma' }, 'slug', 'invalid_slug'],
     [{ slug: 'demo--olma' }, 'slug', 'invalid_slug'],
@@ -437,6 +438,8 @@ function existing(
       description_uz: null,
       description_ru: null,
       unit: 'kg',
+      name_en: null,
+      weight_step_g: null,
       price_uzs: 12_000,
       old_price_uzs: null,
       stock_quantity: null,
@@ -590,7 +593,9 @@ function exportRow(overrides: Partial<ExportRow> = {}): ExportRow {
     name_ru: 'Демо яблоко',
     description_uz: null,
     description_ru: 'яблоко\n яблоко',
+    name_en: 'Demo apple',
     unit: 'kg',
+    weight_step_g: 500,
     price_uzs: 12_000,
     old_price_uzs: 15_000,
     stock_quantity: 0,
@@ -614,8 +619,8 @@ describe('export', () => {
     );
     expect(text.endsWith('\r\n')).toBe(true);
     expect(text).toContain(
-      '"DEMO-0001","demo-olma","mevalar","Demo olma","Демо яблоко","","яблоко\n яблоко","kg",' +
-        '"12000","15000","0","2","false","-3","https://cdn.example.com/a.png",' +
+      '"DEMO-0001","demo-olma","mevalar","Demo olma","Демо яблоко","Demo apple","",' +
+        '"яблоко\n яблоко","kg","500","12000","15000","0","2","false","-3","https://cdn.example.com/a.png",' +
         '"2026-10-31T07:15:30.123456+00:00"\r\n',
     );
   });
@@ -710,5 +715,101 @@ describe('safety stock column', () => {
       snapshot(existing('DEMO-0001', { values: { safety_stock: 4 } })),
     );
     expect(plan.changes[0]?.changes).toEqual({ safety_stock: [4, 2] });
+  });
+});
+
+// --- name_en and weight_step_g --------------------------------------------------------------------
+
+describe('English name and weight step columns', () => {
+  const header = [...COLUMNS, 'name_en', 'weight_step_g'];
+  const plan = (cells: Cells, ...products: ExistingProduct[]) => {
+    const parsed = parseCatalogCsv(toCsv([row(cells)], { header }));
+    expect(parsed.errors).toEqual([]);
+    return planImport(parsed.rows, snapshot(...products));
+  };
+
+  it('a new product gets both', () => {
+    const [change] = plan({ name_en: ' Demo apple ', weight_step_g: '500' }).changes;
+    expect(change?.values).toMatchObject({ name_en: 'Demo apple', weight_step_g: 500 });
+  });
+
+  it('an empty English name clears it; without the column it stays', () => {
+    const named = existing('DEMO-0001', { values: { name_en: 'Demo apple' } });
+    expect(plan({ name_en: '' }, named).changes[0]?.changes).toEqual({
+      name_en: ['Demo apple', null],
+    });
+    expect(planImport(parsedRows(row()), snapshot(named)).changes[0]?.kind).toBe('unchanged');
+  });
+
+  it.each([
+    [{ weight_step_g: '5' }],
+    [{ weight_step_g: '1001' }],
+    [{ weight_step_g: '1.5' }],
+    [{ weight_step_g: '500', unit: 'piece' }],
+  ])('refuses %j', (cells) => {
+    expect(singleError(toCsv([row(cells as Cells)], { header }))).toEqual([
+      'weight_step_g',
+      'invalid_weight_step',
+    ]);
+  });
+
+  it('does not change how an existing product is sold', () => {
+    const weighed = existing('DEMO-0001', { values: { weight_step_g: 500 } });
+    expect(plan({ weight_step_g: '500' }, weighed).changes[0]?.kind).toBe('unchanged');
+    for (const cell of ['', '100']) {
+      const { errors } = plan({ weight_step_g: cell }, weighed);
+      expect(errors.map((e) => [e.column, e.code])).toEqual([
+        ['weight_step_g', 'invalid_weight_step'],
+      ]);
+    }
+    // Leaving kg ends the sale by weight, as on the product page.
+    expect(plan({ unit: 'piece', weight_step_g: '' }, weighed).changes[0]?.changes).toEqual({
+      unit: ['kg', 'piece'],
+      weight_step_g: [500, null],
+    });
+  });
+});
+
+// --- products YesPOS manages ----------------------------------------------------------------------
+
+describe('products YesPOS manages', () => {
+  const managed = (sku = 'DEMO-0001', values: Record<string, ProductValue> = {}) => ({
+    ...existing(sku, { values: { stock_quantity: 7, ...values } }),
+    managed_by_pos: true,
+  });
+
+  it('their price and stock are ignored and counted, the rest is imported', () => {
+    const rows = parsedRows(row({ name_uz: 'Yangi nom', price_uzs: '1', stock_quantity: '99' }));
+    const plan = planImport(rows, snapshot(managed()));
+    expect(plan.errors).toEqual([]);
+    expect(plan.managed_ignored).toBe(1);
+    expect(plan.changes[0]?.changes).toEqual({ name_uz: ['Demo olma', 'Yangi nom'] });
+    expect(plan.changes[0]?.values).not.toHaveProperty('price_uzs');
+  });
+
+  it('the same price and stock are not counted', () => {
+    const plan = planImport(parsedRows(row({ stock_quantity: '7' })), snapshot(managed()));
+    expect([plan.managed_ignored, plan.changes[0]?.kind]).toEqual([0, 'unchanged']);
+  });
+
+  it('the old price is compared with the price at the till', () => {
+    const rows = parsedRows(row({ price_uzs: '9000', old_price_uzs: '10000' }));
+    const { errors } = planImport(rows, snapshot(managed()));
+    expect(errors).toEqual([
+      {
+        row: 1,
+        column: 'old_price_uzs',
+        code: 'invalid_old_price',
+        message: 'Must be above the price (12000)',
+      },
+    ]);
+  });
+
+  it("a till's SKU is accepted for an existing product only", () => {
+    const sku = '478/00 олма';
+    const known = planImport(parsedRows(row({ sku })), snapshot(managed(sku)));
+    expect(known.errors).toEqual([]);
+    const unknown = planImport(parsedRows(row({ sku })), snapshot());
+    expect(unknown.errors.map((e) => [e.column, e.code])).toEqual([['sku', 'invalid_sku']]);
   });
 });

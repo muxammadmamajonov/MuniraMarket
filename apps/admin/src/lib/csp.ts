@@ -1,3 +1,5 @@
+import { PHOTO_ORIGIN } from './config.ts';
+
 /**
  * Content Security Policy for HTML pages, built per request in `src/proxy.ts`.
  *
@@ -7,6 +9,9 @@
  * top-level `location.assign`, which `form-action` does not govern), so there is no Telegram host
  * in `script-src` and nothing may be framed (`frame-src 'none'`). There is no `'unsafe-inline'` in
  * `script-src`.
+ *
+ * Images come from this origin and from the store's image host (`PHOTO_ORIGIN`), nowhere else; the
+ * infra smoke test and the launch gate check that no other host slips in.
  *
  * Unlike the storefront, the admin is never embedded (not even by Telegram Web), so
  * `frame-ancestors` is `'none'`; `next.config.ts` also sends `X-Frame-Options: DENY`.
@@ -45,7 +50,7 @@ export function buildContentSecurityPolicy({ nonce, isDevelopment = false }: Csp
     // Inline styles are allowed because a nonce cannot cover `style=""` attributes (React `style`
     // props). Style injection can't run script, and scripts stay locked down above.
     ['style-src', ["'self'", "'unsafe-inline'"]],
-    ['img-src', ["'self'", 'data:']],
+    ['img-src', ["'self'", 'data:', PHOTO_ORIGIN]],
     ['font-src', ["'self'"]],
     // The browser only talks to this origin: the API is reached through the same-origin proxy.
     ['connect-src', ["'self'"]],

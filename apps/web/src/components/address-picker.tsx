@@ -25,6 +25,7 @@ import {
 import { reverseGeocodeAddress } from '@/lib/maps/reverse-geocode';
 import { useYandexMaps, useYandexMapsGeocoderApiKey } from '@/lib/maps/use-yandex-maps';
 import type { LngLat, YMapInstance, YMaps3 } from '@/lib/maps/yandex-types';
+import { lockPageScroll } from '@/lib/scroll-lock';
 import { useBackButton, useSuppressMainButton, useTelegram } from '@/lib/telegram';
 import { FormField } from './form-field';
 import { ChevronLeftIcon, LocateIcon, MapIcon, PinIcon } from './icons';
@@ -52,6 +53,8 @@ export interface AddressPickerProps {
   initial: Address | null;
   /** "Deliver here" with a placed pin and a valid form. */
   onSave: (address: Address) => void;
+  /** Gets the focus back on close; by default whatever had it when the picker opened. */
+  returnFocusRef?: RefObject<Element | null>;
 }
 
 /**
@@ -69,7 +72,13 @@ export interface AddressPickerProps {
  * (a point is required, so the address cannot be saved then). Yandex's attribution sits in the
  * map's bottom corner; nothing of ours overlays that edge.
  */
-export function AddressPicker({ open, onClose, initial, onSave }: AddressPickerProps) {
+export function AddressPicker({
+  open,
+  onClose,
+  initial,
+  onSave,
+  returnFocusRef,
+}: AddressPickerProps) {
   const [rendered, setRendered] = useState(open);
   if (open && !rendered) setRendered(true);
 
@@ -85,7 +94,15 @@ export function AddressPicker({ open, onClose, initial, onSave }: AddressPickerP
   useSuppressMainButton(open);
 
   if (!rendered) return null;
-  return <PickerPanel closing={!open} onClose={onClose} initial={initial} onSave={onSave} />;
+  return (
+    <PickerPanel
+      closing={!open}
+      onClose={onClose}
+      initial={initial}
+      onSave={onSave}
+      returnFocusRef={returnFocusRef}
+    />
+  );
 }
 
 type TextValues = Record<AddressTextField, string>;
@@ -108,9 +125,10 @@ interface PickerPanelProps {
   onClose: () => void;
   initial: Address | null;
   onSave: (address: Address) => void;
+  returnFocusRef: RefObject<Element | null> | undefined;
 }
 
-function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
+function PickerPanel({ closing, onClose, initial, onSave, returnFocusRef }: PickerPanelProps) {
   const { dict } = useI18n();
   const t = dict.map;
   const telegram = useTelegram();
@@ -131,27 +149,32 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
   // Bumped whenever the map moves, so a lookup for an old point can never fill the form.
   const generation = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Fields typed in since the map last moved: the lookup for this point leaves them alone.
+  const typed = useRef(new Set<AddressTextField>());
 
-  const nativeLocation = telegram.kind === 'telegram' ? telegram.webApp.LocationManager : undefined;
+  // Bot API 8.0. Older clients define the object too, but its methods do nothing there.
+  const nativeLocation =
+    telegram.kind === 'telegram' && (telegram.webApp.isVersionAtLeast?.('8.0') ?? false)
+      ? telegram.webApp.LocationManager
+      : undefined;
   const canLocate =
     nativeLocation !== undefined ||
     (typeof navigator !== 'undefined' && 'geolocation' in navigator);
 
   // Focus the back button on open and return focus on close; lock the page behind.
   useEffect(() => {
-    const previouslyFocused = document.activeElement;
+    const previouslyFocused = returnFocusRef?.current ?? document.activeElement;
     panelRef.current
       ?.querySelector<HTMLElement>('[data-autofocus]')
       ?.focus({ preventScroll: true });
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockPageScroll();
     return () => {
-      document.body.style.overflow = overflow;
+      unlockScroll();
       clearTimeout(debounce.current);
       if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected)
         previouslyFocused.focus({ preventScroll: true });
     };
-  }, []);
+  }, [returnFocusRef]);
 
   /** Looks up the current centre and fills street and house (unless the map moved meanwhile). */
   const geocodeCentre = useCallback(async () => {
@@ -174,8 +197,12 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
     setValues((current) => ({
       ...current,
       street:
-        found.street === '' ? current.street : found.street.slice(0, ADDRESS_LIMITS.street.max),
-      house: found.house.slice(0, ADDRESS_LIMITS.house.max),
+        found.street === '' || typed.current.has('street')
+          ? current.street
+          : found.street.slice(0, ADDRESS_LIMITS.street.max),
+      house: typed.current.has('house')
+        ? current.house
+        : found.house.slice(0, ADDRESS_LIMITS.house.max),
     }));
     setErrors((current) => {
       const next = { ...current };
@@ -194,9 +221,13 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
     generation.current += 1;
     setPlaced(true);
     setPlaceError(false);
+    typed.current.clear();
+    // "Looking" from here on, not only once the request is out: until the answer the form still
+    // shows the address of the previous point, which must not be saved with this one.
+    if (geocoderApiKey !== null) setLookup('looking');
     clearTimeout(debounce.current);
     debounce.current = setTimeout(() => void geocodeCentre(), GEOCODE_DEBOUNCE_MS);
-  }, [geocodeCentre]);
+  }, [geocodeCentre, geocoderApiKey]);
 
   // Geolocation only on this explicit tap. The position re-centres the map; like any other move,
   // the new centre is then looked up.
@@ -240,6 +271,7 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
   };
 
   const setField = (field: AddressTextField, value: string) => {
+    typed.current.add(field);
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => {
       if (current[field] === undefined) return current;
@@ -251,7 +283,7 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
 
   const save = () => {
     const map = mapRef.current;
-    if (map === null || maps.status !== 'ready') return;
+    if (map === null || maps.status !== 'ready' || lookup === 'looking') return;
     if (!placed) {
       setPlaceError(true);
       panelRef.current
@@ -552,7 +584,7 @@ function PickerPanel({ closing, onClose, initial, onSave }: PickerPanelProps) {
                   <button
                     type="submit"
                     data-testid="map-confirm"
-                    disabled={maps.status !== 'ready'}
+                    disabled={maps.status !== 'ready' || lookup === 'looking'}
                     className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-2xl bg-primary px-5 min-[400px]:flex-1 text-center font-semibold text-primary-foreground enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 ${PRESS} ${FOCUS_RING}`}
                   >
                     {t.deliverHere}
@@ -605,7 +637,12 @@ function MapStage({ api, start, hintId, mapRef, onMoveStart, onMoveEnd }: MapSta
   useEffect(() => {
     const element = containerRef.current;
     if (element === null) return undefined;
-    const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    // Like the page: the chat's mode inside Telegram, otherwise the system's.
+    const theme = document.documentElement.dataset.theme;
+    const dark =
+      theme === undefined
+        ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
+        : theme === 'dark';
     const map = new api.YMap(element, {
       location: startRef.current,
       theme: dark ? 'dark' : 'light',

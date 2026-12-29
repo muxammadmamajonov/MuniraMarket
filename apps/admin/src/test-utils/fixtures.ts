@@ -26,6 +26,7 @@ export function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     gmv_today_uzs: 5_250_000,
     average_order_value_uzs: 131_250,
     cancelled_today: 3,
+    staff_alerts: { connected: true, last_failure_at: null },
     ...overrides,
   };
 }
@@ -80,6 +81,8 @@ export function product(overrides: Partial<AdminProduct> = {}): AdminProduct {
     stock_quantity: 25,
     safety_stock: 0,
     sellable_quantity: 25,
+    managed_by_pos: false,
+    out_of_stock_hold: false,
     is_active: true,
     sort_order: 0,
     image_url: null,

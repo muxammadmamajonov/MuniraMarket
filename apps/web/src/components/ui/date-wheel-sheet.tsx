@@ -1,7 +1,16 @@
 'use client';
 
 import { Button } from '@muniramarket/ui';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from 'react';
 import { BottomSheet } from '../bottom-sheet';
 import { FOCUS_RING } from '../ui-classes';
 
@@ -44,17 +53,25 @@ export function clampDate(parts: IsoParts, min: string, max: string): string {
   return iso;
 }
 
+interface WheelHandle {
+  /** The value under the highlighted band while the wheel still turns; `null` when it rests. */
+  turningTo: () => number | null;
+}
+
 /**
  * One wheel: a scroll-snapping column (native momentum on touch), a `listbox` for assistive
  * technology, and arrow keys / Home / End / Page keys when focused. The value is committed when
- * scrolling settles, so the wheel never fights an in-flight fling.
+ * scrolling settles, so the wheel never fights an in-flight fling; `handle` tells what it shows
+ * until then.
  */
 function Wheel({
+  handle,
   label,
   options,
   value,
   onChange,
 }: {
+  handle: Ref<WheelHandle>;
   label: string;
   options: WheelOption[];
   value: number;
@@ -89,6 +106,18 @@ function Wheel({
   }, [index, options.length]);
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      turningTo: () => {
+        const element = ref.current;
+        if (element === null || !scrolling.current) return null;
+        return options[Math.round(element.scrollTop / WHEEL_ROW)]?.value ?? null;
+      },
+    }),
+    [options],
+  );
 
   const onScroll = () => {
     if (!programmatic.current) scrolling.current = true;
@@ -205,6 +234,23 @@ export function DateWheelSheet({
 
   const update = (patch: Partial<IsoParts>) => setIso(clampDate({ ...parts, ...patch }, min, max));
 
+  const dayWheel = useRef<WheelHandle>(null);
+  const monthWheel = useRef<WheelHandle>(null);
+  const yearWheel = useRef<WheelHandle>(null);
+  // "Done" right after a flick: the wheels have not committed yet, take what they show.
+  const finish = () =>
+    onDone(
+      clampDate(
+        {
+          day: dayWheel.current?.turningTo() ?? parts.day,
+          month: monthWheel.current?.turningTo() ?? parts.month,
+          year: yearWheel.current?.turningTo() ?? parts.year,
+        },
+        min,
+        max,
+      ),
+    );
+
   const dayOptions = Array.from({ length: daysInMonth(parts.year, parts.month) }, (_, i) => ({
     value: i + 1,
     text: String(i + 1),
@@ -226,6 +272,7 @@ export function DateWheelSheet({
           <div className="relative flex w-full gap-1">
             <div className="w-[22%]">
               <Wheel
+                handle={dayWheel}
                 label={labels.day}
                 options={dayOptions}
                 value={parts.day}
@@ -234,6 +281,7 @@ export function DateWheelSheet({
             </div>
             <div className="min-w-0 flex-1">
               <Wheel
+                handle={monthWheel}
                 label={labels.month}
                 options={monthOptions}
                 value={parts.month}
@@ -242,6 +290,7 @@ export function DateWheelSheet({
             </div>
             <div className="w-[28%]">
               <Wheel
+                handle={yearWheel}
                 label={labels.year}
                 options={yearOptions}
                 value={parts.year}
@@ -252,7 +301,7 @@ export function DateWheelSheet({
         </div>
         <Button
           size="lg"
-          onClick={() => onDone(iso)}
+          onClick={finish}
           data-testid="date-wheel-done"
           className="w-full rounded-2xl"
         >

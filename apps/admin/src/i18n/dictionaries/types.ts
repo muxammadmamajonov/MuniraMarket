@@ -121,7 +121,12 @@ export interface Dictionary {
     };
     /** Asked before a step that cannot be undone ("delivered" is final). */
     confirmFinal: { title: string; description: string; confirm: string; dismiss: string };
-    notices: { conflict: string; updated: string };
+    notices: {
+      conflict: string;
+      updated: string;
+      /** A background refresh found a new status. */
+      changedElsewhere: string;
+    };
     errors: { invalidTransition: string; failed: string };
     /** A line the shop no longer has (ADR 0018): lower its quantity while picking. */
     adjust: {
@@ -163,6 +168,8 @@ export interface Dictionary {
     title: string;
     message: string;
     retry: string;
+    /** Above data that a failed background reload left in place. */
+    stale: string;
     /** Unknown admin URL (`not-found.tsx`). */
     notFoundTitle: string;
     notFoundMessage: string;

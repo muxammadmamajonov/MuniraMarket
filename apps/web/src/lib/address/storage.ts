@@ -12,6 +12,10 @@ import { parseAddress, type Address } from './address';
  * Storage can be missing or throw (private mode, blocked site data, a Telegram WebView with
  * storage disabled), so every access is guarded and an in-memory copy keeps the choice for this
  * page view. A stored value that does not parse is ignored, never trusted.
+ *
+ * A phone can be shared. The account that chose the address is stored next to it (`owner`): signing
+ * out forgets the address and another account never sees it. One chosen before signing in has no
+ * owner and goes to whoever signs in first.
  */
 
 export const ADDRESS_STORAGE_ITEM = 'mm.delivery-address.v1';
@@ -53,9 +57,40 @@ function parseRaw(raw: string | null): Address | null {
 }
 
 let memory: Address | null = null;
+/** The signed-in account on this page, as told by {@link claimDeliveryAddress}. */
+let owner: string | null = null;
 
 export function readDeliveryAddress(): Address | null {
   return parseRaw(readRaw()) ?? memory;
+}
+
+function serialize(address: Address): string {
+  return JSON.stringify(owner === null ? address : { ...address, owner });
+}
+
+/** The account a stored address belongs to; `null` when nobody has claimed it. */
+function storedOwner(): string | null {
+  try {
+    const value: unknown = (JSON.parse(readRaw() ?? 'null') as { owner?: unknown } | null)?.owner;
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `userId` signed in on this device: the address becomes theirs, or goes if it was another's. */
+export function claimDeliveryAddress(userId: string): void {
+  const previous = storedOwner() ?? owner;
+  owner = userId;
+  if (previous === userId) return;
+  const address = readDeliveryAddress();
+  if (address !== null) writeDeliveryAddress(previous === null ? address : null);
+}
+
+/** The customer signed out: the next person on this device starts without their address. */
+export function forgetDeliveryAddress(): void {
+  owner = null;
+  writeDeliveryAddress(null);
 }
 
 /** Saves `address` (or forgets it with `null`). Returns whether storage accepted it. */
@@ -65,7 +100,7 @@ export function writeDeliveryAddress(address: Address | null): boolean {
     const store = storage();
     if (store !== null) {
       if (address === null) store.removeItem(ADDRESS_STORAGE_ITEM);
-      else store.setItem(ADDRESS_STORAGE_ITEM, JSON.stringify(address));
+      else store.setItem(ADDRESS_STORAGE_ITEM, serialize(address));
       saved = true;
     }
   } catch {
@@ -110,5 +145,6 @@ export function useDeliveryAddress(): [Address | null, (address: Address | null)
 /** Test hook: forget the in-memory fallback and the parse cache between tests. */
 export function resetDeliveryAddressMemory(): void {
   memory = null;
+  owner = null;
   cache = { raw: null, value: null };
 }

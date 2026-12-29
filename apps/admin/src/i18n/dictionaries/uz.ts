@@ -121,13 +121,14 @@ export const uz: Dictionary = {
       conflict:
         'Buyurtma holati boshqa xodim tomonidan o‘zgartirilgan: hozir «{status}». Sahifa yangilandi, amalni qaytadan tanlang.',
       updated: 'Buyurtma holati yangilandi: «{status}».',
+      changedElsewhere: 'Buyurtma holatini boshqa xodim o‘zgartirdi: hozir «{status}».',
     },
     errors: {
       invalidTransition: 'Bu holatga o‘tish mumkin emas. Buyurtmani yangilang.',
       failed: 'Holatni o‘zgartirib bo‘lmadi. Qayta urinib ko‘ring.',
     },
     adjust: {
-      button: 'Yetmayapti',
+      button: 'Yetmayapti deb belgilash',
       title: 'Mahsulot yetmayapti',
       description:
         'Do‘konda qolgan miqdorni kiriting. Summa qayta hisoblanadi va mijozga Telegram orqali xabar boradi.',
@@ -137,9 +138,10 @@ export const uz: Dictionary = {
       reasons: ['Do‘konda tugab qolgan', 'Sifati yaroqsiz', 'Yetarli miqdor yo‘q'],
       reasonInvalid: 'Sabab 3 dan 300 belgigacha bo‘lsin.',
       markOutOfStock: 'Mahsulotni tugagan deb belgilash',
-      markOutOfStockHint: 'Qoldiq 0 bo‘ladi va mahsulot saytda “tugagan” bo‘lib qoladi.',
+      markOutOfStockHint:
+        'Mahsulot saytda “tugagan” bo‘ladi. Kassadagi qoldiq oshganda yoki administrator qaytarganda yana sotiladi.',
       markOutWarning:
-        'Diqqat: mahsulotning butun qoldig‘i 0 bo‘ladi va u saytda barcha mijozlar uchun “tugagan” bo‘lib qoladi, faqat shu buyurtma uchun emas. Ombordagi haqiqiy qoldiq 0 ekaniga ishonchingiz komilmi?',
+        'Diqqat: mahsulotning butun qoldig‘i 0 bo‘ladi va u saytda barcha mijozlar uchun “tugagan” bo‘lib qoladi, faqat shu buyurtma uchun emas. U kassadagi qoldiq oshguncha yoki administrator qaytarguncha sotilmaydi. Ombordagi haqiqiy qoldiq 0 ekaniga ishonchingiz komilmi?',
       markOutConfirm: 'Ha, qoldiqni 0 qilish',
       back: 'Orqaga',
       confirm: 'Saqlash',
@@ -151,7 +153,7 @@ export const uz: Dictionary = {
       outOfStockNote: 'omborda tugagan deb belgilandi',
       errors: {
         notAdjustable: 'Bu bosqichda buyurtmani o‘zgartirib bo‘lmaydi.',
-        invalidQuantity: 'Miqdor buyurtmadagidan ko‘p bo‘lishi mumkin emas.',
+        invalidQuantity: 'Butun son kiriting: 0 yoki undan katta, lekin buyurtmadagidan kam.',
         failed: 'O‘zgartirib bo‘lmadi. Qayta urinib ko‘ring.',
       },
     },
@@ -194,6 +196,7 @@ export const uz: Dictionary = {
     title: 'Xatolik yuz berdi',
     message: 'Ma’lumotlarni yuklab bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.',
     retry: 'Qayta urinish',
+    stale: 'Yangilab bo‘lmadi, oldingi ma’lumotlar turibdi.',
     notFoundTitle: 'Sahifa topilmadi',
     notFoundMessage: 'Bunday sahifa yo‘q yoki ko‘chirilgan.',
     forbidden: 'Bu ma’lumotlarni ko‘rish huquqingiz yo‘q.',

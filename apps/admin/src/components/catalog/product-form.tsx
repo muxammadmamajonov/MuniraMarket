@@ -1,26 +1,25 @@
 'use client';
 
-import type { AdminCategoryList, AdminProduct, ProductUnit } from '@muniramarket/contracts';
+import type {
+  AdminCategoryList,
+  AdminProduct,
+  ProductUnit,
+  ProductUpdateRequest,
+} from '@muniramarket/contracts';
 import { PRODUCT_UNITS, formatWeight } from '@muniramarket/contracts';
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  ImagePlaceholder,
-  Skeleton,
-  formatUZS,
-} from '@muniramarket/ui';
+import { Button, EmptyState, ErrorState, Skeleton, formatUZS } from '@muniramarket/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '@/i18n/context';
 import { formatMessage } from '@/i18n/format';
+import type { AuditField } from '@/i18n/dictionaries/sections/audit';
 import type { FieldKey } from '@/i18n/dictionaries/sections/shared';
 import { readErrorMessage, writeErrorMessage } from '@/lib/api/error-messages';
 import { FORM_LEVEL, fieldErrorsFrom } from '@/lib/api/field-errors';
 import { jsonInit, request } from '@/lib/api/request';
-import { isImagePreviewEnabled } from '@/lib/config';
 import {
+  MAX_STOCK,
   WEIGHT_STEPS,
   buildCreateRequest,
   buildUpdateRequest,
@@ -30,17 +29,19 @@ import {
   isValidImageUrl,
   localName,
   productToForm,
+  rebaseProductForm,
   validateProductForm,
   withSale,
   type ProductFormValues,
 } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { parseIntegerField } from '@/lib/numbers';
-import { ownPhotoPath } from '@/lib/photo';
+import { photoSrc } from '@/lib/photo';
 import { slugFromSku } from '@/lib/slug';
 import { useSession } from '@/lib/session';
 import { useApiResource } from '@/lib/use-api-resource';
 import { useSingleFlight } from '@/lib/use-single-flight';
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { Alert } from '../ui/alert';
 import { CARD, SECTION_TITLE, TEXT_LINK } from '../ui/classes';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -60,6 +61,11 @@ import { ProductStatusBadge, productState } from './product-status';
 const productHref = (locale: string, id: string) =>
   `/${locale}/catalog/products/${encodeURIComponent(id)}`;
 
+const productPath = (id: string) => `/admin/products/${encodeURIComponent(id)}`;
+
+const sameForm = (a: ProductFormValues, b: ProductFormValues): boolean =>
+  (Object.keys(a) as Array<keyof ProductFormValues>).every((key) => a[key] === b[key]);
+
 type ServerErrors = Partial<Record<FieldKey, string>>;
 
 function FormSkeleton() {
@@ -75,7 +81,7 @@ function FormSkeleton() {
 interface FormProps {
   categories: AdminCategoryList['items'];
   product: AdminProduct | null;
-  /** Loads the product again (after archive/restore or a conflict). */
+  /** Loads the product again (it was archived meanwhile). */
   onReload: () => void;
   created: boolean;
 }
@@ -98,9 +104,16 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(created ? copy.created : null);
   const [dialog, setDialog] = useState<{ opener: HTMLElement | null } | null>(null);
+  // Somebody else saved first: the fields both sides changed (possibly none).
+  const [conflict, setConflict] = useState<AuditField[] | null>(null);
 
   const archived = product !== null && product.archived_at !== null;
-  const problems = submitted ? validateProductForm(values) : {};
+  // The till owns the price and stock of these goods.
+  const managed = product !== null && product.managed_by_pos;
+  const problems = submitted ? validateProductForm(values, product) : {};
+
+  const dirty = !sameForm(values, product === null ? emptyProductForm() : productToForm(product));
+  const guard = useUnsavedGuard(dirty && !archived);
 
   const set = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) => {
     setValues((previous) => ({ ...previous, [key]: value }));
@@ -113,7 +126,17 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
   };
   const byWeight = values.weight_step !== '';
 
+  // Weights above the limit are named at once: they appear when kilograms turn into grams.
+  const tooHeavy = (key: FieldKey): boolean => {
+    if (!byWeight || (key !== 'stock_quantity' && key !== 'safety_stock')) return false;
+    if (key === 'stock_quantity' && managed) return false;
+    const text = key === 'stock_quantity' ? values.stock : values.safety;
+    const grams = parseIntegerField(text, { min: 0, max: Number.MAX_SAFE_INTEGER });
+    return typeof grams === 'number' && grams > MAX_STOCK;
+  };
+
   const errorFor = (key: FieldKey): string | null => {
+    if (tooHeavy(key)) return copy.weightTooHeavy;
     const problem = problems[key];
     if (problem === 'required' && key !== 'category_id' && key !== 'unit') {
       return dict.validation.required;
@@ -148,13 +171,17 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
       ? sellable(Math.max(stockNow - (typeof safetyNow === 'number' ? safetyNow : 0), 0))
       : dict.products.stockUntracked;
   const imageUrl = values.image_url.trim();
-  // The admin CSP forbids external images, so the URL is never handed to the preview until image
-  // storage is enabled (`isImagePreviewEnabled`).
-  const previewEnabled = isImagePreviewEnabled();
-  const previewSrc =
-    previewEnabled && imageUrl !== '' && isValidImageUrl(imageUrl) ? imageUrl : null;
-  // The store's own photos are served by this origin too (`lib/photo.ts`), so they always preview.
-  const ownPreview = isValidImageUrl(imageUrl) ? ownPhotoPath(imageUrl, 'full') : null;
+  // Only the store's own photos load here (`lib/photo.ts`, `lib/csp.ts`).
+  const previewSrc = isValidImageUrl(imageUrl) ? imageUrl : null;
+  const previewElsewhere = previewSrc !== null && photoSrc(previewSrc, 'full') === null;
+
+  const stepOptions = [
+    ...new Set<number>([
+      ...WEIGHT_STEPS,
+      // A step set elsewhere (the API takes any from 10 to 1000 g) must not vanish from the list.
+      ...[values.weight_step, String(product?.weight_step_g ?? '')].filter(Boolean).map(Number),
+    ]),
+  ].sort((a, b) => a - b);
 
   const handleFailure = (error: Parameters<typeof writeErrorMessage>[1]) => {
     if (error.code === 'validation_error') {
@@ -180,15 +207,87 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
       return;
     }
     setFormError(writeErrorMessage(dict, error));
-    if (error.code === 'product_archived') onReload();
+    if (error.code === 'product_archived') {
+      guard.release();
+      onReload();
+    }
   };
+
+  /** Shows `next` with `typed` (the admin's changes on top of `before`) carried over to it. */
+  const adopt = (next: AdminProduct, typed: ProductFormValues, before: AdminProduct) => {
+    const rebased = rebaseProductForm(typed, before, next);
+    setProduct(next);
+    setValues(rebased.values);
+    return rebased;
+  };
+
+  /**
+   * Saves `typed` over `base`. The API refuses it when somebody (often the till's sync) saved the
+   * product meanwhile. Then the changes are carried over to the new version: with nothing changed
+   * twice they are saved once more without a word, otherwise the admin looks first.
+   */
+  const save = async (
+    base: AdminProduct,
+    typed: ProductFormValues,
+    retried = false,
+  ): Promise<void> => {
+    const changes = buildUpdateRequest(typed, base);
+    if (Object.keys(changes).length === 0) {
+      setNotice(copy.noChanges);
+      return;
+    }
+    const body: ProductUpdateRequest = { ...changes, expected_updated_at: base.updated_at };
+    const result = await request<AdminProduct>(
+      apiFetch,
+      productPath(base.id),
+      jsonInit('PATCH', body),
+    );
+    if (result.ok) {
+      setProduct(result.data);
+      setValues(productToForm(result.data));
+      setServerErrors({});
+      setNotice(copy.saved);
+      return;
+    }
+    if (result.error.code !== 'product_changed' && result.error.code !== 'managed_by_pos') {
+      return handleFailure(result.error);
+    }
+    const fresh = await request<AdminProduct>(apiFetch, productPath(base.id));
+    if (!fresh.ok) return handleFailure(fresh.error);
+    const rebased = adopt(fresh.data, typed, base);
+    // The till took the product over: its price and stock are read-only now.
+    if (result.error.code === 'managed_by_pos') return handleFailure(result.error);
+    if (fresh.data.archived_at !== null) return;
+    const clean =
+      rebased.overlapping.length === 0 &&
+      Object.keys(validateProductForm(rebased.values, fresh.data)).length === 0;
+    if (clean && !retried) return save(fresh.data, rebased.values, true);
+    setConflict(rebased.overlapping);
+  };
+
+  /** Puts a product that staff marked as sold out back on sale, keeping what was typed. */
+  const liftHold = () =>
+    run(async () => {
+      if (product === null) return;
+      setFormError(null);
+      setNotice(null);
+      const result = await request<AdminProduct>(
+        apiFetch,
+        productPath(product.id),
+        jsonInit('PATCH', { clear_stock_hold: true } satisfies ProductUpdateRequest),
+      );
+      if (!result.ok) return handleFailure(result.error);
+      adopt(result.data, values, product);
+      setNotice(result.data.stock_quantity === 0 ? copy.hold.doneEmpty : copy.hold.done);
+    });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
     setFormError(null);
     setNotice(null);
-    if (Object.keys(validateProductForm(values)).length > 0) {
+    setConflict(null);
+    if (Object.keys(validateProductForm(values, product)).length > 0) {
       // Move to the first problem so a screen reader and a keyboard user land on it.
       queueMicrotask(() =>
         formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
@@ -204,24 +303,11 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
           jsonInit('POST', buildCreateRequest(values)),
         );
         if (!result.ok) return handleFailure(result.error);
+        guard.release();
         router.push(`${productHref(locale, result.data.id)}?created=1`);
         return;
       }
-      const changes = buildUpdateRequest(values, product);
-      if (Object.keys(changes).length === 0) {
-        setNotice(copy.noChanges);
-        return;
-      }
-      const result = await request<AdminProduct>(
-        apiFetch,
-        `/admin/products/${encodeURIComponent(product.id)}`,
-        jsonInit('PATCH', changes),
-      );
-      if (!result.ok) return handleFailure(result.error);
-      setProduct(result.data);
-      setValues(productToForm(result.data));
-      setServerErrors({});
-      setNotice(copy.saved);
+      await save(product, values);
     });
   };
 
@@ -229,7 +315,7 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
     if (product === null) return null;
     const result = await request<AdminProduct>(
       apiFetch,
-      `/admin/products/${encodeURIComponent(product.id)}`,
+      productPath(product.id),
       jsonInit('DELETE'),
     );
     if (!result.ok) return writeErrorMessage(dict, result.error);
@@ -244,7 +330,7 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
       setFormError(null);
       const result = await request<AdminProduct>(
         apiFetch,
-        `/admin/products/${encodeURIComponent(product.id)}/restore`,
+        `${productPath(product.id)}/restore`,
         jsonInit('POST'),
       );
       if (!result.ok) {
@@ -262,7 +348,8 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
     <div className="flex flex-col gap-4">
       <Link
         href={`/${locale}/catalog/products`}
-        className="inline-flex min-h-11 items-center font-medium underline underline-offset-2"
+        data-testid="product-back"
+        className="inline-flex min-h-11 items-center self-start font-medium underline underline-offset-2"
       >
         ← {copy.back}
       </Link>
@@ -279,6 +366,29 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
 
       {notice === null ? null : <Alert tone="success">{notice}</Alert>}
       {archived ? <Alert tone="warning">{copy.archivedBanner}</Alert> : null}
+      {product !== null && product.out_of_stock_hold && !archived ? (
+        <Alert tone="warning" testId="stock-hold" className="flex flex-wrap items-center gap-3">
+          <span className="min-w-0 flex-1 basis-64">{copy.hold.text}</span>
+          <Button
+            variant="secondary"
+            disabled={pending}
+            onClick={() => void liftHold()}
+            data-testid="lift-hold"
+          >
+            {copy.hold.button}
+          </Button>
+        </Alert>
+      ) : null}
+      {conflict === null ? null : (
+        <Alert tone="warning" testId="product-conflict">
+          {copy.conflict.text}
+          {conflict.length === 0
+            ? null
+            : ` ${formatMessage(copy.conflict.fields, {
+                fields: conflict.map((field) => dict.audit.fields[field]).join(', '),
+              })}`}
+        </Alert>
+      )}
       {formError === null ? null : <Alert tone="error">{formError}</Alert>}
 
       <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
@@ -449,14 +559,18 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 <SelectField
                   label={copy.fields.weightStep}
                   value={values.weight_step}
-                  onChange={(value) => setSale({ weight_step: value })}
+                  onChange={(value) => {
+                    clearServer('weight_step_g');
+                    setSale({ weight_step: value });
+                  }}
                   options={[
                     { value: '', label: copy.fields.weightStepNone },
-                    ...WEIGHT_STEPS.map((step) => ({
+                    ...stepOptions.map((step) => ({
                       value: String(step),
                       label: formatWeight(step, locale),
                     })),
                   ]}
+                  error={errorFor('weight_step_g')}
                   testId="product-weight-step"
                 />
               ) : null}
@@ -471,13 +585,20 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
               <TextField
                 label={copy.fields.price}
                 error={errorFor('price_uzs')}
-                hint={typeof price === 'number' ? formatUZS(price, locale) : undefined}
+                hint={
+                  managed
+                    ? copy.managedNote
+                    : typeof price === 'number'
+                      ? formatUZS(price, locale)
+                      : undefined
+                }
                 testId="price-input"
                 input={{
                   ...integerInputAttrs(values.price, (value) => {
                     clearServer('price_uzs', 'old_price_uzs');
                     set('price', value);
                   }),
+                  readOnly: managed,
                   name: 'price_uzs',
                 }}
               />
@@ -499,9 +620,11 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                 label={byWeight ? `${copy.fields.stock} (${dict.units.g})` : copy.fields.stock}
                 optionalLabel={dict.common.optional}
                 hint={
-                  byWeight && typeof stockNow === 'number'
-                    ? formatWeight(stockNow, locale)
-                    : copy.fields.stockHint
+                  managed
+                    ? copy.managedNote
+                    : byWeight && typeof stockNow === 'number'
+                      ? formatWeight(stockNow, locale)
+                      : copy.fields.stockHint
                 }
                 error={errorFor('stock_quantity')}
                 testId="stock-input"
@@ -510,6 +633,7 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
                     clearServer('stock_quantity');
                     set('stock', value);
                   }),
+                  readOnly: managed,
                   name: 'stock_quantity',
                 }}
               />
@@ -591,36 +715,59 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
               </div>
               <div className="flex w-36 shrink-0 flex-col gap-1.5">
                 <p className="text-sm font-medium">{copy.preview}</p>
-                {ownPreview === null ? (
-                  <ImagePlaceholder
-                    src={previewSrc}
-                    alt={copy.previewAlt}
-                    className="w-36 rounded-2xl"
-                  />
-                ) : (
-                  <ProductPhoto
-                    src={ownPreview}
-                    alt={copy.previewAlt}
-                    size="full"
-                    className="w-36 rounded-2xl"
-                  />
-                )}
+                <ProductPhoto
+                  src={previewSrc}
+                  alt={copy.previewAlt}
+                  size="full"
+                  className="w-36 rounded-2xl"
+                />
               </div>
             </div>
-            {ownPreview !== null ? null : previewEnabled ? (
-              previewSrc === null ? null : (
-                <p className="text-sm text-muted-foreground">{copy.previewUnavailable}</p>
-              )
-            ) : (
+            {previewElsewhere ? (
               <p className="text-sm text-muted-foreground" data-testid="image-preview-note">
-                {copy.previewDisabled}
+                {copy.previewElsewhere}
               </p>
-            )}
+            ) : null}
           </section>
         </fieldset>
 
+        {product === null ? null : (
+          <section
+            className={CARD}
+            aria-label={archived ? copy.restore.button : copy.archive.button}
+          >
+            {archived ? (
+              <>
+                <p className="text-muted-foreground">{copy.restore.hint}</p>
+                <div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void restore()}
+                    disabled={pending}
+                    data-testid="restore-product"
+                  >
+                    {copy.restore.button}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div>
+                <Button
+                  variant="secondary"
+                  onClick={(event) => setDialog({ opener: event.currentTarget })}
+                  disabled={pending}
+                  data-testid="archive-product"
+                >
+                  {copy.archive.button}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
         {archived ? null : (
-          // Stays in reach at the bottom of a long form (above the phone's bottom bar).
+          // Stays in reach at the bottom of a long form (above the phone's bottom bar). The last thing on
+          // the page, so its own place is never a gap between two cards.
           <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-3 rounded-3xl bg-surface/85 p-2.5 shadow-[0_8px_28px_-12px_rgb(20_20_22/0.28)] ring-1 ring-hairline backdrop-blur-xl sm:bottom-4">
             <Button
               type="submit"
@@ -634,37 +781,6 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
         )}
       </form>
 
-      {product === null ? null : (
-        <section className={CARD} aria-label={archived ? copy.restore.button : copy.archive.button}>
-          {archived ? (
-            <>
-              <p className="text-muted-foreground">{copy.restore.hint}</p>
-              <div>
-                <Button
-                  variant="secondary"
-                  onClick={() => void restore()}
-                  disabled={pending}
-                  data-testid="restore-product"
-                >
-                  {copy.restore.button}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <div>
-              <Button
-                variant="secondary"
-                onClick={(event) => setDialog({ opener: event.currentTarget })}
-                disabled={pending}
-                data-testid="archive-product"
-              >
-                {copy.archive.button}
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
-
       {dialog === null ? null : (
         <ConfirmDialog
           title={copy.archive.title}
@@ -673,6 +789,19 @@ function ProductForm({ categories, product: initial, onReload, created }: FormPr
           onConfirm={archive}
           onClose={() => setDialog(null)}
           returnFocusTo={dialog.opener}
+        />
+      )}
+      {guard.leaving === null ? null : (
+        <ConfirmDialog
+          title={copy.leave.title}
+          description={copy.leave.description}
+          confirmLabel={copy.leave.confirm}
+          onConfirm={() => {
+            guard.leaving?.go();
+            return Promise.resolve(null);
+          }}
+          onClose={guard.stay}
+          returnFocusTo={guard.leaving.opener}
         />
       )}
     </div>
@@ -691,7 +820,7 @@ export function ProductFormView({ id }: { id?: string }) {
   const back = (
     <Link
       href={`/${locale}/catalog/products`}
-      className="inline-flex min-h-11 items-center font-medium underline underline-offset-2"
+      className="inline-flex min-h-11 items-center self-start font-medium underline underline-offset-2"
     >
       ← {dict.products.form.back}
     </Link>
@@ -710,7 +839,10 @@ export function ProductFormView({ id }: { id?: string }) {
     );
   }
 
-  const failure = categories.error ?? product.error;
+  // A failed reload of something that is already here must not throw the form away.
+  const failure =
+    (categories.data === null ? categories.error : null) ??
+    (product.data === null ? product.error : null);
   if (failure !== null) {
     if (failure.code === 'forbidden') return <PermissionDenied />;
     return (

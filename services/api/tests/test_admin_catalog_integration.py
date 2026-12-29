@@ -489,3 +489,59 @@ async def test_safety_stock_is_set_on_create_and_update_and_audited(back: Back) 
     # Untracked stock: the safety stock is kept but changes nothing.
     response = await back.send("PATCH", f"{PRODUCTS}/{product['id']}", {"stock_quantity": None})
     assert response.json()["sellable_quantity"] is None
+
+
+# --- products YesPOS manages ----------------------------------------------------------------------
+
+
+async def test_yespos_owns_price_and_stock(back: Back) -> None:
+    product = await add_product(
+        back.factory, back.category, "olma", price=12_000, stock=5, yespos_id=7, yespos_stock=5
+    )
+    path = f"{PRODUCTS}/{product.id}"
+    shown = (await back.get(path)).json()
+    assert (shown["managed_by_pos"], shown["out_of_stock_hold"]) == (True, False)
+    for change in ({"price_uzs": 1}, {"stock_quantity": 6}, {"stock_quantity": None}):
+        error_of(await back.send("PATCH", path, change), 409, "managed_by_pos")
+    same = {"price_uzs": 12_000, "stock_quantity": 5, "name_uz": "Yangi"}
+    saved = await back.send("PATCH", path, same)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["name_uz"] == "Yangi"
+    [audit] = await audit_rows(back.factory, AuditLog.action == "product.update")
+    assert list(audit.details["changes"]) == ["name_uz"]
+
+
+async def test_lifting_the_out_of_stock_hold(back: Back) -> None:
+    product = await add_product(
+        back.factory,
+        back.category,
+        "olma",
+        stock=0,
+        yespos_id=7,
+        yespos_stock=12,
+        out_of_stock_hold=12,
+    )
+    path = f"{PRODUCTS}/{product.id}"
+    assert (await back.get(path)).json()["out_of_stock_hold"] is True
+    lifted = await back.send("PATCH", path, {"clear_stock_hold": True, "stock_quantity": 0})
+    assert lifted.status_code == 200, lifted.text
+    assert lifted.json()["stock_quantity"] == 12
+    assert lifted.json()["out_of_stock_hold"] is False
+
+
+async def test_a_save_over_an_unseen_change_is_refused(back: Back) -> None:
+    created = await back.send("POST", PRODUCTS, product_body(back.category))
+    path, read = f"{PRODUCTS}/{created.json()['id']}", created.json()["updated_at"]
+    first = await back.send("PATCH", path, {"name_uz": "Birinchi", "expected_updated_at": read})
+    assert first.status_code == 200, first.text
+    late = await back.send("PATCH", path, {"name_uz": "Ikkinchi", "expected_updated_at": read})
+    error_of(late, 409, "product_changed")
+    assert (await back.get(path)).json()["name_uz"] == "Birinchi"
+
+
+async def test_slugs_the_sync_files_products_under_are_locked(back: Back) -> None:
+    category = await add_category(back.factory, "demo-sut")
+    path = f"{CATEGORIES}/{category.id}"
+    error_of(await back.send("PATCH", path, {"slug": "sut"}), 409, "category_slug_locked")
+    same = await back.send("PATCH", path, {"slug": "demo-sut", "name_uz": "Sut"})
+    assert same.status_code == 200, same.text

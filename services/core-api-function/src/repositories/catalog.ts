@@ -6,7 +6,7 @@
  * therefore hides its whole subtree and all products in it.
  */
 import type { Queryable } from '../db.ts';
-import { searchCondition, searchRank } from '../domain/search.ts';
+import { productSearch, type ProductSearch } from '../domain/search.ts';
 
 export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'name', 'relevance'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
@@ -274,23 +274,25 @@ export async function listProducts(
     conditions.push('p.category_id IN (SELECT id FROM subtree)');
   }
 
+  let search: ProductSearch | null = null;
   if (options.query !== null) {
-    conditions.push(
-      searchCondition(
-        options.query,
-        ['p.name_uz', 'p.name_ru', 'p.name_en', 'p.sku'],
-        (value) => `$${params.push(value)}`,
-      ),
+    // Among everything on sale, whatever the filters: they narrow a search, never widen it.
+    search = productSearch(
+      options.query,
+      { scope: productIsVisible(), codes: ['p.sku'] },
+      (value) => `$${params.push(value)}`,
     );
+    ctes += `, ${search.ctes}`;
   }
   if (options.inStockOnly) {
     conditions.push(`(p.stock_quantity IS NULL OR ${sellableStockSql()} > 0)`);
   }
   if (options.onSaleOnly === true) conditions.push('p.old_price_uzs > p.price_uzs');
 
+  const from = `products p ${search?.join ?? ''}`;
   const where = conditions.join(' AND ');
   const counted = await db.query<{ total: number }>(
-    `WITH RECURSIVE ${ctes} SELECT count(*)::int8 AS total FROM products p WHERE ${where}`,
+    `WITH RECURSIVE ${ctes} SELECT count(*)::int8 AS total FROM ${from} WHERE ${where}`,
     params,
   );
   const total = counted.rows[0]?.total ?? 0;
@@ -300,16 +302,15 @@ export async function listProducts(
   const sort = options.sort ?? 'relevance';
   let orderBy: string;
   if (sort !== 'relevance') orderBy = ORDER_BY[sort];
-  else if (options.query === null) orderBy = ORDER_BY.newest;
+  else if (search === null) orderBy = ORDER_BY.newest;
   else {
-    const rank = searchRank(options.query, (value) => `$${params.push(value)}`);
     // A short name is the thing itself ("Qizil kartoshka"), a long one is made with it.
-    orderBy = `${rank}, ${SOLD_OUT_LAST}, length(p.name_uz), p.created_at DESC, p.id DESC`;
+    orderBy = `${search.rank}, ${SOLD_OUT_LAST}, length(p.name_uz), p.created_at DESC, p.id DESC`;
   }
   const limitParam = params.length + 1;
   const { rows } = await db.query(
     `WITH RECURSIVE ${ctes}
-     SELECT ${productSummaryColumns()} FROM products p WHERE ${where}
+     SELECT ${productSummaryColumns()} FROM ${from} WHERE ${where}
       ORDER BY ${orderBy}
       LIMIT $${limitParam} OFFSET $${limitParam + 1}`,
     [...params, options.pageSize, offset],

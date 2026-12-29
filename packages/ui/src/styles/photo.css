@@ -63,7 +63,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --mm-photo-bg: #1e1d20;
     --mm-photo-light: rgb(255 248 240 / 0.07);
     --mm-photo-edge: rgb(255 255 255 / 0.06);
@@ -71,13 +71,31 @@
       drop-shadow(0 6px 10px rgb(0 0 0 / 0.42));
   }
 
-  .mm-photo > img {
+  :root:not([data-theme='light']) .mm-photo > img {
     mix-blend-mode: normal;
     filter: brightness(0.92);
   }
 
   /* Cut-outs keep their colour (no backdrop to fight) and only take the shadow. */
-  .mm-photo[data-cutout] > img {
+  :root:not([data-theme='light']) .mm-photo[data-cutout] > img {
     filter: var(--mm-photo-shadow);
   }
+}
+
+:root[data-theme='dark'] {
+  --mm-photo-bg: #1e1d20;
+  --mm-photo-light: rgb(255 248 240 / 0.07);
+  --mm-photo-edge: rgb(255 255 255 / 0.06);
+  --mm-photo-shadow: drop-shadow(0 0.5px 1px rgb(0 0 0 / 0.5))
+    drop-shadow(0 6px 10px rgb(0 0 0 / 0.42));
+}
+
+:root[data-theme='dark'] .mm-photo > img {
+  mix-blend-mode: normal;
+  filter: brightness(0.92);
+}
+
+/* Cut-outs keep their colour (no backdrop to fight) and only take the shadow. */
+:root[data-theme='dark'] .mm-photo[data-cutout] > img {
+  filter: var(--mm-photo-shadow);
 }

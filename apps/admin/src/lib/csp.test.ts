@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PHOTO_ORIGIN } from './config';
 import { buildContentSecurityPolicy, generateNonce } from './csp';
 
 function directive(policy: string, name: string): string[] {
@@ -45,6 +46,12 @@ describe('buildContentSecurityPolicy', () => {
     expect(directive(production, 'base-uri')).toEqual(["'none'"]);
     expect(directive(production, 'form-action')).toEqual(["'self'"]);
     expect(directive(production, 'object-src')).toEqual(["'none'"]);
+  });
+
+  it('loads images from this origin and exactly one named host, never a wildcard', () => {
+    expect(PHOTO_ORIGIN).toBe('https://img.muniramarket.uz');
+    expect(directive(production, 'img-src')).toEqual(["'self'", 'data:', PHOTO_ORIGIN]);
+    expect(production).not.toContain('*');
   });
 
   it('is a single-line header value', () => {

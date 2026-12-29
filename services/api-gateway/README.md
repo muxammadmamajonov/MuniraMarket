@@ -23,7 +23,7 @@ path + query, so a request path can never change the authority). The gateway alw
 `src/forward.ts` sends the request to `CORE_API_FUNCTION_ORIGIN` with
 `X-MM-Gateway-Secret: CORE_API_FUNCTION_SECRET`, `redirect: 'manual'` (a redirect is refused with
 `502`, the secret never follows it), a 20 s timeout (`504`; the scheduler entrance waits up to
-60 s for a drain or a YesPOS sync) and `502` on network errors. The one redirect passed on is the end of the
+60 s, and 200 s for a YesPOS sync) and `502` on network errors. The one redirect passed on is the end of the
 Telegram OIDC sign-in (`GET auth/telegram/oidc/callback` on the storefront and admin entrances):
 exactly `303` with a same-origin, path-absolute `Location`, plus its cookies (ADR 0014). Every
 response, including the gateway's own errors, carries `X-Request-ID` (the app proxy's id on the
@@ -48,7 +48,8 @@ invocation gets 10 ms of CPU, so a tick only signs (ADR 0003, empty actor, key i
 2. every tick on UTC minute 0/15/30/45 of `controller.scheduledTime`: `POST
 /api/v1/internal/maintenance/cleanup` (expired sessions, rate limits, nonces, OIDC states).
 3. every tick, last: `POST /api/v1/internal/scheduler/yespos/sync`. The Function copies prices,
-   stock and new products from YesPOS (a cold answer takes 10-15 s); a no-op without its API key.
+   stock and new products from YesPOS (usually 1-4 s, at times over 40 s, so each of its two reads
+   gets 60 s and a second try); a no-op without its API key.
 
 The cron is every 30 minutes, not every minute, on purpose: each tick queries Postgres and Neon
 suspends compute only after 5 idle minutes, so a 1-minute cron kept compute running 24/7 and used

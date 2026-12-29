@@ -2,7 +2,7 @@
  * Catalog CSV template, export and import (`admin` only); port of
  * services/api/app/api/routes/admin_csv.py. Format: src/domain/catalogCsv.ts.
  *
- * The import body is the raw CSV (`Content-Type: text/csv`), at most 1 MiB and 2000 product
+ * The import body is the raw CSV (`Content-Type: text/csv`), at most 3 MiB and 5000 product
  * rows. A file with any error writes nothing: the response is `200` with `applied: false` and the
  * row errors. `dry_run=true` never writes. Uploaded contents are never logged.
  */
@@ -115,6 +115,7 @@ async function csvImport(c: Ctx): Promise<Response> {
       message: error.message,
     })),
     errors_truncated: outcome.errors_truncated,
+    managed_by_pos_ignored: outcome.managed_by_pos_ignored,
   });
 }
 

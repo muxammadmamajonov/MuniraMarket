@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installFakeApi, json, renderAdmin, sessionHandler } from '@/test-utils/fake-api';
+import { apiError, installFakeApi, json, renderAdmin, sessionHandler } from '@/test-utils/fake-api';
 import { setLocation } from '@/test-utils/navigation';
 import { ImportExportView } from './import-export';
 
@@ -21,6 +21,7 @@ const result = (overrides: Record<string, unknown> = {}) => ({
   unchanged: 1,
   errors: [],
   errors_truncated: false,
+  managed_by_pos_ignored: 0,
   ...overrides,
 });
 
@@ -141,9 +142,9 @@ describe('ImportExportView: dry run then apply', () => {
     expect(screen.getByTestId('csv-check')).toBeDisabled();
 
     const big = new File(['x'], 'big.csv');
-    Object.defineProperty(big, 'size', { value: 1024 * 1024 + 1 });
+    Object.defineProperty(big, 'size', { value: 3 * 1024 * 1024 + 1 });
     fireEvent.change(screen.getByTestId('csv-file'), { target: { files: [big] } });
-    expect(screen.getByText('Файл больше 1 МБ. Разделите его на части.')).toBeInTheDocument();
+    expect(screen.getByText('Файл больше 3 МБ. Разделите его на части.')).toBeInTheDocument();
     expect(api.to(IMPORT)).toHaveLength(0);
   });
 
@@ -172,7 +173,67 @@ describe('ImportExportView: dry run then apply', () => {
     expect(screen.getByTestId('csv-apply')).toBeDisabled();
     status = 413;
     fireEvent.click(screen.getByTestId('csv-check'));
-    expect(await screen.findByText('Fayl juda katta (1 MB dan oshmasin).')).toBeInTheDocument();
+    expect(await screen.findByText('Fayl juda katta (3 MB dan oshmasin).')).toBeInTheDocument();
+  });
+});
+
+describe('ImportExportView: the file field', () => {
+  it('is labelled in the page language and names the chosen file', async () => {
+    installFakeApi(sessionHandler('admin'));
+    renderAdmin(<ImportExportView />, 'uz');
+    const input = await screen.findByTestId('csv-file');
+    // The native control (its text is the browser's, in the browser's language) is only visually
+    // hidden: it keeps the focus, the label and the description.
+    expect(input).toHaveClass('sr-only');
+    expect(input).toHaveAccessibleName('CSV fayl Fayl tanlash');
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('Fayl tanlanmagan'));
+    choose();
+    expect(input).toHaveAccessibleName('CSV fayl Boshqa fayl tanlash');
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('products.csv'));
+    expect(screen.queryByText('Fayl tanlanmagan')).not.toBeInTheDocument();
+  });
+});
+
+describe('ImportExportView: results that need explaining', () => {
+  it('says how many till prices and stocks were left alone, and names new row codes', async () => {
+    const errors = [
+      { row: 2, column: 'safety_stock', code: 'invalid_safety_stock', message: 'x' },
+      { row: 2, column: 'weight_step_g', code: 'invalid_weight_step', message: 'x' },
+      { row: 2, column: 'weight_step_g', code: 'invalid_weight_step', message: 'x' },
+    ];
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installFakeApi(sessionHandler('admin'), (call) =>
+      call.path.startsWith(IMPORT)
+        ? json(result({ managed_by_pos_ignored: 12, errors }))
+        : undefined,
+    );
+    renderAdmin(<ImportExportView />);
+    await screen.findByTestId('csv-check');
+    choose();
+    fireEvent.click(screen.getByTestId('csv-check'));
+    expect(await screen.findByTestId('csv-managed')).toHaveTextContent('12');
+    expect(screen.getByText(/приходят из кассы \(YesPOS\)/)).toBeInTheDocument();
+    expect(await screen.findAllByTestId('csv-error-row')).toHaveLength(3);
+    expect(screen.queryByText('Неизвестная ошибка.')).not.toBeInTheDocument();
+    expect(warn).not.toHaveBeenCalled(); // no duplicate React keys
+    warn.mockRestore();
+  });
+
+  it('does not call an apply without an answer a failure: it may have been saved', async () => {
+    installFakeApi(sessionHandler('admin'), (call) =>
+      call.path === `${IMPORT}?dry_run=true`
+        ? json(result())
+        : call.path === `${IMPORT}?dry_run=false`
+          ? apiError(504, 'service_unavailable')
+          : undefined,
+    );
+    renderAdmin(<ImportExportView />);
+    await screen.findByTestId('csv-check');
+    choose();
+    fireEvent.click(screen.getByTestId('csv-check'));
+    await waitFor(() => expect(screen.getByTestId('csv-apply')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('csv-apply'));
+    expect(await screen.findByText(/импорт мог сохраниться/)).toBeInTheDocument();
   });
 });
 

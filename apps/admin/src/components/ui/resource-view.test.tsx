@@ -1,8 +1,16 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiError, installFakeApi, json, renderAdmin, sessionHandler } from '@/test-utils/fake-api';
-import { page } from '@/test-utils/fixtures';
+import {
+  apiError,
+  installFakeApi,
+  json,
+  orderPage,
+  renderAdmin,
+  sessionHandler,
+} from '@/test-utils/fake-api';
+import { dashboard, page } from '@/test-utils/fixtures';
 import { setLocation } from '@/test-utils/navigation';
+import { DashboardView } from '../dashboard';
 import { UsersView } from '../users/users-view';
 import { AdminOnly } from './resource-view';
 
@@ -66,5 +74,47 @@ describe('data screen states', () => {
     expect(await screen.findByText(/Сервис временно недоступен/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Пользователей нет.')).toBeInTheDocument();
+  });
+
+  it('keeps the data on screen when only a refresh fails, and drops it on a 403', async () => {
+    const answers = [
+      () => json(dashboard({ orders_today: 5 })),
+      () => apiError(503, 'service_unavailable'),
+      () => json(dashboard({ orders_today: 6 })),
+      () => apiError(403, 'forbidden'),
+    ];
+    installFakeApi(sessionHandler('admin'), (call) => {
+      if (call.path === '/api/v1/admin/dashboard') return answers.shift()?.();
+      return call.path.startsWith('/api/v1/admin/orders') ? json(orderPage([])) : undefined;
+    });
+    renderAdmin(<DashboardView />);
+    const refresh = screen.findByRole('button', { name: 'Обновить' });
+    expect(await screen.findByTestId('stat-orders-today')).toHaveTextContent('5');
+    fireEvent.click(await refresh);
+
+    const stale = await screen.findByTestId('resource-stale');
+    expect(stale).toHaveTextContent('Не удалось обновить');
+    expect(screen.getByTestId('stat-orders-today')).toHaveTextContent('5');
+    fireEvent.click(within(stale).getByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(screen.getByTestId('stat-orders-today')).toHaveTextContent('6'));
+    expect(screen.queryByTestId('resource-stale')).not.toBeInTheDocument();
+
+    fireEvent.click(await refresh);
+    expect(await screen.findByTestId('permission-denied')).toBeInTheDocument();
+    expect(screen.queryByTestId('stat-orders-today')).not.toBeInTheDocument();
+  });
+
+  it('offers the way back from a page past the end of the list', async () => {
+    setLocation('/ru/users?page=9');
+    installFakeApi(sessionHandler('admin'), (call) =>
+      call.path.startsWith('/api/v1/admin/users')
+        ? json(page([], { page: 9, total: 45, total_pages: 3 }))
+        : undefined,
+    );
+    renderAdmin(<UsersView />);
+    expect(await screen.findByRole('link', { name: 'Назад' })).toHaveAttribute(
+      'href',
+      '/ru/users?page=3',
+    );
   });
 });

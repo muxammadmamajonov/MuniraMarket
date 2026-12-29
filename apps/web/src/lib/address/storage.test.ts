@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from './address';
 import {
   ADDRESS_STORAGE_ITEM,
+  claimDeliveryAddress,
+  forgetDeliveryAddress,
   readDeliveryAddress,
   resetDeliveryAddressMemory,
   useDeliveryAddress,
@@ -69,6 +71,53 @@ describe('delivery address storage', () => {
     });
     expect(writeDeliveryAddress(HOME)).toBe(false);
     expect(readDeliveryAddress()).toEqual(HOME);
+  });
+});
+
+describe('whose address it is (a shared phone)', () => {
+  it('an address chosen before signing in goes to whoever signs in', () => {
+    writeDeliveryAddress(HOME);
+    claimDeliveryAddress('user-a');
+    expect(readDeliveryAddress()).toEqual(HOME);
+  });
+
+  it('drops the address of another account, also after a reload', () => {
+    claimDeliveryAddress('user-a');
+    writeDeliveryAddress(HOME);
+    resetDeliveryAddressMemory();
+    claimDeliveryAddress('user-a');
+    expect(readDeliveryAddress()).toEqual(HOME);
+    claimDeliveryAddress('user-b');
+    expect(readDeliveryAddress()).toBeNull();
+    expect(window.localStorage.getItem(ADDRESS_STORAGE_ITEM)).toBeNull();
+  });
+
+  it('an anonymous address belongs to the first account that signs in, not to the next', () => {
+    writeDeliveryAddress(HOME);
+    claimDeliveryAddress('user-a');
+    resetDeliveryAddressMemory();
+    claimDeliveryAddress('user-b');
+    expect(readDeliveryAddress()).toBeNull();
+  });
+
+  it('signing out forgets the address and its owner', () => {
+    claimDeliveryAddress('user-a');
+    writeDeliveryAddress(HOME);
+    forgetDeliveryAddress();
+    expect(readDeliveryAddress()).toBeNull();
+    writeDeliveryAddress(HOME);
+    claimDeliveryAddress('user-b');
+    expect(readDeliveryAddress()).toEqual(HOME);
+  });
+
+  it('drops it from memory too when storage is not accessible', () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    claimDeliveryAddress('user-a');
+    writeDeliveryAddress(HOME);
+    claimDeliveryAddress('user-b');
+    expect(readDeliveryAddress()).toBeNull();
   });
 });
 
