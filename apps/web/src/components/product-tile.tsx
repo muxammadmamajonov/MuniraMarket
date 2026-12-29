@@ -139,7 +139,7 @@ export function ProductTile({ product, priority = false }: ProductTileProps) {
           <button
             type="button"
             disabled={!usable && !signedOut}
-            onClick={signedOut ? askToSignIn : () => change(step)}
+            onClick={() => (signedOut ? askToSignIn({ product, quantity: step }) : change(step))}
             aria-label={`${dict.product.addToCart}: ${name}`}
             className={`${pop}pointer-events-auto inline-flex size-11 items-center justify-center rounded-full bg-background text-primary shadow-[0_2px_8px_rgb(0_0_0/0.16)] ring-1 ring-black/5 enabled:hover:bg-primary enabled:hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 dark:ring-white/10 ${PRESS} ${FOCUS_RING}`}
           >

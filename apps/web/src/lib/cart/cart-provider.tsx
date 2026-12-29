@@ -24,6 +24,7 @@ import { useSession } from '@/lib/session';
 import { useHaptics } from '@/lib/telegram';
 import { useCooldown } from '@/lib/use-cooldown';
 import { addToCartErrorMessage } from './messages';
+import { takeWanted } from './wanted';
 
 /** What the cart needs to know about a product to change its quantity. */
 export type CartProduct = Pick<ProductSummary, 'id' | 'stock_quantity' | 'weight_step_g'>;
@@ -268,6 +269,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     },
     [drain],
   );
+
+  // Signed in after tapping "add" without an account: that product goes into the cart now, on top
+  // of whatever the account's cart already holds.
+  useEffect(() => {
+    if (userId === null) return;
+    const wanted = takeWanted();
+    if (wanted !== null) queueMicrotask(() => setQuantity(wanted.product, wanted.quantity));
+  }, [userId, setQuantity]);
 
   const value = useMemo<CartContextValue>(
     () => ({

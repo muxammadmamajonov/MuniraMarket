@@ -6,6 +6,7 @@ import { LocaleProvider } from '@/i18n/context';
 import { TelegramProvider } from '@/lib/telegram';
 import { CartProvider, useCart, useCartSync, type CartProduct } from './cart-provider';
 import { makeCart, makeLine, makeProduct } from './test-fixtures';
+import { rememberWanted, takeWanted } from './wanted';
 
 const session = vi.hoisted(() => ({
   status: 'authenticated' as 'loading' | 'authenticated' | 'anonymous' | 'error',
@@ -67,6 +68,46 @@ beforeEach(() => {
   session.user = { id: 'u1' };
   session.apiFetch.mockReset();
   session.retry.mockReset();
+});
+
+describe('a product chosen before signing in', () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it('goes into the cart after signing in, on top of what the cart holds', async () => {
+    rememberWanted({ product, quantity: 2 });
+    route((_path, init) =>
+      Response.json(makeCart([makeLine(apple, init?.method === 'GET' ? 1 : 3)])),
+    );
+    renderProvider();
+    await waitFor(() => expect(text('count')).toBe('3'));
+    expect(session.apiFetch).toHaveBeenLastCalledWith(
+      `/cart/items/${apple.id}`,
+      expect.objectContaining({ body: JSON.stringify({ quantity: 3 }) }),
+    );
+    expect(takeWanted()).toBeNull();
+  });
+
+  it('waits while signed out', () => {
+    session.status = 'anonymous';
+    session.user = null;
+    rememberWanted({ product, quantity: 1 });
+    renderProvider();
+    expect(session.apiFetch).not.toHaveBeenCalled();
+    expect(takeWanted()).toEqual({ product, quantity: 1 });
+  });
+
+  it('is forgotten after a while, and a broken value is ignored', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      rememberWanted({ product, quantity: 1 });
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      expect(takeWanted()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    window.sessionStorage.setItem('mm-wanted', '{"id":1,"quantity":-5}');
+    expect(takeWanted()).toBeNull();
+  });
 });
 
 describe('CartProvider', () => {
