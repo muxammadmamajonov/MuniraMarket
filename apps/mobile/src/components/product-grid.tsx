@@ -14,6 +14,7 @@ import { fitColumns, tileWidth } from '@/lib/layout';
 import { useLocale } from '@/state/locale';
 import { SPACE } from '@/theme';
 import { Button } from './button';
+import { useCartBarSpace } from './cart-bar';
 import { ProductCard } from './product-card';
 import { ProductCardSkeleton, SkeletonGroup } from './skeleton';
 
@@ -63,6 +64,7 @@ export function ProductGrid({
   const palette = usePalette();
   const { t } = useLocale();
   const { columns, cardWidth } = useGridColumns();
+  const cartBar = useCartBarSpace();
 
   return (
     <FlatList
@@ -82,7 +84,7 @@ export function ProductGrid({
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={
-        <View style={styles.footer}>
+        <View style={[styles.footer, { marginBottom: cartBar }]}>
           {loadingMore ? (
             <ActivityIndicator color={palette.brandText} accessibilityLabel={t.common.loading} />
           ) : loadMoreFailed ? (

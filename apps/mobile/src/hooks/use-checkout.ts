@@ -60,7 +60,8 @@ export function useCheckout(onPlaced: (order: OrderDetail, replayed: boolean) =>
   const [load, setLoad] = useState<CheckoutLoad>({ kind: 'loading' });
   const [quote, setQuote] = useState<QuoteState>({ kind: 'loading' });
   const [values, setValues] = useState<CheckoutFormValues>(emptyFormValues);
-  const [saved, setSaved] = useState<SavedAddress[]>([]);
+  /** `null` while not known, also after a failed request. */
+  const [saved, setSaved] = useState<SavedAddress[] | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [serverErrors, setServerErrors] = useState<FormErrors>({});
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
@@ -131,10 +132,10 @@ export function useCheckout(onPlaced: (order: OrderDetail, replayed: boolean) =>
     if (user === null) return;
     const [last, addresses] = await Promise.all([
       readDelivery(user.id),
-      client.addresses().catch(() => [] as SavedAddress[]),
+      client.addresses().catch(() => null),
     ]);
     setSaved(addresses);
-    const main = addresses.find((entry) => entry.is_default) ?? addresses[0];
+    const main = addresses?.find((entry) => entry.is_default) ?? addresses?.[0];
     const name = `${user.first_name} ${user.last_name ?? ''}`.trim();
     setValues((current) => ({
       ...current,
@@ -267,6 +268,7 @@ export function useCheckout(onPlaced: (order: OrderDetail, replayed: boolean) =>
     setField,
     errors,
     saved,
+    addSaved: (address: SavedAddress) => setSaved([...(saved ?? []), address]),
     failure,
     priceChange: readyQuote?.can_place_order === false ? null : priceChange,
     submitting,

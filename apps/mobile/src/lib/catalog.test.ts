@@ -15,6 +15,8 @@ describe('productQueryString', () => {
       }),
     ).toBe('?category=demo-non&q=sut+1%25&in_stock=true&page=2&page_size=24');
     expect(productQueryString({ inStock: false, sort: 'price_asc' })).toBe('?sort=price_asc');
+    expect(productQueryString({ onSale: true })).toBe('?on_sale=true');
+    expect(productQueryString({ onSale: false })).toBe('');
   });
 });
 

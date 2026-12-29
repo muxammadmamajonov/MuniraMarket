@@ -4,7 +4,6 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
-import { categoryTint } from '@/lib/category-tint';
 import { mosaicSpans, spanWidth, type TileSpan } from '@/lib/mosaic';
 import { RADIUS, SPACE } from '@/theme';
 import { CategoryTile } from './category-tile';
@@ -29,7 +28,7 @@ function useMosaic(names: readonly string[]) {
   };
 }
 
-/** One aisle of the catalog: its name and its shelves as a mosaic in the aisle's colour. */
+/** One aisle of the catalog: its name and its shelves as a mosaic. */
 export const CatalogSection = memo(function CatalogSection({ aisle }: { aisle: CategoryNode }) {
   const { name } = useFormat();
   const shelves = aisle.children.length > 0 ? aisle.children : [aisle];
@@ -50,7 +49,6 @@ export const CatalogSection = memo(function CatalogSection({ aisle }: { aisle: C
             <CategoryTile
               key={shelf.id}
               category={shelf}
-              tint={categoryTint(aisle.slug)}
               width={tileWidth(span)}
               height={height}
               wide={span >= 4}

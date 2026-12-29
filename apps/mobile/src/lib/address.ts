@@ -1,4 +1,4 @@
-import type { DeliveryAddress, SavedAddress } from '@muniramarket/contracts';
+import type { DeliveryAddress, SavedAddress, SavedAddressRequest } from '@muniramarket/contracts';
 
 /**
  * A delivery address: a map point (the courier's destination) plus what the courier needs at the
@@ -191,6 +191,36 @@ export function savedToAddress(saved: SavedAddress): Address {
     floor: saved.floor ?? '',
     landmark: saved.landmark ?? '',
   };
+}
+
+/** Limits of the Core API: characters in an address name, saved addresses per account. */
+export const ADDRESS_LABEL_MAX = 32;
+export const MAX_SAVED_ADDRESSES = 10;
+
+export function toSavedAddressRequest(
+  address: Address,
+  options: { label: string; isDefault?: boolean | undefined },
+): SavedAddressRequest {
+  const label = options.label.trim();
+  return {
+    ...toAddressRequest(address),
+    label: label === '' ? null : label,
+    ...(options.isDefault === undefined ? {} : { is_default: options.isDefault }),
+  };
+}
+
+export type AddressKind = 'home' | 'work' | 'other';
+
+/** "Home" and "Work" are saved in the language of the moment; `names` lists them in all. */
+export function addressKind(
+  label: string | null,
+  names: readonly { labelHome: string; labelWork: string }[],
+): AddressKind {
+  const value = label?.trim().toLocaleLowerCase() ?? '';
+  if (value === '') return 'other';
+  if (names.some((entry) => entry.labelHome.toLocaleLowerCase() === value)) return 'home';
+  if (names.some((entry) => entry.labelWork.toLocaleLowerCase() === value)) return 'work';
+  return 'other';
 }
 
 /** The row title: the label, else the street line. */

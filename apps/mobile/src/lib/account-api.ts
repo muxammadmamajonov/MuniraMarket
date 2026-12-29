@@ -4,13 +4,21 @@ import type {
   CreateOrderRequest,
   OrderDetail,
   OrderPage,
+  OrderStatusGroup,
   SavedAddress,
   SavedAddressList,
+  SavedAddressRequest,
   SessionResponse,
   TelegramOidcStartResponse,
+  UpdateProfileRequest,
   UserPublic,
 } from '@muniramarket/contracts';
 import { ApiError, request, type Answer, type RequestOptions } from './api';
+
+/** Answer of the profile endpoints. */
+interface UserEnvelope {
+  user: UserPublic;
+}
 
 /** Pricing the cart, and placing the order, may wait for a cold database. */
 const QUOTE_TIMEOUT_MS = 20_000;
@@ -111,8 +119,9 @@ export class AccountClient {
     return { order: data, replayed: headers.get('idempotent-replayed') === 'true' };
   }
 
-  orders(page: number, pageSize: number): Promise<OrderPage> {
-    return this.read(`/orders?page=${page}&page_size=${pageSize}`);
+  orders(page: number, pageSize: number, status: OrderStatusGroup = 'all'): Promise<OrderPage> {
+    const group = status === 'all' ? '' : `&status=${status}`;
+    return this.read(`/orders?page=${page}&page_size=${pageSize}${group}`);
   }
 
   order(id: string): Promise<OrderDetail> {
@@ -128,6 +137,23 @@ export class AccountClient {
 
   async addresses(): Promise<SavedAddress[]> {
     return (await this.read<SavedAddressList>('/me/addresses')).items;
+  }
+
+  createAddress(address: SavedAddressRequest): Promise<SavedAddress> {
+    return this.change('/me/addresses', { method: 'POST', body: address });
+  }
+
+  updateAddress(id: string, address: SavedAddressRequest): Promise<SavedAddress> {
+    return this.change(`/me/addresses/${encodeURIComponent(id)}`, { method: 'PUT', body: address });
+  }
+
+  deleteAddress(id: string): Promise<void> {
+    return this.change(`/me/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  /** Name, birthday or a phone number typed by hand (which then counts as not verified). */
+  async updateProfile(changes: UpdateProfileRequest): Promise<UserPublic> {
+    return (await this.change<UserEnvelope>('/me', { method: 'PATCH', body: changes })).user;
   }
 
   /** The bot and order messages use this language too. */

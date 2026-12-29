@@ -1,6 +1,8 @@
 import type { CategoryNode } from '@muniramarket/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Href } from 'expo-router';
 import {
   FlatList,
   RefreshControl,
@@ -11,19 +13,21 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/button';
+import { CartBar, useCartBarSpace } from '@/components/cart-bar';
 import { CategoryTile } from '@/components/category-tile';
-import { Icon } from '@/components/icon';
+import { DeliveryRow } from '@/components/delivery-row';
+import { Icon, type IconName } from '@/components/icon';
 import { ProductCard } from '@/components/product-card';
 import { ErrorState } from '@/components/screen-state';
 import { SearchEntry } from '@/components/search-entry';
 import { SectionHeader } from '@/components/section-header';
 import { CategoryTileSkeleton, ProductCardSkeleton, SkeletonGroup } from '@/components/skeleton';
+import { ToTopButton } from '@/components/to-top-button';
 import { useAnnounce } from '@/hooks/use-announce';
-import { useCategories, useShelf } from '@/hooks/use-catalog';
+import { useCategories, useDeals, useShelf } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
-import { categoryTint } from '@/lib/category-tint';
 import { fitColumns, tileWidth } from '@/lib/layout';
 import { RADIUS, SPACE } from '@/theme';
 
@@ -35,6 +39,8 @@ const HOME_CATEGORY_COUNT = 9;
 /** Shelves are one request each, so only the first categories get one. */
 const MAX_SHELVES = 8;
 const SHELF_SIZE = 12;
+/** The way back to the top appears after about a screenful. */
+const TO_TOP_AFTER = 900;
 
 /** Shelf card width: grows with the text, but always leaves the next card peeking in. */
 function useShelfCardWidth(): number {
@@ -44,53 +50,90 @@ function useShelfCardWidth(): number {
 
 export function HomeScreen() {
   const palette = usePalette();
-  const { t } = useFormat();
   const categories = useCategories();
   const queryClient = useQueryClient();
   const pull = usePullRefresh(() => queryClient.invalidateQueries());
+  const list = useRef<FlatList<CategoryNode>>(null);
+  const [scrolled, setScrolled] = useState(false);
+  // The tab bar floats over the list on iOS; the cart bar does everywhere.
+  const covered = useSafeAreaInsets().bottom + useCartBarSpace();
 
+  // Shelves mount as they come near the screen, so opening the app does not fire a request and a
+  // row of photos for every category at once.
   return (
-    // Shelves mount as they come near the screen, so opening the app does not fire a request and
-    // a row of photos for every category at once.
-    <FlatList
-      data={categories.data?.slice(0, MAX_SHELVES) ?? []}
-      keyExtractor={(category) => category.id}
-      renderItem={({ item }) => <Shelf category={item} />}
-      initialNumToRender={2}
-      maxToRenderPerBatch={2}
-      windowSize={3}
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: palette.background }}
-      contentContainerStyle={styles.content}
-      ListHeaderComponent={
-        <View style={styles.header}>
-          <SearchEntry />
-          <View style={[styles.delivery, { backgroundColor: palette.brandSoft }]}>
-            <Icon name="truck" size={18} color={palette.brandText} />
-            <Text style={[styles.deliveryText, { color: palette.brandText }]}>
-              {t.home.delivery}
-            </Text>
+    <>
+      <FlatList
+        ref={list}
+        onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > TO_TOP_AFTER)}
+        scrollEventThrottle={100}
+        data={categories.data?.slice(0, MAX_SHELVES) ?? []}
+        keyExtractor={(category) => category.id}
+        renderItem={({ item }) => <Shelf category={item} />}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: palette.background }}
+        contentContainerStyle={[styles.content, { paddingBottom: SPACE.xxl + covered }]}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <SearchEntry />
+            <View style={styles.address}>
+              <DeliveryRow />
+            </View>
+            {categories.data !== undefined ? (
+              <>
+                <CategoryGrid categories={categories.data} />
+                <ShelvesNotice />
+                <DealsShelf />
+              </>
+            ) : categories.isError ? (
+              <ErrorState onRetry={() => void categories.refetch()} />
+            ) : (
+              <HomeSkeleton />
+            )}
           </View>
-          {categories.data !== undefined ? (
-            <>
-              <CategoryGrid categories={categories.data} />
-              <ShelvesNotice />
-            </>
-          ) : categories.isError ? (
-            <ErrorState onRetry={() => void categories.refetch()} />
-          ) : (
-            <HomeSkeleton />
-          )}
-        </View>
-      }
-      refreshControl={
-        <RefreshControl
-          refreshing={pull.refreshing}
-          onRefresh={pull.onRefresh}
-          tintColor={palette.brandText}
+        }
+        ListFooterComponent={categories.data !== undefined ? <OrderingInfo /> : undefined}
+        refreshControl={
+          <RefreshControl
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
+            tintColor={palette.brandText}
+          />
+        }
+      />
+      {scrolled && (
+        <ToTopButton
+          bottom={covered + SPACE.lg}
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
         />
-      }
-    />
+      )}
+      <CartBar />
+    </>
+  );
+}
+
+/** How paying and delivery work, in two lines, for whoever has scrolled past the shelves. */
+function OrderingInfo() {
+  const palette = usePalette();
+  const { t } = useFormat();
+  const facts: { icon: IconName; title: string; text: string }[] = [
+    { icon: 'cash', title: t.home.info.paymentTitle, text: t.home.info.paymentText },
+    { icon: 'truck', title: t.home.info.courierTitle, text: t.home.info.courierText },
+  ];
+  return (
+    <View style={[styles.info, { backgroundColor: palette.surface }]}>
+      {facts.map((fact) => (
+        <View key={fact.icon} style={styles.fact} accessible>
+          <Icon name={fact.icon} size={24} color={palette.brandText} />
+          <View style={styles.factBody}>
+            <Text style={[styles.factTitle, { color: palette.text }]}>{fact.title}</Text>
+            <Text style={[styles.factText, { color: palette.textMuted }]}>{fact.text}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -121,13 +164,7 @@ function CategoryGrid({ categories }: { categories: CategoryNode[] }) {
       <SectionHeader title={t.home.categories} href="/catalog" />
       <View style={styles.grid}>
         {categories.slice(0, count).map((category) => (
-          <CategoryTile
-            key={category.id}
-            category={category}
-            tint={categoryTint(category.slug)}
-            width={tile}
-            height={height}
-          />
+          <CategoryTile key={category.id} category={category} width={tile} height={height} />
         ))}
       </View>
     </View>
@@ -164,10 +201,38 @@ function ShelfSkeletonRow() {
   );
 }
 
-/** Horizontal row of a category's first products; hidden when the category has none in stock. */
+/** A category's first products; hidden when the category has none in stock. */
 function Shelf({ category }: { category: CategoryNode }) {
   const { name } = useFormat();
-  const shelf = useShelf(category.slug, SHELF_SIZE);
+  return (
+    <View style={styles.shelf}>
+      <ProductShelf
+        title={name(category)}
+        href={{ pathname: '/category/[slug]', params: { slug: category.slug } }}
+        shelf={useShelf(category.slug, SHELF_SIZE)}
+      />
+    </View>
+  );
+}
+
+/** Discounted products; no trace of it while there are none. */
+function DealsShelf() {
+  const { t } = useFormat();
+  const shelf = useDeals(SHELF_SIZE);
+  if (shelf.data === undefined) return null;
+  return <ProductShelf title={t.home.deals.title} href="/deals" shelf={shelf} />;
+}
+
+/** A titled row of products that scrolls sideways. */
+function ProductShelf({
+  title,
+  href,
+  shelf,
+}: {
+  title: string;
+  href: Href;
+  shelf: Pick<ReturnType<typeof useShelf>, 'data' | 'isError'>;
+}) {
   const cardWidth = useShelfCardWidth();
   const products = shelf.data?.items;
 
@@ -175,11 +240,8 @@ function Shelf({ category }: { category: CategoryNode }) {
   if (products === undefined ? shelf.isError : products.length === 0) return null;
 
   return (
-    <View style={[styles.section, styles.shelf]}>
-      <SectionHeader
-        title={name(category)}
-        href={{ pathname: '/category/[slug]', params: { slug: category.slug } }}
-      />
+    <View style={styles.section}>
+      <SectionHeader title={title} href={href} />
       {products !== undefined ? (
         <FlatList
           horizontal
@@ -241,7 +303,6 @@ function ShelvesNotice() {
 const styles = StyleSheet.create({
   content: {
     paddingTop: SPACE.sm,
-    paddingBottom: SPACE.xxl,
   },
   header: {
     gap: SPACE.xl,
@@ -250,20 +311,32 @@ const styles = StyleSheet.create({
   shelf: {
     paddingTop: SPACE.xl,
   },
-  delivery: {
-    marginHorizontal: PADDING,
+  address: {
     marginTop: -SPACE.md,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
   },
-  deliveryText: {
-    fontSize: 14,
+  info: {
+    marginTop: SPACE.xxl,
+    marginHorizontal: PADDING,
+    padding: SPACE.lg,
+    borderRadius: RADIUS.lg,
+    borderCurve: 'continuous',
+    gap: SPACE.lg,
+  },
+  fact: {
+    flexDirection: 'row',
+    gap: SPACE.md,
+  },
+  factBody: {
+    flex: 1,
+    gap: 2,
+  },
+  factTitle: {
+    fontSize: 15,
     fontWeight: '600',
-    flexShrink: 1,
+  },
+  factText: {
+    fontSize: 14,
+    lineHeight: 19,
   },
   section: {
     gap: SPACE.md,

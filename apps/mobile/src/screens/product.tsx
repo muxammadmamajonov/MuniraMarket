@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { CartPill } from '@/components/cart-bar';
 import { Icon } from '@/components/icon';
 import { PhotoTile } from '@/components/photo-tile';
 import { QuickWeights } from '@/components/quick-weights';
@@ -28,7 +29,7 @@ import { ProductPageSkeleton } from '@/components/skeleton';
 import { useProduct } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
-import { lineTotal, toCartProduct } from '@/lib/cart';
+import { cartItemCount, lineTotal, toCartProduct } from '@/lib/cart';
 import { previousPrice, stockState } from '@/lib/catalog';
 import { localizedDescription } from '@/lib/localize';
 import { useCart } from '@/state/cart';
@@ -218,6 +219,9 @@ function ProductView({ product }: { product: ProductDetail }) {
             disabled={!product.in_stock}
             onPress={add}
           />
+        )}
+        {cartItemCount(cart) > 0 && (
+          <CartPill title={t.cart.open} onPress={() => router.navigate('/cart')} />
         )}
       </View>
     </View>

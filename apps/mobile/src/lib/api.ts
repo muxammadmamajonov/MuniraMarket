@@ -7,6 +7,7 @@ import {
   type ProductDetail,
   type ProductPage,
 } from '@muniramarket/contracts';
+import { reportConnection } from './connection';
 import { productQueryString, type ProductQuery } from './catalog';
 
 /**
@@ -93,11 +94,14 @@ export async function request<T>(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
     });
+    reportConnection(true);
     if (!response.ok) throw await responseError(response);
     const data = (response.status === 204 ? undefined : await response.json()) as T;
     return { data, headers: response.headers };
   } catch (cause) {
     if (cause instanceof ApiError) throw cause;
+    // Neither a cancelled request nor a slow answer means that there is no connection.
+    if (!controller.signal.aborted) reportConnection(false);
     const message = cause instanceof Error ? cause.message : 'Network error';
     throw new ApiError(message, 0, timedOut ? TIMEOUT_CODE : null);
   } finally {

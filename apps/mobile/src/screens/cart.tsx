@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { Button } from '@/components/button';
+import { BottomCartPill, useCartBarSpace } from '@/components/cart-bar';
 import { Icon } from '@/components/icon';
 import { PhotoTile } from '@/components/photo-tile';
 import { QuantityStepper } from '@/components/quantity-stepper';
@@ -43,6 +43,7 @@ export function CartScreen() {
 
   const count = cartItemCount(cart);
   const total = cartTotal(cart);
+  const pillSpace = useCartBarSpace();
 
   const confirmClear = () =>
     Alert.alert(t.cart.clearConfirmTitle, undefined, [
@@ -96,7 +97,7 @@ export function CartScreen() {
         renderItem={({ item }) => <CartRow line={item} />}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: palette.background }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: SPACE.lg + pillSpace }]}
         ItemSeparatorComponent={() => (
           <View style={[styles.separator, { backgroundColor: palette.border }]} />
         )}
@@ -131,15 +132,11 @@ export function CartScreen() {
               <Text style={[styles.note, { color: palette.textMuted }]}>
                 {t.cart.estimate} {t.cart.deliveryNote}
               </Text>
-              <Button
-                title={t.cart.order}
-                onPress={() => router.push('/checkout')}
-                disabled={count === 0}
-              />
             </View>
           ) : undefined
         }
       />
+      <BottomCartPill title={t.cart.order} onPress={() => router.push('/checkout')} />
     </>
   );
 }

@@ -1,6 +1,11 @@
-import type { OrderSummary } from '@muniramarket/contracts';
+import {
+  ORDER_STATUS_GROUPS,
+  type OrderStatusGroup,
+  type OrderSummary,
+} from '@muniramarket/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,6 +18,8 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
+import { FollowRow } from '@/components/follow-row';
 import { Icon } from '@/components/icon';
 import { PhotoTile } from '@/components/photo-tile';
 import { ErrorState, LoadingState, MessageState } from '@/components/screen-state';
@@ -32,9 +39,10 @@ export function OrdersScreen() {
   const palette = usePalette();
   const { t } = useFormat();
   const { status, user, client, refresh } = useSession();
+  const [group, setGroup] = useState<OrderStatusGroup>('all');
   const query = useInfiniteQuery({
-    queryKey: ['orders', user?.id],
-    queryFn: ({ pageParam }) => client.orders(pageParam, PAGE_SIZE),
+    queryKey: ['orders', user?.id, group],
+    queryFn: ({ pageParam }) => client.orders(pageParam, PAGE_SIZE, group),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.total_pages ? last.page + 1 : undefined),
     enabled: user !== null,
@@ -54,10 +62,15 @@ export function OrdersScreen() {
       </ScrollView>
     );
   }
-  if (query.isPending) return <LoadingState />;
-  if (query.isError && query.data === undefined) {
-    return <ErrorState onRetry={() => void query.refetch()} />;
-  }
+
+  const tabs = t.orders.tabs;
+  const empty = {
+    all: { title: tabs.emptyAll, text: tabs.emptyAllHint },
+    active: { title: tabs.emptyActive, text: tabs.emptyActiveHint },
+    delivering: { title: tabs.emptyDelivering, text: tabs.emptyDeliveringHint },
+    done: { title: tabs.emptyDone, text: tabs.emptyDoneHint },
+    cancelled: { title: tabs.emptyCancelled, text: tabs.emptyCancelledHint },
+  }[group];
 
   return (
     <FlatList
@@ -74,13 +87,40 @@ export function OrdersScreen() {
           tintColor={palette.brandText}
         />
       }
+      ListHeaderComponent={
+        <View
+          style={styles.tabs}
+          accessibilityRole="tablist"
+          accessibilityLabel={t.orders.tabs.label}
+        >
+          <FollowRow
+            entries={ORDER_STATUS_GROUPS.map((value) => ({
+              key: value,
+              selected: value === group,
+              node: (
+                <Chip
+                  label={t.orders.tabs[value]}
+                  selected={value === group}
+                  onPress={() => setGroup(value)}
+                />
+              ),
+            }))}
+          />
+        </View>
+      }
       ListEmptyComponent={
-        <MessageState
-          icon="receipt"
-          title={t.orders.emptyTitle}
-          text={t.orders.emptyHint}
-          action={{ title: t.cart.goToCatalog, onPress: () => router.dismissTo('/catalog') }}
-        />
+        query.isPending ? (
+          <LoadingState />
+        ) : query.isError ? (
+          <ErrorState onRetry={() => void query.refetch()} />
+        ) : (
+          <MessageState
+            icon="receipt"
+            title={empty.title}
+            text={empty.text}
+            action={{ title: t.cart.goToCatalog, onPress: () => router.dismissTo('/catalog') }}
+          />
+        )
       }
       onEndReached={() => {
         if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError) {
@@ -145,6 +185,8 @@ function OrderCard({ order }: { order: OrderSummary }) {
 }
 
 const styles = StyleSheet.create({
+  /** The chips run off the screen, past the list's side padding. */
+  tabs: { marginHorizontal: -SPACE.lg },
   content: { padding: SPACE.lg, gap: SPACE.md, flexGrow: 1 },
   card: { padding: SPACE.lg, borderRadius: RADIUS.lg, borderCurve: 'continuous', gap: SPACE.md },
   head: {

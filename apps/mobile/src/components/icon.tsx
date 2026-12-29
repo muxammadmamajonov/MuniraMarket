@@ -7,6 +7,7 @@ const ICONS = {
   plus: { ios: 'plus', android: 'add' },
   minus: { ios: 'minus', android: 'remove' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right' },
+  chevronDown: { ios: 'chevron.down', android: 'keyboard_arrow_down' },
   arrowUp: { ios: 'arrow.up', android: 'arrow_upward' },
   basket: { ios: 'basket', android: 'shopping_basket' },
   cart: { ios: 'cart', android: 'shopping_cart' },
@@ -22,6 +23,12 @@ const ICONS = {
   telegram: { ios: 'paperplane.fill', android: 'send' },
   pin: { ios: 'mappin.and.ellipse', android: 'location_on' },
   logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
+  home: { ios: 'house', android: 'home' },
+  work: { ios: 'briefcase', android: 'work' },
+  help: { ios: 'questionmark.circle', android: 'help' },
+  sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+  cash: { ios: 'banknote', android: 'payments' },
+  tag: { ios: 'tag', android: 'sell' },
   storefront: { ios: 'storefront', android: 'storefront' },
 } as const;
 

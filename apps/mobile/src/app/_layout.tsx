@@ -5,8 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 
+import { OfflineBanner } from '@/components/offline-banner';
 import { usePalette } from '@/hooks/use-palette';
 import { shouldRetry } from '@/lib/api';
+import { AppearanceProvider } from '@/state/appearance';
 import { CartProvider } from '@/state/cart';
 import { CartSyncProvider } from '@/state/cart-sync';
 import { LocaleProvider, useLocale } from '@/state/locale';
@@ -64,6 +66,8 @@ function RootStack() {
           headerTintColor: palette.brandText,
           headerTitleStyle: { color: palette.text },
           contentStyle: { backgroundColor: palette.background },
+          // iOS asks the screen for it, and does not see the mode chosen in the profile.
+          statusBarStyle: scheme === 'dark' ? 'light' : 'dark',
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t.tabs.home }} />
@@ -71,11 +75,18 @@ function RootStack() {
         <Stack.Screen name="checkout" options={{ title: t.checkout.title }} />
         <Stack.Screen name="orders/index" options={{ title: t.orders.title }} />
         <Stack.Screen name="orders/[id]" options={{ title: '' }} />
+        <Stack.Screen name="delivery" options={{ title: t.addresses.chooserTitle }} />
+        <Stack.Screen name="addresses/index" options={{ title: t.addresses.title }} />
+        <Stack.Screen name="addresses/[id]" options={{ title: '' }} />
+        <Stack.Screen name="personal" options={{ title: t.profile.personalLink }} />
+        <Stack.Screen name="help" options={{ title: t.help.title }} />
+        <Stack.Screen name="deals" options={{ title: t.home.deals.title }} />
         <Stack.Screen name="category/[slug]" options={{ title: t.catalog.title }} />
         {/* The search field sits right under the header and does not scroll, so the header must take
             up space. The default iOS 26 glass header floats over the content instead. */}
         <Stack.Screen name="search" options={{ title: t.search.title, headerTransparent: false }} />
       </Stack>
+      <OfflineBanner />
     </ThemeProvider>
   );
 }
@@ -85,15 +96,17 @@ export default function RootLayout() {
   useAppFocus();
   return (
     <QueryClientProvider client={queryClient}>
-      <LocaleProvider>
-        <SessionProvider>
-          <CartProvider>
-            <CartSyncProvider>
-              <RootStack />
-            </CartSyncProvider>
-          </CartProvider>
-        </SessionProvider>
-      </LocaleProvider>
+      <AppearanceProvider>
+        <LocaleProvider>
+          <SessionProvider>
+            <CartProvider>
+              <CartSyncProvider>
+                <RootStack />
+              </CartSyncProvider>
+            </CartProvider>
+          </SessionProvider>
+        </LocaleProvider>
+      </AppearanceProvider>
     </QueryClientProvider>
   );
 }

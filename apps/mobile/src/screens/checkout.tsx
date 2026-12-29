@@ -9,7 +9,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,9 +19,10 @@ import {
 
 import { AddressMap } from '@/components/address-map';
 import { Button } from '@/components/button';
-import { Icon } from '@/components/icon';
+import { Choice } from '@/components/choice';
 import { Panel } from '@/components/panel';
 import { PhoneCard } from '@/components/phone-card';
+import { SaveAddressPrompt } from '@/components/save-address-prompt';
 import { ErrorState, LoadingState, MessageState } from '@/components/screen-state';
 import { SignInPrompt } from '@/components/sign-in-prompt';
 import { TextField } from '@/components/text-field';
@@ -41,7 +41,7 @@ import {
 } from '@/lib/checkout-form';
 import { maskUzPhoneInput } from '@/lib/phone';
 import { useSession } from '@/state/session';
-import { RADIUS, SPACE, TAP } from '@/theme';
+import { SPACE } from '@/theme';
 
 export function CheckoutScreen() {
   const palette = usePalette();
@@ -77,6 +77,7 @@ function CheckoutForm() {
   const checkout = useCheckout((order: OrderDetail, replayed: boolean) => {
     queries.setQueryData(['order', user?.id, order.id], order);
     void queries.invalidateQueries({ queryKey: ['orders'] });
+    void queries.invalidateQueries({ queryKey: ['delivery'] });
     router.replace({
       pathname: '/orders/[id]',
       params: { id: order.id, placed: replayed ? 'found' : 'new' },
@@ -138,6 +139,7 @@ function CheckoutForm() {
   const blocked = readyQuote !== null && !readyQuote.can_place_order;
   const phoneMissing = user?.phone_verified !== true;
   const address = values.address;
+  const saved = checkout.saved ?? [];
   const words = t.address;
 
   return (
@@ -155,7 +157,7 @@ function CheckoutForm() {
 
         <Anchor name="address" topsRef={topsRef}>
           <Panel title={c.sections.delivery}>
-            {checkout.saved.map((entry) => {
+            {saved.map((entry) => {
               const option = savedToAddress(entry);
               return (
                 <Choice
@@ -168,7 +170,7 @@ function CheckoutForm() {
               );
             })}
             {address !== null &&
-              !checkout.saved.some((entry) => sameAddress(savedToAddress(entry), address)) && (
+              !saved.some((entry) => sameAddress(savedToAddress(entry), address)) && (
                 <Choice
                   title={formatAddressLine(address, words)}
                   text={address.landmark}
@@ -180,13 +182,18 @@ function CheckoutForm() {
               title={
                 address === null
                   ? words.choosePrompt
-                  : checkout.saved.length > 0
+                  : saved.length > 0
                     ? words.newAddress
                     : words.change
               }
               icon="pin"
               variant={address === null ? 'primary' : 'secondary'}
               onPress={() => setMapOpen(true)}
+            />
+            <SaveAddressPrompt
+              address={address}
+              saved={checkout.saved}
+              onSaved={checkout.addSaved}
             />
             <ErrorText text={errorText(errors.address)} />
           </Panel>
@@ -507,57 +514,9 @@ function SummaryLine({ line }: { line: CartLine }) {
   );
 }
 
-function Choice({
-  title,
-  text,
-  selected,
-  onPress,
-}: {
-  title: string;
-  text?: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      style={({ pressed }) => [
-        styles.choice,
-        {
-          backgroundColor: palette.background,
-          borderColor: selected ? palette.brandText : palette.border,
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <View style={styles.lineText}>
-        <Text style={[styles.text, styles.bold, { color: palette.text }]}>{title}</Text>
-        {text !== undefined && text !== '' && text !== title && (
-          <Text style={[styles.note, { color: palette.textMuted }]}>{text}</Text>
-        )}
-      </View>
-      {selected && <Icon name="check" size={20} color={palette.brandText} />}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { padding: SPACE.lg, gap: SPACE.md, paddingBottom: SPACE.xxl },
   choices: { gap: SPACE.sm },
-  choice: {
-    minHeight: TAP + 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.md,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderWidth: 1,
-    borderRadius: RADIUS.sm,
-    borderCurve: 'continuous',
-  },
   text: { fontSize: 15, lineHeight: 21 },
   bold: { fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 18 },

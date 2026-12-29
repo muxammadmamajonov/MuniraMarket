@@ -3,12 +3,14 @@ import { ru } from '../i18n/ru';
 import { uz } from '../i18n/uz';
 import {
   ADDRESS_LIMITS,
+  addressKind,
   formatAddressLine,
   isCompleteAddress,
   isValidPoint,
   parseAddress,
   roundCoordinate,
   toAddressRequest,
+  toSavedAddressRequest,
   validateAddress,
   type Address,
 } from './address';
@@ -227,5 +229,26 @@ describe('parseAddress', () => {
   it('caps absurdly long stored text instead of trusting it', () => {
     const parsed = parseAddress({ lat: 41.3, lon: 69.2, street: 'x'.repeat(10_000), house: '1' });
     expect(parsed?.street.length).toBe(ADDRESS_LIMITS.street.max * 2);
+  });
+});
+
+describe('saved addresses', () => {
+  it('leaves "default" out unless it was chosen', () => {
+    expect(toSavedAddressRequest(address(), { label: '  ' })).toEqual({
+      ...toAddressRequest(address()),
+      label: null,
+    });
+    expect(toSavedAddressRequest(address(), { label: ' Uy ', isDefault: false })).toMatchObject({
+      label: 'Uy',
+      is_default: false,
+    });
+  });
+
+  it('recognises home and work in any language', () => {
+    const names = [uz.addresses, ru.addresses];
+    expect(addressKind(uz.addresses.labelHome.toUpperCase(), names)).toBe('home');
+    expect(addressKind(ru.addresses.labelWork, names)).toBe('work');
+    expect(addressKind('Dacha', names)).toBe('other');
+    expect(addressKind(null, names)).toBe('other');
   });
 });

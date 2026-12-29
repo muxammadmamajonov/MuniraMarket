@@ -6,7 +6,7 @@ export interface Palette {
   background: string;
   /** Cards, grouped rows, search field. */
   surface: string;
-  /** Soft tile behind product and category photos. */
+  /** Soft tile behind product and category photos, the same for every aisle. */
   tile: string;
   /** Basket glyph on `tile` when there is no photo. */
   tileGlyph: string;
@@ -30,8 +30,8 @@ export const PALETTES: Record<'light' | 'dark', Palette> = {
   light: {
     background: '#ffffff',
     surface: '#f4f4f6',
-    tile: '#f3f1ee',
-    tileGlyph: '#aca69c',
+    tile: '#f4f4f6',
+    tileGlyph: '#a6a6b0',
     text: '#16161a',
     textMuted: '#6b6b76',
     border: '#e4e4e9',
@@ -46,7 +46,7 @@ export const PALETTES: Record<'light' | 'dark', Palette> = {
   dark: {
     background: '#0f0f11',
     surface: '#1c1c20',
-    tile: '#25252a',
+    tile: '#1c1c20',
     tileGlyph: '#6a6a74',
     text: '#f4f4f6',
     textMuted: '#a3a3ad',

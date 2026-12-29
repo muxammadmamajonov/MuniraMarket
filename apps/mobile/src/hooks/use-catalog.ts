@@ -1,4 +1,4 @@
-import type { ProductSummary } from '@muniramarket/contracts';
+import type { ProductSort, ProductSummary } from '@muniramarket/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { fetchCategories, fetchProduct, fetchProducts } from '@/lib/api';
@@ -27,16 +27,36 @@ export function useShelf(categorySlug: string, size = 12) {
   });
 }
 
+/** The first discounted products for the home screen (in stock only). */
+export function useDeals(size = 12) {
+  return useQuery({
+    // Under the shelves' key, so that a failure is part of the home screen's one notice.
+    queryKey: ['shelf', 'on-sale', size],
+    queryFn: ({ signal }) =>
+      fetchProducts(API_ORIGIN, { onSale: true, inStock: true, pageSize: size, page: 1 }, signal),
+    staleTime: 60_000,
+  });
+}
+
 export interface ProductListFilter {
   category?: string | undefined;
   q?: string | undefined;
   inStock?: boolean | undefined;
+  onSale?: boolean | undefined;
+  sort?: ProductSort | undefined;
 }
 
 /** Paged product listing for the category and search screens (infinite scroll). */
 export function useProductList(filter: ProductListFilter, enabled = true) {
   const query = useInfiniteQuery({
-    queryKey: ['products', filter.category ?? null, filter.q ?? null, filter.inStock === true],
+    queryKey: [
+      'products',
+      filter.category ?? null,
+      filter.q ?? null,
+      filter.inStock === true,
+      filter.onSale === true,
+      filter.sort ?? null,
+    ],
     queryFn: ({ pageParam, signal }) =>
       fetchProducts(API_ORIGIN, { ...filter, page: pageParam, pageSize: PAGE_SIZE }, signal),
     initialPageParam: 1,

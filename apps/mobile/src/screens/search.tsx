@@ -2,13 +2,18 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CartBar } from '@/components/cart-bar';
+import { CategoryRail } from '@/components/category-rail';
+import { FollowRow } from '@/components/follow-row';
 import { Icon } from '@/components/icon';
+import { ListTools, useListTools } from '@/components/list-tools';
 import { ProductGrid, ProductGridSkeleton } from '@/components/product-grid';
 import { ErrorState, MessageState } from '@/components/screen-state';
 import { useAnnounce } from '@/hooks/use-announce';
-import { useProductList } from '@/hooks/use-catalog';
+import { useCategories, useProductList } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
+import { SEARCH_SORTS } from '@/lib/catalog';
 import { RADIUS, SPACE, TAP } from '@/theme';
 
 const MIN_QUERY_LENGTH = 2;
@@ -29,12 +34,22 @@ export function SearchScreen() {
   }, [text]);
 
   const ready = query.length >= MIN_QUERY_LENGTH;
-  const list = useProductList({ q: query }, ready);
+  const tools = useListTools('relevance');
+  const list = useProductList({ q: query, ...tools.query }, ready);
+  const categories = useCategories().data;
   const count =
     ready && list.total !== null && list.total > 0
       ? message(t.catalog.count, { count: list.total })
       : null;
   useAnnounce(count);
+
+  /** Without a result, or before a search, the aisles are the other way to a product. */
+  const aisles = categories !== undefined && (
+    <CategoryRail
+      categories={categories}
+      onSelect={({ slug }) => router.push({ pathname: '/category/[slug]', params: { slug } })}
+    />
+  );
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -83,8 +98,11 @@ export function SearchScreen() {
           onRetryMore={() => void list.fetchNextPage()}
           onEndReached={list.loadMore}
           header={
-            count === null ? undefined : (
-              <Text style={[styles.count, { color: palette.textMuted }]}>{count}</Text>
+            count === null && !tools.inStock ? undefined : (
+              <View style={styles.header}>
+                <FollowRow entries={[]} lead={<ListTools tools={tools} sorts={SEARCH_SORTS} />} />
+                <Text style={[styles.count, { color: palette.textMuted }]}>{count ?? ' '}</Text>
+              </View>
             )
           }
           empty={
@@ -95,16 +113,26 @@ export function SearchScreen() {
               <View>
                 {list.isError ? (
                   <ErrorState onRetry={() => void list.refetch()} />
-                ) : (
+                ) : tools.inStock ? (
                   <MessageState
                     icon="search"
-                    title={message(t.search.empty, { query })}
-                    action={{
-                      title: t.cart.goToCatalog,
-                      onPress: () => router.navigate('/catalog'),
-                    }}
+                    title={t.feedback.noneInStock}
+                    action={{ title: t.feedback.showAll, onPress: () => tools.setInStock(false) }}
                     announce
                   />
+                ) : (
+                  <>
+                    <MessageState
+                      icon="search"
+                      title={message(t.search.empty, { query })}
+                      action={{
+                        title: t.cart.goToCatalog,
+                        onPress: () => router.navigate('/catalog'),
+                      }}
+                      announce
+                    />
+                    <View style={styles.bleed}>{aisles}</View>
+                  </>
                 )}
               </View>
             )
@@ -112,9 +140,11 @@ export function SearchScreen() {
         />
       ) : (
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+          {aisles}
           <MessageState icon="search" title={t.search.hint} />
         </ScrollView>
       )}
+      <CartBar />
     </View>
   );
 }
@@ -136,7 +166,16 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
     paddingHorizontal: SPACE.md,
   },
+  header: {
+    marginHorizontal: -SPACE.lg,
+    gap: SPACE.md,
+  },
+  /** The grid's own side padding is not for rows that run off the screen. */
+  bleed: {
+    marginHorizontal: -SPACE.lg,
+  },
   count: {
+    paddingHorizontal: SPACE.lg,
     fontSize: 13,
   },
   field: {

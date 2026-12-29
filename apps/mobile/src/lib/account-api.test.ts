@@ -90,3 +90,37 @@ describe('AccountClient', () => {
     await expect(client.signOut()).resolves.toBeUndefined();
   });
 });
+
+describe('account data', () => {
+  it('asks for one group of orders, and for all without a filter', async () => {
+    const calls = server([200, { items: [] }], [200, { items: [] }]);
+    const client = new AccountClient(ORIGIN);
+    await client.orders(1, 20);
+    await client.orders(2, 20, 'done');
+    expect(calls.map((call) => call.path)).toEqual([
+      '/orders?page=1&page_size=20',
+      '/orders?page=2&page_size=20&status=done',
+    ]);
+  });
+
+  it('changes and deletes with the session token', async () => {
+    const calls = server(
+      session('t1'),
+      [200, { user: { id: 'u1', first_name: 'Vali' } }],
+      [201, { id: 'a1' }],
+      [204, null],
+    );
+    const client = new AccountClient(ORIGIN);
+    await expect(client.updateProfile({ first_name: 'Vali' })).resolves.toMatchObject({
+      first_name: 'Vali',
+    });
+    await client.createAddress({ lat: 41, lon: 69, street: 's', house: '1' } as never);
+    await expect(client.deleteAddress('a/1')).resolves.toBeUndefined();
+    const changes = calls.filter((call) => call.method !== 'GET');
+    expect(changes.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'PATCH /me',
+      'POST /me/addresses',
+      'DELETE /me/addresses/a%2F1',
+    ]);
+  });
+});

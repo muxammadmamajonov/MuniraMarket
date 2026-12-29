@@ -132,6 +132,11 @@ class SessionStore {
     this.set({ status: 'anonymous', user: null });
   }
 
+  /** The account as the server just returned it after a change. */
+  applyUser(user: UserPublic): void {
+    if (this.session.user?.id === user.id) this.set({ status: 'authenticated', user });
+  }
+
   private set(session: Session): void {
     this.session = session;
     for (const listener of this.listeners) listener(session);
@@ -148,6 +153,7 @@ interface SessionContextValue {
   signIn: () => Promise<SignInFailure | null>;
   signOut: () => Promise<void>;
   refresh: () => Promise<UserPublic | null>;
+  applyUser: (user: UserPublic) => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -185,6 +191,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         signIn: () => store.signIn(websiteLocale(locale)),
         signOut: () => store.signOut(),
         refresh: () => store.refresh(),
+        applyUser: (user) => store.applyUser(user),
       }}
     >
       {children}

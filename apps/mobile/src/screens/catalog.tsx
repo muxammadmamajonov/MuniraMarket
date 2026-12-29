@@ -2,7 +2,6 @@ import type { CategoryNode } from '@muniramarket/contracts';
 import { useCallback, useRef, useState } from 'react';
 import {
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -13,8 +12,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CartBar, useCartBarSpace } from '@/components/cart-bar';
+import { ToTopButton } from '@/components/to-top-button';
 import { CatalogSection, CatalogSkeletonSections } from '@/components/catalog-section';
-import { Icon } from '@/components/icon';
 import { ErrorState } from '@/components/screen-state';
 import { SearchEntry } from '@/components/search-entry';
 import { SkeletonGroup } from '@/components/skeleton';
@@ -22,7 +22,7 @@ import { useCategories } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
-import { SPACE, TAP } from '@/theme';
+import { SPACE } from '@/theme';
 
 /** The "back to top" button shows once the list is this many screens down. */
 const SHOW_TOP_AFTER_SCREENS = 1.5;
@@ -38,6 +38,8 @@ export function CatalogScreen() {
   const pull = usePullRefresh(categories.refetch);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // The tab bar floats over the list on iOS; the cart bar does everywhere.
+  const covered = insets.bottom + useCartBarSpace();
   const list = useRef<FlatList<CategoryNode>>(null);
   const [scrolled, setScrolled] = useState(false);
   const onScroll = useCallback(
@@ -64,7 +66,7 @@ export function CatalogScreen() {
         onScroll={onScroll}
         scrollEventThrottle={100}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: covered }]}
         // `data` first: a failed background refetch must not replace tiles that are on screen.
         ListEmptyComponent={
           categories.isError ? (
@@ -84,19 +86,12 @@ export function CatalogScreen() {
         }
       />
       {scrolled ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.catalog.toTop}
+        <ToTopButton
+          bottom={covered + SPACE.lg}
           onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
-          style={({ pressed }) => [
-            styles.top,
-            { backgroundColor: palette.background, borderColor: palette.border },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Icon name="arrowUp" size={20} color={palette.text} />
-        </Pressable>
+        />
       ) : null}
+      <CartBar />
     </View>
   );
 }
@@ -119,22 +114,5 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingTop: SPACE.sm,
-    // Clear of the tab bar, which floats over the list on iOS.
-    paddingBottom: 96,
-  },
-  top: {
-    position: 'absolute',
-    right: SPACE.lg,
-    bottom: 104,
-    width: TAP,
-    height: TAP,
-    borderRadius: TAP / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.16)',
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

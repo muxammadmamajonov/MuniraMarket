@@ -1,4 +1,5 @@
 import {
+  PRODUCT_SORTS,
   isWeighed,
   saleStep,
   type CategoryNode,
@@ -9,11 +10,19 @@ import {
 /** Products per page in listings. The API allows at most 48. */
 export const PAGE_SIZE = 24;
 
+/** Orders of a listing; "best match" exists only for a search. */
+export const LIST_SORTS: readonly ProductSort[] = PRODUCT_SORTS.filter(
+  (sort) => sort !== 'relevance',
+);
+export const SEARCH_SORTS: readonly ProductSort[] = ['relevance', ...LIST_SORTS];
+
 export interface ProductQuery {
   category?: string | undefined;
   q?: string | undefined;
   /** Only products that can be added to the cart now. */
   inStock?: boolean | undefined;
+  /** Only products with a price below their previous one. */
+  onSale?: boolean | undefined;
   sort?: ProductSort | undefined;
   page?: number | undefined;
   pageSize?: number | undefined;
@@ -25,6 +34,7 @@ export function productQueryString(query: ProductQuery): string {
   if (query.category) params.set('category', query.category);
   if (query.q) params.set('q', query.q);
   if (query.inStock === true) params.set('in_stock', 'true');
+  if (query.onSale === true) params.set('on_sale', 'true');
   if (query.sort) params.set('sort', query.sort);
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.pageSize !== undefined) params.set('page_size', String(query.pageSize));
@@ -52,7 +62,7 @@ export type StockState =
   | { kind: 'in' };
 
 /** At or below this many units (steps, for goods sold by weight) a tracked product is flagged "only N left" (same as the web). */
-const LOW_STOCK_THRESHOLD = 5;
+const LOW_STOCK_THRESHOLD = 3;
 
 export function stockState(
   product: Pick<ProductSummary, 'in_stock' | 'stock_quantity' | 'weight_step_g'>,

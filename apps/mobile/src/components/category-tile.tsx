@@ -2,35 +2,31 @@ import type { CategoryNode } from '@muniramarket/contracts';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
-import { TINTS, type Tint } from '@/lib/category-tint';
 import { imageSource } from '@/lib/images';
 import { smallPhotoUrl } from '@/lib/origin';
 import { RADIUS } from '@/theme';
 import { Icon } from './icon';
 
 /**
- * A category as a tile in its aisle's colour: the name at the top left, the picture whole in the
+ * A category as a tile, on the same ground for every aisle: the name at the top left, the picture whole in the
  * bottom right corner, under the name or, in a wide tile, beside it.
  */
 export function CategoryTile({
   category,
-  tint,
   width,
   height,
   wide = false,
 }: {
   category: CategoryNode;
-  tint: Tint;
   width: number;
   height: number;
   wide?: boolean;
 }) {
   const palette = usePalette();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { name } = useFormat();
   const title = name(category);
   const router = useRouter();
@@ -48,7 +44,7 @@ export function CategoryTile({
         {
           width,
           height,
-          backgroundColor: TINTS[tint][scheme],
+          backgroundColor: palette.surface,
           transform: [{ scale: pressed ? 0.97 : 1 }],
         },
       ]}

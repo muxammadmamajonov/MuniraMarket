@@ -1,16 +1,20 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { usePalette } from '@/hooks/use-palette';
 import { RADIUS } from '@/theme';
 
-/** Filter chip (subcategory, "in stock only"). */
+/** Filter chip (subcategory, order, "in stock only"). */
 export function Chip({
   label,
+  accessibilityLabel,
+  icon,
   selected,
   onPress,
 }: {
   label: string;
+  accessibilityLabel?: string;
+  icon?: IconName;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -19,6 +23,7 @@ export function Chip({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.chip,
@@ -28,6 +33,7 @@ export function Chip({
         },
       ]}
     >
+      {icon !== undefined && !selected && <Icon name={icon} size={16} color={palette.text} />}
       {selected && <Icon name="check" size={14} color={palette.onBrand} />}
       <Text
         style={[styles.label, { color: selected ? palette.onBrand : palette.text }]}

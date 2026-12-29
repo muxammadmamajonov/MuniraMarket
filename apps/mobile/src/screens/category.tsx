@@ -1,8 +1,12 @@
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { CartBar } from '@/components/cart-bar';
+import { CategoryRail } from '@/components/category-rail';
 import { Chip } from '@/components/chip';
+import { FollowRow } from '@/components/follow-row';
+import { ListTools, useListTools } from '@/components/list-tools';
 import { ProductGrid, ProductGridSkeleton } from '@/components/product-grid';
 import { ErrorState, MessageState } from '@/components/screen-state';
 import { useAnnounce } from '@/hooks/use-announce';
@@ -10,58 +14,68 @@ import { useCategories, useProductList } from '@/hooks/use-catalog';
 import { useFormat } from '@/hooks/use-format';
 import { usePalette } from '@/hooks/use-palette';
 import { usePullRefresh } from '@/hooks/use-pull-refresh';
-import { findCategoryPath } from '@/lib/catalog';
+import { LIST_SORTS, findCategoryPath } from '@/lib/catalog';
 import { SPACE } from '@/theme';
 
-/** Products of a category (subcategories included by the API), with subcategory chips. */
+/**
+ * Products of an aisle or of one of its shelves (the API includes what is below). The other aisles
+ * and the shelves beside it stay within reach at the top.
+ */
 export function CategoryScreen({ slug }: { slug: string }) {
   const palette = usePalette();
   const { t, name, message } = useFormat();
   const categories = useCategories();
   const [activeSlug, setActiveSlug] = useState(slug);
-  const [inStock, setInStock] = useState(false);
-  const list = useProductList({ category: activeSlug, inStock });
+  const tools = useListTools();
+  const list = useProductList({ category: activeSlug, ...tools.query });
   const pull = usePullRefresh(list.refetch);
 
-  const path = categories.data ? findCategoryPath(categories.data, slug) : null;
+  const path = categories.data ? findCategoryPath(categories.data, activeSlug) : null;
+  const aisle = path?.[0];
   const node = path?.at(-1);
   const title = node ? name(node) : t.catalog.title;
-  const children = node?.children ?? [];
+  const shelves = aisle?.children ?? [];
   const count = list.total === null ? null : message(t.catalog.count, { count: list.total });
   useAnnounce(count);
 
   const header = (
     <View style={styles.header}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-        style={styles.chipScroller}
-      >
-        <Chip
-          label={t.catalog.inStockOnly}
-          selected={inStock}
-          onPress={() => setInStock(!inStock)}
+      {categories.data !== undefined && (
+        <CategoryRail
+          categories={categories.data}
+          active={aisle?.slug}
+          onSelect={(category) => setActiveSlug(category.slug)}
         />
-        {children.length > 0 && (
-          <>
-            <View style={[styles.divider, { backgroundColor: palette.border }]} />
-            <Chip
-              label={t.catalog.allInCategory}
-              selected={activeSlug === slug}
-              onPress={() => setActiveSlug(slug)}
-            />
-            {children.map((child) => (
-              <Chip
-                key={child.id}
-                label={name(child)}
-                selected={activeSlug === child.slug}
-                onPress={() => setActiveSlug(child.slug)}
-              />
-            ))}
-          </>
-        )}
-      </ScrollView>
+      )}
+      {aisle !== undefined && shelves.length > 0 && (
+        <FollowRow
+          entries={[
+            {
+              key: `${aisle.id}-all`,
+              selected: activeSlug === aisle.slug,
+              node: (
+                <Chip
+                  label={t.catalog.allInCategory}
+                  selected={activeSlug === aisle.slug}
+                  onPress={() => setActiveSlug(aisle.slug)}
+                />
+              ),
+            },
+            ...shelves.map((shelf) => ({
+              key: shelf.id,
+              selected: activeSlug === shelf.slug,
+              node: (
+                <Chip
+                  label={name(shelf)}
+                  selected={activeSlug === shelf.slug}
+                  onPress={() => setActiveSlug(shelf.slug)}
+                />
+              ),
+            })),
+          ]}
+        />
+      )}
+      <FollowRow entries={[]} lead={<ListTools tools={tools} sorts={LIST_SORTS} />} />
       <Text style={[styles.count, { color: palette.textMuted }]}>{count ?? ' '}</Text>
     </View>
   );
@@ -83,11 +97,11 @@ export function CategoryScreen({ slug }: { slug: string }) {
             <ProductGridSkeleton />
           ) : list.isError ? (
             <ErrorState onRetry={() => void list.refetch()} />
-          ) : inStock ? (
+          ) : tools.inStock ? (
             <MessageState
               icon="basket"
               title={t.feedback.noneInStock}
-              action={{ title: t.feedback.showAll, onPress: () => setInStock(false) }}
+              action={{ title: t.feedback.showAll, onPress: () => tools.setInStock(false) }}
             />
           ) : (
             <MessageState
@@ -98,6 +112,7 @@ export function CategoryScreen({ slug }: { slug: string }) {
           )
         }
       />
+      <CartBar />
     </>
   );
 }
@@ -106,19 +121,7 @@ const styles = StyleSheet.create({
   header: {
     marginHorizontal: -SPACE.lg,
     marginBottom: SPACE.sm,
-    gap: SPACE.sm,
-  },
-  chipScroller: {
-    flexGrow: 0,
-  },
-  chips: {
-    paddingHorizontal: SPACE.lg,
-    gap: SPACE.sm,
-    alignItems: 'center',
-  },
-  divider: {
-    width: StyleSheet.hairlineWidth * 2,
-    height: 24,
+    gap: SPACE.md,
   },
   count: {
     paddingHorizontal: SPACE.lg,
