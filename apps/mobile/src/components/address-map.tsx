@@ -86,6 +86,9 @@ export function AddressMap({
           renderLoading={() => (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background }]}>
               <LoadingState />
+              <View style={styles.close}>
+                <Button title={t.cart.cancel} variant="secondary" onPress={onClose} />
+              </View>
             </View>
           )}
           renderError={() => failed}
