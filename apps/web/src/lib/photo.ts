@@ -32,6 +32,8 @@ export const PHOTO_SIZES = {
   detail: '(min-width: 1024px) 512px, (min-width: 768px) 50vw, 100vw',
   /** Cart line thumbnail. */
   thumb: '72px',
+  /** Catalog mosaic: at most two thirds of the row. */
+  scene: '200px',
   /** Category rail and tiles. */
   category: '148px',
 } as const;

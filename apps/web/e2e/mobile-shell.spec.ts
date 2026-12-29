@@ -412,6 +412,8 @@ async function telegramFullscreen(
   await page.route('**/api/v1/auth/**', (route) =>
     route.fulfill({ status: 401, json: { error: { code: 'not_authenticated', message: '' } } }),
   );
+  // What makes the page look for Telegram at all (`lib/telegram/loader.ts`).
+  await page.addInitScript(() => Object.assign(window, { TelegramWebviewProxy: {} }));
   await page.route('https://telegram.org/js/telegram-web-app.js', (route) =>
     route.fulfill({
       contentType: 'application/javascript',

@@ -582,7 +582,15 @@ class SqlAlchemyAdminCatalogRepository:
         if status_condition is not None:
             conditions.append(status_condition)
         if category_id is not None:
-            conditions.append(Product.category_id == category_id)
+            # The category with everything nested in it, as the storefront lists it. UNION, not
+            # UNION ALL: it ends even if the tree held a cycle.
+            subtree = (
+                select(Category.id).where(Category.id == category_id).cte("subtree", recursive=True)
+            )
+            subtree = subtree.union(
+                select(Category.id).join(subtree, Category.parent_id == subtree.c.id)
+            )
+            conditions.append(Product.category_id.in_(select(subtree.c.id)))
         listed = select(Product).where(*conditions)
         if query:
             found = product_search(

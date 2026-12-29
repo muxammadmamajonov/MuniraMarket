@@ -1,6 +1,7 @@
 import type { Locale } from '@muniramarket/contracts';
 import { cx } from '@muniramarket/ui';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import type { Dictionary } from '@/i18n';
 import { AccountMenu } from './account-menu';
 import { BackParent } from './back-parent';
@@ -36,6 +37,8 @@ export interface SiteHeaderProps {
    * here is then a plain caption of the phone header, and there is no visible copy below it.
    */
   headingInPage?: boolean;
+  /** Phones only: a row that stays under the title while the page scrolls (the catalog's search). */
+  below?: ReactNode;
   /** Same meaning as `PageContainer`'s: lines the visible title up with the page under it. */
   wide?: boolean;
   /** The page's content is one narrow column (`max-w-xl`: the profile pages). */
@@ -78,6 +81,7 @@ export function SiteHeader({
   query,
   ownTitle = false,
   headingInPage = false,
+  below,
   wide = false,
   narrow = false,
 }: SiteHeaderProps) {
@@ -150,6 +154,11 @@ export function SiteHeader({
             <AccountMenu />
           </div>
         </PageContainer>
+        {below === undefined ? null : (
+          <PageContainer wide className="pb-2.5 md:hidden">
+            {below}
+          </PageContainer>
+        )}
       </header>
       {parentHref === undefined ? null : <BackParent href={parentHref} />}
       {/* Below the header: the header pads itself by the top safe-area inset, so a banner above

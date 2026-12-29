@@ -179,6 +179,8 @@ async function isCsrfFailure(response: Response): Promise<boolean> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const telegram = useTelegram();
   const initData = telegram.kind === 'telegram' ? telegram.initData : '';
+  // Telegram's script is still loading: stay in `loading` rather than call them signed out.
+  const undecided = telegram.kind === 'browser' && telegram.pending === true;
 
   const [state, setState] = useState<SessionState>(LOADING);
   const [attempt, setAttempt] = useState(0);
@@ -207,6 +209,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Establish the session on mount, and again when Telegram's init data becomes available (the
   // first render is always the "browser" snapshot) or the user retries.
   useEffect(() => {
+    if (undecided) return undefined;
     let cancelled = false;
     // Start on the next tick: right after hydration the Telegram snapshot flips from "browser" to
     // the real value and re-runs this effect, which would otherwise send a wasted first request.
@@ -219,7 +222,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [initData, attempt, apply]);
+  }, [initData, undecided, attempt, apply]);
 
   const apiFetch = useCallback(
     async (path: string, init: RequestInit = {}): Promise<Response> => {

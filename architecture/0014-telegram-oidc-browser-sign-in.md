@@ -39,6 +39,21 @@ admin is not a separate identity: it is the same Telegram user, and Core API dec
      the `id` claim (`sub` is a different opaque value). It then signs in exactly like `initData`
      (upsert, anti-fixation, blocked users refused) and answers `303` to `return_to`; every
      failure answers `303` to `/<locale>/auth/telegram?status=failed|cancelled|blocked|unavailable`.
+- **Mobile app** (added 2026-12): the same flow, bot and registered redirect URI, without
+  Telegram's native SDKs. The app starts with `return_to = /<locale>/auth/app` and keeps the binding
+  cookie in its own cookie jar; Telegram returns to the callback in the system browser, which has no
+  such cookie. For that `return_to` only, the callback therefore does not consume the state: it
+  answers `303` to `/<locale>/auth/app?state=…&code=…` (or `status=cancelled`), a storefront page
+  that opens `muniramarket://auth/telegram` with the same values. The app checks that `state` is the
+  one it started and calls `POST /auth/telegram/oidc/complete`, which consumes the state, requires
+  the binding cookie and then runs every check of step 3. An address leaked from the browser is a
+  code without its cookie, and a link sent to a victim fails the app's state check. **Accepted
+  risk**: a URL scheme is not proof of who receives it. A malicious app installed on the same phone
+  can start its own sign-in, register `muniramarket://` and finish it if the customer approves the
+  Telegram prompt. Such a session is a `storefront` one, never an admin one. Before the app is
+  published in the stores, the last hop must move to links the system verifies (Universal Links,
+  Android App Links); they need the paid Apple team and the Android release key, which do not exist
+  yet.
 - **Client secret**: only a gateway Worker secret (`TELEGRAM_OIDC_CLIENT_SECRET`), passed to the
   container; it is used only in the server-to-server token request and never reaches a browser,
   a log or the repository. The issuer can only be overridden in development/test (E2E fake).

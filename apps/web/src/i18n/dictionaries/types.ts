@@ -455,6 +455,13 @@ export interface Dictionary {
     /** Message per `?status=` of the sign-in failure page (unknown values use `failed`). */
     callbackStatus: Record<TelegramOidcFailureStatus, string>;
     callbackBack: string;
+    /** The page that sends a sign-in started in the mobile app back to the app. */
+    appReturn: {
+      title: string;
+      hint: string;
+      startInApp: string;
+      action: string;
+    };
   };
   units: Record<ProductUnit, string>;
   errors: {

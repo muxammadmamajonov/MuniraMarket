@@ -23,7 +23,7 @@ import {
   wholeStock,
 } from '../domain/yesposCatalog.ts';
 import { categoryFor } from '../domain/yesposCategories.ts';
-import { kindPhotoFor } from '../domain/yesposImages.ts';
+import { shelfFor } from '../domain/yesposSubcategories.ts';
 import type {
   UnreadableRecords,
   YesposPagination,
@@ -294,6 +294,9 @@ function auditOf(row: UpdatedRow): AuditEntryInput[] {
   ];
 }
 
+/** Photographs of each aisle's own products, uploaded to the image host (not in this repository). */
+const categoryPhoto = (slug: string) => `https://img.muniramarket.uz/categories/${slug}-m1.webp`;
+
 /** Adds the sync's own categories that do not exist yet. */
 async function createCategories(client: pg.PoolClient): Promise<void> {
   const { rows } = await client.query<{ id: string; slug: string }>(
@@ -306,7 +309,7 @@ async function createCategories(client: pg.PoolClient): Promise<void> {
       SYNC_CATEGORIES.map((category) => category.name_uz),
       SYNC_CATEGORIES.map((category) => category.name_ru),
       SYNC_CATEGORIES.map((category) => category.name_en),
-      SYNC_CATEGORIES.map((category) => `/categories/${category.slug}.webp`),
+      SYNC_CATEGORIES.map((category) => categoryPhoto(category.slug)),
       SYNC_CATEGORIES.map((category) => category.sort_order),
     ],
   );
@@ -364,18 +367,21 @@ async function insertProducts(
   for (let start = 0; start < items.length; start += INSERT_BATCH) {
     const batch = items.slice(start, start + INSERT_BATCH);
     const sales = batch.map(sale);
+    const aisles = batch.map((item) => categoryFor(item.name, item.classcode));
     const { rows } = await client.query<{ yespos_id: number }>(
       `INSERT INTO products (yespos_id, sku, slug, name_uz, name_ru, unit, price_uzs,
-                             stock_quantity, yespos_stock, image_url, category_id, weight_step_g,
+                             stock_quantity, yespos_stock, category_id, weight_step_g,
                              is_active)
        SELECT n.yespos_id, n.sku, n.slug, n.name_uz, n.name_ru, n.unit::unit, n.price, n.stock,
-              n.stock, n.image_url, COALESCE(c.id, (SELECT id FROM categories WHERE slug = $11)),
+              n.stock, COALESCE(s.id, c.id, (SELECT id FROM categories WHERE slug = $10)),
               n.weight_step_g, n.is_active
          FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
-                     $7::bigint[], $8::int[], $9::text[], $10::text[], $12::int[], $13::bool[])
-              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, image_url, category,
-                   weight_step_g, is_active)
+                     $7::bigint[], $8::int[], $9::text[], $11::int[], $12::bool[],
+                     $13::text[])
+              AS n(yespos_id, sku, slug, name_uz, name_ru, unit, price, stock, category,
+                   weight_step_g, is_active, shelf)
          LEFT JOIN categories c ON c.slug = n.category
+         LEFT JOIN categories s ON s.slug = n.shelf AND s.parent_id = c.id AND s.is_active
         ORDER BY n.yespos_id
        ON CONFLICT DO NOTHING
        RETURNING yespos_id`,
@@ -388,11 +394,11 @@ async function insertProducts(
         sales.map(({ unit }) => unit),
         batch.map((item) => item.price),
         sales.map(({ stock }) => stock),
-        batch.map((item) => kindPhotoFor(item.name)),
-        batch.map((item) => categoryFor(item.name, item.classcode)),
+        aisles,
         FALLBACK_CATEGORY,
         sales.map(({ step }) => step),
         batch.map((item) => !looksRestricted(item.name)),
+        batch.map((item, index) => shelfFor(aisles[index] ?? FALLBACK_CATEGORY, item.name)),
       ],
     );
     added.push(...rows.map((row) => row.yespos_id));

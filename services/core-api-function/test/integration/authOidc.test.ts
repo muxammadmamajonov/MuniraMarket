@@ -26,6 +26,7 @@ const CLIENT_ID = 777;
 const TG_ID = 4242;
 const START = '/api/v1/auth/telegram/oidc/start';
 const CALLBACK = '/api/v1/auth/telegram/oidc/callback';
+const COMPLETE = '/api/v1/auth/telegram/oidc/complete';
 const PROBE = '/api/v1/admin/zz-security-probe/x/y';
 const OIDC_ENV = {
   TELEGRAM_OIDC_ENABLED: 'true',
@@ -259,6 +260,111 @@ describe.skipIf(!hasDatabase)('Telegram OIDC sign-in and back-office sessions', 
     }
     fake.down = null;
     expect(setCookies(await callback(await start())).has('mm_session')).toBe(true);
+  });
+
+  describe('a sign-in the mobile app started', () => {
+    async function complete(
+      started: { url: URL; binding: string },
+      options: { code?: string; binding?: string | null; origin?: string } = {},
+    ) {
+      const state = started.url.searchParams.get('state')!;
+      const code = options.code ?? 'app-code-1';
+      fake.nonceForCode.set(code, started.url.searchParams.get('nonce')!);
+      const binding = options.binding === undefined ? started.binding : options.binding;
+      return call(app, 'POST', COMPLETE, {
+        json: { state, code },
+        headers: { origin: options.origin ?? WEB_ORIGIN },
+        ...(binding === null ? {} : { cookie: `mm_oidc=${binding}` }),
+      });
+    }
+    const errorCode = async (response: Response) =>
+      ((await response.json()) as { error: { code: string } }).error.code;
+
+    it('is handed over by the callback and finished by the app', async () => {
+      const started = await start('storefront', '/ru/auth/app');
+      const state = started.url.searchParams.get('state')!;
+      // The system browser has no binding cookie, and may load the page twice.
+      for (let visit = 0; visit < 2; visit += 1) {
+        const handed = await callback(started, { binding: 'A'.repeat(43), code: 'app-code-1' });
+        expect(handed.status).toBe(303);
+        expect(handed.headers.get('location')).toBe(`/ru/auth/app?state=${state}&code=app-code-1`);
+        expect(setCookies(handed).has('mm_session')).toBe(false);
+      }
+      expect(fake.exchanges).toEqual([]);
+
+      const response = await complete(started);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = (await response.json()) as {
+        user: { telegram_user_id: number };
+        csrf_token: string;
+      };
+      expect(body.user.telegram_user_id).toBe(TG_ID);
+      expect(body.csrf_token).not.toBe('');
+      expect(fake.exchanges.at(-1)!['redirect_uri']).toBe(`${WEB_ORIGIN}${CALLBACK}`);
+      const cookies = setCookies(response);
+      expect(cookies.get('mm_oidc')).toBe('""');
+      const me = await call(app, 'GET', '/api/v1/auth/session', {
+        cookie: `mm_session=${cookies.get('mm_session')}`,
+      });
+      expect(me.status).toBe(200);
+
+      const again = await complete(started);
+      expect([again.status, await errorCode(again)]).toEqual([401, 'invalid_telegram_auth']);
+    });
+
+    it('needs the binding cookie of the app that started it, and a trusted origin', async () => {
+      for (const binding of [null, 'A'.repeat(43)]) {
+        const response = await complete(await start('storefront', '/uz/auth/app'), { binding });
+        expect(response.status).toBe(401);
+        expect(setCookies(response).has('mm_session')).toBe(false);
+      }
+      const foreign = await complete(await start('storefront', '/uz/auth/app'), {
+        origin: 'https://evil.example',
+      });
+      expect([foreign.status, await errorCode(foreign)]).toEqual([403, 'csrf_failed']);
+      expect(fake.exchanges).toEqual([]);
+    });
+
+    it('refuses browser sign-ins, expired and malformed states', async () => {
+      expect((await complete(await start())).status).toBe(401);
+      const late = await start('storefront', '/uz/auth/app');
+      now += 601;
+      expect((await complete(late)).status).toBe(401);
+      expect((await callback(late)).headers.get('location')).toBe(
+        '/uz/auth/telegram?status=failed',
+      );
+      const malformed = await call(app, 'POST', COMPLETE, {
+        json: { state: 'bad', code: 'c' },
+        headers: { origin: WEB_ORIGIN },
+      });
+      expect(malformed.status).toBe(401);
+      const extra = await call(app, 'POST', COMPLETE, {
+        json: { state: 'x'.repeat(43), code: 'c', return_to: '/' },
+        headers: { origin: WEB_ORIGIN },
+      });
+      expect(extra.status).toBe(422);
+      expect(fake.exchanges).toEqual([]);
+    });
+
+    it('reports cancelling, Telegram being away, a refused code and a blocked user', async () => {
+      const cancelled = await start('storefront', '/en/auth/app');
+      expect((await callback(cancelled, { code: null })).headers.get('location')).toBe(
+        `/en/auth/app?state=${cancelled.url.searchParams.get('state')}&status=cancelled`,
+      );
+      fake.down = 502;
+      const away = await complete(await start('storefront', '/uz/auth/app'));
+      expect([away.status, await errorCode(away)]).toEqual([503, 'service_unavailable']);
+      fake.down = null;
+      fake.fail = true;
+      expect((await complete(await start('storefront', '/uz/auth/app'))).status).toBe(401);
+      fake.fail = false;
+      expect((await complete(await start('storefront', '/uz/auth/app'))).status).toBe(200);
+      await db.query('UPDATE users SET is_blocked = true WHERE telegram_user_id = $1', [TG_ID]);
+      const blocked = await complete(await start('storefront', '/uz/auth/app'));
+      expect([blocked.status, await errorCode(blocked)]).toEqual([403, 'account_blocked']);
+      expect(setCookies(blocked).has('mm_session')).toBe(false);
+    });
   });
 
   it('refuses a blocked user', async () => {

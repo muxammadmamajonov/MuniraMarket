@@ -376,6 +376,12 @@ export const uz: Dictionary = {
       unavailable: 'Xizmat vaqtincha ishlamayapti. Birozdan keyin qayta urinib ko‘ring.',
     },
     callbackBack: 'Bosh sahifaga qaytish',
+    appReturn: {
+      title: 'Ilovaga qayting',
+      hint: 'Ilova o‘zi ochilmasa, tugmani bosing.',
+      startInApp: 'Kirishni ilovaning Profil bo‘limidan boshlang.',
+      action: 'Ilovani ochish',
+    },
   },
   units: {
     piece: 'dona',

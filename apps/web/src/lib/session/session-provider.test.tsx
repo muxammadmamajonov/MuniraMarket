@@ -1,6 +1,6 @@
 import type { SessionResponse } from '@muniramarket/contracts';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   readDeliveryAddress,
@@ -70,7 +70,8 @@ let latest: SessionContextValue;
 
 function Probe() {
   const current = useSession();
-  useEffect(() => {
+  // In the same commit as the text: a plain effect may run after a test has already seen the text.
+  useLayoutEffect(() => {
     latest = current;
   });
   return (
@@ -111,6 +112,30 @@ describe('SessionProvider', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ url: '/api/v1/auth/session', method: 'GET' });
     expect(calls[0]?.credentials).toBe('same-origin');
+  });
+
+  it('decides nothing while the Telegram script is still loading', async () => {
+    mockFetch(({ url }) =>
+      url.endsWith('/init-data')
+        ? Response.json(session('csrf-1'))
+        : errorBody('unauthorized', 401),
+    );
+    window.__mmTelegram = 'loading';
+    try {
+      renderSession();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+      expect(calls).toHaveLength(0);
+      expect(screen.getByTestId('status')).toHaveTextContent('loading');
+
+      installWebApp(makeWebApp({ initData: 'signed' }));
+      window.__mmTelegram = 'settled';
+      act(() => window.dispatchEvent(new Event('mm:telegram')));
+      await waitFor(() =>
+        expect(screen.getByTestId('status')).toHaveTextContent('authenticated:Test'),
+      );
+    } finally {
+      delete window.__mmTelegram;
+    }
   });
 
   it('is anonymous on 401 in a plain browser and does not try Telegram login', async () => {

@@ -176,7 +176,7 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       slug: 'coca-cola-zero-0-5-l-yp1',
       name_uz: 'Coca-Cola Zero 0,5 l',
       name_ru: 'Coca-Cola Zero 0,5 л',
-      image_url: '/products/kola.webp',
+      image_url: null,
       unit: 'piece',
       price_uzs: 9000,
       stock_quantity: 12,
@@ -194,7 +194,10 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
       `SELECT name_en, image_url FROM categories WHERE slug = 'gazaklar'`,
     );
     expect(categories).toEqual([
-      { name_en: 'Snacks and nuts', image_url: '/categories/gazaklar.webp' },
+      {
+        name_en: 'Snacks and nuts',
+        image_url: 'https://img.muniramarket.uz/categories/gazaklar-m1.webp',
+      },
     ]);
 
     const listed = await call(app, 'GET', '/api/v1/products');
@@ -394,6 +397,33 @@ describe.skipIf(!hasDatabase)('POST /internal/scheduler/yespos/sync', () => {
         },
       },
     ]);
+  });
+
+  it('puts a new product on its shelf inside the aisle, or in the aisle when it is hidden', async () => {
+    await db.query(
+      `WITH aisle AS (
+         INSERT INTO categories (slug, name_uz, name_ru)
+         VALUES ('demo-ichimliklar', 'Ichimliklar', 'Напитки')
+         RETURNING id
+       )
+       INSERT INTO categories (slug, name_uz, name_ru, parent_id, is_active)
+       SELECT shelf, shelf, shelf, aisle.id, shelf <> 'suv'
+         FROM aisle, unnest(ARRAY['gazli-ichimlik', 'suv']) AS shelf`,
+    );
+    items = [
+      { id: 1, name: 'COCA-COLA 0.5 л', price: 9000, stock: 12 },
+      { id: 2, name: 'Suv 1 l', price: 3000, stock: 5 },
+    ];
+    expect(await sync()).toMatchObject({ created: 2 });
+    expect(await product(1)).toMatchObject({ category: 'gazli-ichimlik' });
+    expect(await product(2)).toMatchObject({ category: 'demo-ichimliklar' });
+    // Moved by an admin: the next run leaves it there.
+    await db.query(
+      `UPDATE products SET category_id = (SELECT id FROM categories WHERE slug = 'demo-ichimliklar')
+        WHERE yespos_id = 1`,
+    );
+    await sync();
+    expect(await product(1)).toMatchObject({ category: 'demo-ichimliklar' });
   });
 
   it('writes the categories it creates to the audit log', async () => {

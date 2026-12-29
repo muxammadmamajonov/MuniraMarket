@@ -18,7 +18,7 @@ export interface ProductImageProps {
   sizes?: string;
   /**
    * No tile: a cut-out sits straight on the parent's own surface (the category mosaic's tinted
-   * tile) with just its contact shadow. Other photos and the placeholder keep their box.
+   * tile); those pictures carry their own shadows. Other photos and the placeholder keep their box.
    */
   bare?: boolean;
   /** Above the fold: load it eagerly. */

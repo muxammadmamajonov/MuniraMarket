@@ -125,35 +125,35 @@
  * near-black name on top (over 14:1 on every one).
  */
 .mm-tint-leaf {
-  --tone-bg: #e1efd9;
+  --tone-bg: #dcf3d3;
   --tone-fg: #3c6a2c;
 }
 .mm-tint-wheat {
-  --tone-bg: #f8e9cb;
+  --tone-bg: #fdebc6;
   --tone-fg: #7d5512;
 }
 .mm-tint-sky {
-  --tone-bg: #dbeaf6;
+  --tone-bg: #d8ebfc;
   --tone-fg: #28597f;
 }
 .mm-tint-rose {
-  --tone-bg: #fadfdb;
+  --tone-bg: #fde0e3;
   --tone-fg: #9e1620;
 }
 .mm-tint-amber {
-  --tone-bg: #fde3bd;
+  --tone-bg: #ffe1bf;
   --tone-fg: #8a4b00;
 }
 .mm-tint-mint {
-  --tone-bg: #d6eee7;
+  --tone-bg: #cff1e5;
   --tone-fg: #1d6655;
 }
 .mm-tint-lilac {
-  --tone-bg: #e8e1f5;
+  --tone-bg: #e8e0fc;
   --tone-fg: #5a4190;
 }
 .mm-tint-sand {
-  --tone-bg: #e9e4da;
+  --tone-bg: #efeae0;
   --tone-fg: #5b5140;
 }
 

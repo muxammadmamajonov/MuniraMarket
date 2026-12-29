@@ -23,13 +23,13 @@ export function toneFor(key: string): number {
  * read. A category an operator adds later gets the neutral one.
  */
 const TINTS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(meva|sabzavot)/, 'leaf'],
-  [/^(non|choy)/, 'wheat'],
-  [/^(sut|bolalar)/, 'sky'],
+  [/^(meva|sabzavot|yog)/, 'leaf'],
+  [/^(non|bakaleya)/, 'wheat'],
+  [/^(sut|bolalar|ichimlik|sharbat)/, 'sky'],
   [/^(gosht|konserva)/, 'rose'],
-  [/^(yog|gazak)/, 'amber'],
-  [/^(ichimlik|sharbat|uy-rozgor)/, 'mint'],
-  [/^uy-gigiyena/, 'lilac'],
+  [/^gazak/, 'amber'],
+  [/^uy-rozgor/, 'mint'],
+  [/^(uy-gigiyena|choy)/, 'lilac'],
 ];
 
 export function categoryTint(slug: string): string {
