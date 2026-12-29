@@ -14,6 +14,9 @@ overrides:
   # Cloudflare's local tools (miniflare, vite-plugin) pin 8.21.0; fixed by ws >=8.23.0
   # (memory exhaustion through automatic pongs).
   ws@8.21.0: 8.23.3
+  # GHSA-rwwr-mcmf-whxp. Expo's build tooling only (xcode > simple-plist); plist 5 is ESM, which
+  # Node loads through require() since 22.12.
+  simple-plist>plist: 5.2.2
 
 # Dependency build scripts are denied unless listed here explicitly.
 allowBuilds:
