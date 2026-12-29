@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '@muniramarket/ui/styles/tokens.css';
 @import '@muniramarket/ui/styles/photo.css';
+@import './dark-variant.css';
 
 /*
  * Motion tokens. The built-in easings are too weak for UI: `ease-out-strong` for things that
@@ -117,112 +118,6 @@
 :root[data-theme='dark'] .mm-tone-7 {
   --tone-bg: #251d1e;
   --tone-fg: #e0b1b3;
-}
-
-/*
- * Category tiles: one soft hue per aisle (see `categoryTint()` in `lib/placeholder.ts`). The
- * pictures carry the colour; the tints only separate the aisles and stay pale enough for the
- * near-black name on top (over 14:1 on every one).
- */
-.mm-tint-leaf {
-  --tone-bg: #dcf3d3;
-  --tone-fg: #3c6a2c;
-}
-.mm-tint-wheat {
-  --tone-bg: #fdebc6;
-  --tone-fg: #7d5512;
-}
-.mm-tint-sky {
-  --tone-bg: #d8ebfc;
-  --tone-fg: #28597f;
-}
-.mm-tint-rose {
-  --tone-bg: #fde0e3;
-  --tone-fg: #9e1620;
-}
-.mm-tint-amber {
-  --tone-bg: #ffe1bf;
-  --tone-fg: #8a4b00;
-}
-.mm-tint-mint {
-  --tone-bg: #cff1e5;
-  --tone-fg: #1d6655;
-}
-.mm-tint-lilac {
-  --tone-bg: #e8e0fc;
-  --tone-fg: #5a4190;
-}
-.mm-tint-sand {
-  --tone-bg: #efeae0;
-  --tone-fg: #5b5140;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .mm-tint-leaf {
-    --tone-bg: #1f2b1a;
-    --tone-fg: #a9d494;
-  }
-  :root:not([data-theme='light']) .mm-tint-wheat {
-    --tone-bg: #2e2615;
-    --tone-fg: #e2c08a;
-  }
-  :root:not([data-theme='light']) .mm-tint-sky {
-    --tone-bg: #182733;
-    --tone-fg: #9cc9ec;
-  }
-  :root:not([data-theme='light']) .mm-tint-rose {
-    --tone-bg: #331b1b;
-    --tone-fg: #ff9ea2;
-  }
-  :root:not([data-theme='light']) .mm-tint-amber {
-    --tone-bg: #332412;
-    --tone-fg: #f5b04a;
-  }
-  :root:not([data-theme='light']) .mm-tint-mint {
-    --tone-bg: #162b26;
-    --tone-fg: #8ad3bf;
-  }
-  :root:not([data-theme='light']) .mm-tint-lilac {
-    --tone-bg: #251f35;
-    --tone-fg: #c3afee;
-  }
-  :root:not([data-theme='light']) .mm-tint-sand {
-    --tone-bg: #262420;
-    --tone-fg: #cfc6b4;
-  }
-}
-
-:root[data-theme='dark'] .mm-tint-leaf {
-  --tone-bg: #1f2b1a;
-  --tone-fg: #a9d494;
-}
-:root[data-theme='dark'] .mm-tint-wheat {
-  --tone-bg: #2e2615;
-  --tone-fg: #e2c08a;
-}
-:root[data-theme='dark'] .mm-tint-sky {
-  --tone-bg: #182733;
-  --tone-fg: #9cc9ec;
-}
-:root[data-theme='dark'] .mm-tint-rose {
-  --tone-bg: #331b1b;
-  --tone-fg: #ff9ea2;
-}
-:root[data-theme='dark'] .mm-tint-amber {
-  --tone-bg: #332412;
-  --tone-fg: #f5b04a;
-}
-:root[data-theme='dark'] .mm-tint-mint {
-  --tone-bg: #162b26;
-  --tone-fg: #8ad3bf;
-}
-:root[data-theme='dark'] .mm-tint-lilac {
-  --tone-bg: #251f35;
-  --tone-fg: #c3afee;
-}
-:root[data-theme='dark'] .mm-tint-sand {
-  --tone-bg: #262420;
-  --tone-fg: #cfc6b4;
 }
 
 /*

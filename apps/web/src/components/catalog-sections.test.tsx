@@ -22,12 +22,12 @@ const catalog = [
 ];
 
 describe('CatalogSections', () => {
-  it('shows each aisle as a section with its shelves in the colour of the aisle', () => {
+  it('shows each aisle as a section with its shelves on one ground', () => {
     render(<CatalogSections categories={catalog} locale="uz" seeAll="Hammasi" />);
     const dairy = screen.getByRole('region', { name: 'Sut mahsulotlari' });
     const tiles = within(dairy).getAllByTestId('catalog-category');
     expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual(['/uz/c/sut', '/uz/c/yogurt']);
-    for (const tile of tiles) expect(tile).toHaveClass('mm-tint-sky');
+    for (const tile of tiles) expect(tile).toHaveClass('bg-surface');
     expect(tiles[0]).toHaveAccessibleName('Sut');
     expect(within(dairy).getByRole('link', { name: 'Hammasi: Sut mahsulotlari' })).toHaveAttribute(
       'href',

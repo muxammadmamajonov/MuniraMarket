@@ -18,6 +18,7 @@ import { DEFAULT_SHARE_IMAGE, OG_LOCALE, siteOrigin } from '@/lib/site';
 import { TELEGRAM_LOADER, TelegramProvider } from '@/lib/telegram';
 import { BotUsernameProvider } from '@/lib/telegram/bot-link';
 import { readTelegramBotUsername } from '@/lib/telegram/bot-username';
+import { THEME_BOOT } from '@/lib/theme-boot';
 import '../globals.css';
 
 // Only the supported locales exist; anything else is a 404 without rendering.
@@ -101,6 +102,12 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[lo
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: TELEGRAM_LOADER }}
+        />
+        {/* The customer's own light or dark mode, before the first paint. */}
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT }}
         />
       </head>
       <body>

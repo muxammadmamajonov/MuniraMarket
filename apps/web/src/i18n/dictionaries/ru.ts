@@ -473,6 +473,7 @@ export const ru: Dictionary = {
     ordersLink: 'Мои заказы',
     addressesLink: 'Мои адреса',
     languageLink: 'Язык',
+    theme: { label: 'Оформление', system: 'Авто', light: 'Светлое', dark: 'Тёмное' },
     helpLink: 'Помощь',
     phoneMissing: 'Номер телефона не указан',
     logout: 'Выйти',

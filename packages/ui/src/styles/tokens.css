@@ -63,8 +63,9 @@
 }
 
 /*
- * Dark mode follows the system unless `<html data-theme>` says otherwise: the Mini App sets it to
- * the chat's own mode, which can differ from the phone's (`apps/web/src/lib/telegram/theme.ts`).
+ * Dark mode follows the system unless `<html data-theme>` says otherwise: the customer's own
+ * choice in the profile, or in the Mini App the chat's mode, which can differ from the phone's
+ * (`apps/web/src/lib/telegram/theme.ts`).
  * CSS cannot share one block between a media query and a selector, so every dark block is written
  * twice; `theme.test.tsx` there keeps the copies equal.
  */

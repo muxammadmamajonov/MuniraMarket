@@ -2,7 +2,7 @@ import { render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TelegramProvider, useBackButton, useHaptics, useMainButton } from '.';
-import { applyTelegramTheme, useTelegramTheme } from './theme';
+import { applyTelegramTheme, useAppliedTheme } from './theme';
 import { installWebApp, makeWebApp, uninstallWebApp } from './test-helpers';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -212,7 +212,7 @@ describe('Telegram theme', () => {
   it('maps well-formed neutral theme colours to design tokens and undoes them', () => {
     const root = document.createElement('div');
     const undo = applyTelegramTheme(
-      { bg_color: '#112233', text_color: 'red', button_color: '#abcdef' },
+      { secondary_bg_color: '#112233', text_color: 'red', button_color: '#abcdef' },
       root,
     );
     expect(root.style.getPropertyValue('--mm-color-background')).toBe('#112233');
@@ -227,10 +227,10 @@ describe('Telegram theme', () => {
   });
 
   it('applies on mount, follows themeChanged and cleans up', () => {
-    const webApp = makeWebApp({ themeParams: { bg_color: '#010203' } });
+    const webApp = makeWebApp({ themeParams: { secondary_bg_color: '#010203' } });
     installWebApp(webApp);
     function Theme() {
-      useTelegramTheme();
+      useAppliedTheme();
       return null;
     }
     const { unmount } = render(

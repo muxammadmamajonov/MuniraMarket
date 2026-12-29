@@ -475,6 +475,7 @@ export const en: Dictionary = {
     ordersLink: 'My orders',
     addressesLink: 'My addresses',
     languageLink: 'Language',
+    theme: { label: 'Appearance', system: 'Auto', light: 'Light', dark: 'Dark' },
     helpLink: 'Help',
     phoneMissing: 'No phone number added',
     logout: 'Sign out',
