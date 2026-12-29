@@ -8,6 +8,9 @@ import { GridIcon } from './icons';
 import { ProductImage } from './product-image';
 import { FOCUS_RING, PRESS } from './ui-classes';
 
+/** The tiles a phone shows without scrolling. */
+const EAGER_TILES = 8;
+
 export interface CategoryTilesProps {
   categories: CategoryNode[];
   locale: Locale;
@@ -81,6 +84,8 @@ export function CategoryTiles({
                       toneKey={category.id}
                       sizes={PHOTO_SIZES.category}
                       bare={cutout}
+                      // On screen from the start, on a phone too.
+                      priority={index < EAGER_TILES}
                       className={cutout ? 'rounded-none' : 'rounded-2xl'}
                     />
                   ) : (

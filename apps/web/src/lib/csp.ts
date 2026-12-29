@@ -11,7 +11,7 @@ import {
  * Scripts are restricted to same-origin files plus the per-request nonce (Next applies it to its
  * own inline/bootstrap scripts and to `<Script>` tags) and `'strict-dynamic'`, so a script that a
  * trusted script loads is allowed without a host allow-list. `https://telegram.org` is listed only
- * for the Mini App script (`telegram-web-app.js`, loaded by the root layout) in browsers that
+ * for the Mini App script (`telegram-web-app.js`, loaded by the root layout's loader) in browsers that
  * ignore `'strict-dynamic'`. There is no `'unsafe-inline'` in `script-src`.
  *
  * Browser sign-in ("Sign in with Telegram") is an OIDC redirect run by the Core API: no Telegram

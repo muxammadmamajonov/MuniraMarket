@@ -113,6 +113,30 @@ describe('SessionProvider', () => {
     expect(calls[0]?.credentials).toBe('same-origin');
   });
 
+  it('decides nothing while the Telegram script is still loading', async () => {
+    mockFetch(({ url }) =>
+      url.endsWith('/init-data')
+        ? Response.json(session('csrf-1'))
+        : errorBody('unauthorized', 401),
+    );
+    window.__mmTelegram = 'loading';
+    try {
+      renderSession();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+      expect(calls).toHaveLength(0);
+      expect(screen.getByTestId('status')).toHaveTextContent('loading');
+
+      installWebApp(makeWebApp({ initData: 'signed' }));
+      window.__mmTelegram = 'settled';
+      act(() => window.dispatchEvent(new Event('mm:telegram')));
+      await waitFor(() =>
+        expect(screen.getByTestId('status')).toHaveTextContent('authenticated:Test'),
+      );
+    } finally {
+      delete window.__mmTelegram;
+    }
+  });
+
   it('is anonymous on 401 in a plain browser and does not try Telegram login', async () => {
     mockFetch(() => errorBody('session_required', 401));
     renderSession();

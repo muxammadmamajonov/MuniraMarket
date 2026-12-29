@@ -196,6 +196,8 @@ export interface TelegramWebApp {
 
 declare global {
   interface Window {
+    /** Set by the loader in `<head>` (`loader.ts`) where the page may be a Mini App. */
+    __mmTelegram?: 'loading' | 'settled';
     Telegram?: {
       WebApp?: TelegramWebApp;
     };
