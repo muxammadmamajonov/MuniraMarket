@@ -3,7 +3,7 @@ import type { UserPublic } from '@muniramarket/contracts';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { AccountClient } from '@/lib/account-api';
 import { ApiError } from '@/lib/api';
@@ -86,10 +86,10 @@ class SessionStore {
       await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(pending));
       const result = await WebBrowser.openAuthSessionAsync(url, SIGN_IN_LINK);
       let outcome = result.type === 'success' ? await this.finish(result.url) : null;
-      if (outcome === null) {
+      if (outcome === null && Platform.OS === 'android') {
         await new Promise((resolve) => setTimeout(resolve, LINK_GRACE_MS));
-        outcome = await this.finishing;
       }
+      outcome ??= await this.finishing;
       if (outcome === null) return this.session.user === null ? 'cancelled' : null;
       return 'failure' in outcome ? outcome.failure : null;
     } catch (error) {

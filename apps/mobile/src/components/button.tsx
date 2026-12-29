@@ -29,6 +29,8 @@ export function Button({
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
+      // Stays the same while loading, when the title itself is not shown.
+      accessibilityLabel={title}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
