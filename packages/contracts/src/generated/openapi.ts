@@ -483,8 +483,9 @@ export interface paths {
      * Complete App Oidc Login
      * @description Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).
      *
-     *     Only the app instance that started the login has the binding cookie, so a code seen by
-     *     anything else is worthless. The state is used up by the first attempt, whatever its outcome.
+     *     The binding cookie proves that this client started the login (which client that is, a URL
+     *     scheme cannot prove: see ADR 0014). The state is used up by the first attempt, whatever its
+     *     outcome.
      */
     post: operations['complete_app_oidc_login_api_v1_auth_telegram_oidc_complete_post'];
     delete?: never;

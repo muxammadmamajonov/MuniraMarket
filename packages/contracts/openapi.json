@@ -6341,7 +6341,7 @@
     },
     "/api/v1/auth/telegram/oidc/complete": {
       "post": {
-        "description": "Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).\n\nOnly the app instance that started the login has the binding cookie, so a code seen by\nanything else is worthless. The state is used up by the first attempt, whatever its outcome.",
+        "description": "Finish a sign-in the mobile app started (``return_to`` = ``/<locale>/auth/app``).\n\nThe binding cookie proves that this client started the login (which client that is, a URL\nscheme cannot prove: see ADR 0014). The state is used up by the first attempt, whatever its\noutcome.",
         "operationId": "complete_app_oidc_login_api_v1_auth_telegram_oidc_complete_post",
         "requestBody": {
           "content": {
