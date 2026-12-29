@@ -1,0 +1,14 @@
+/*
+ * Tailwind's `dark:` follows the same rule as the tokens (packages/ui tokens.css): the system's
+ * mode, unless `<html data-theme>` says otherwise (the customer's choice, or the Telegram chat's).
+ */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-theme='dark'] *) {
+    @slot;
+  }
+}

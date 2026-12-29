@@ -477,6 +477,7 @@ export const uz: Dictionary = {
     ordersLink: 'Buyurtmalarim',
     addressesLink: 'Manzillarim',
     languageLink: 'Til',
+    theme: { label: 'Ko‘rinish', system: 'Avtomatik', light: 'Yorug‘', dark: 'Qorong‘i' },
     helpLink: 'Yordam',
     phoneMissing: 'Telefon raqami qo‘shilmagan',
     logout: 'Chiqish',

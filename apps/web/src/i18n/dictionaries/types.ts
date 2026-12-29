@@ -554,6 +554,8 @@ export interface Dictionary {
     ordersLink: string;
     addressesLink: string;
     languageLink: string;
+    /** Light or dark mode; `system` follows the phone or the Telegram chat. */
+    theme: { label: string; system: string; light: string; dark: string };
     helpLink: string;
     /** Under the name when the account has no phone yet. */
     phoneMissing: string;

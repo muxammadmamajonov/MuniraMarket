@@ -18,6 +18,7 @@ import {
 } from './icons';
 import { SettingsButtonRow, SettingsGroup, SettingsLinkRow } from './profile/settings-list';
 import { SignInPrompt } from './sign-in-prompt';
+import { ThemeSetting } from './theme-setting';
 import { FOCUS_RING, GROUP } from './ui-classes';
 
 /** First user-perceived character (a whole emoji or accented letter), upper-cased. */
@@ -40,10 +41,10 @@ export function initialOf(name: string): string {
  *
  * - the account card -> personal details (name, birthday, phone);
  * - My orders (filtered by status), My addresses (saved delivery addresses);
- * - Language (one setting shared with the bot), Help;
+ * - Language (one setting shared with the bot), light or dark mode (switched in place), Help;
  * - in a browser, sign out. Inside the Mini App the Telegram account IS the session.
  *
- * Signed out, the branded sign-in screen comes first and only Language and Help remain.
+ * Signed out, the branded sign-in screen comes first and only Language, Appearance and Help remain.
  */
 export function ProfileView() {
   const { dict, locale } = useI18n();
@@ -63,6 +64,7 @@ export function ProfileView() {
         title={t.languageLink}
         value={dict.language[locale]}
       />
+      <ThemeSetting />
     </SettingsGroup>
   );
 

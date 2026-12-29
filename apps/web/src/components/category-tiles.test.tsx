@@ -20,7 +20,7 @@ const many = Array.from({ length: 10 }, (_, n) => node(`c${n}`, `bolim-${n}`, `B
 const all = { href: '/uz/catalog', label: 'Hammasi' };
 
 describe('CategoryTiles', () => {
-  it('links every category from a tile in the tint of its aisle', () => {
+  it('links every category from a tile on the same ground', () => {
     render(
       <CategoryTiles
         categories={[node('a', 'demo-mevalar', 'Mevalar'), node('b', 'demo-sut', 'Sut')]}
@@ -30,8 +30,8 @@ describe('CategoryTiles', () => {
     );
     const [fruit, dairy] = screen.getAllByTestId('catalog-category');
     expect(fruit).toHaveAttribute('href', '/uz/c/demo-mevalar');
-    expect(fruit).toHaveClass('mm-tint-leaf');
-    expect(dairy).toHaveClass('mm-tint-sky');
+    expect(fruit).toHaveClass('bg-surface');
+    expect(dairy?.className).toBe(fruit?.className);
   });
 
   it('uses the English name in the English storefront', () => {

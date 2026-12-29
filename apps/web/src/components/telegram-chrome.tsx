@@ -2,20 +2,23 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { useThemeChoice } from '@/lib/theme-choice';
 import { canGoBack, isCheckoutPath, isRootPath, parentFor } from '@/lib/back-navigation';
 import {
   armFullscreenOnFirstGesture,
   disableVerticalSwipes,
   isMobileTelegram,
   requestFullscreenOnce,
+  useAppliedTheme,
   useBackButton,
   useTelegram,
   useTelegramSafeArea,
-  useTelegramTheme,
 } from '@/lib/telegram';
 
 /** `--mm-brand-red` (packages/ui tokens); Telegram takes a literal colour. */
 const BRAND_RED = '#a8121b';
+/** `--mm-color-background` in each mode. */
+const PAGE_COLOR = { light: '#f5f3ef', dark: '#121214' } as const;
 
 /**
  * Mounts Telegram's native chrome for the current page. Renders nothing.
@@ -28,7 +31,7 @@ const BRAND_RED = '#a8121b';
  *   removed and the button hidden on unmount (`useBackButton`).
  * - MainButton: hidden by default; pages that use it (product, cart, checkout) claim it
  *   themselves with `useMainButton`.
- * - Theme: mirrors Telegram's theme colours onto the design tokens.
+ * - Theme: the customer's light or dark choice, else the chat's, with its colours on the tokens.
  * - Fullscreen (phones only): requested once at launch. Older clients which cannot accept that
  *   request get one first-touch fallback. A refusal leaves the expanded mode. Vertical swipes
  *   scroll instead of closing.
@@ -41,7 +44,7 @@ export function TelegramChrome() {
   const telegram = useTelegram();
   const webApp = telegram.kind === 'telegram' ? telegram.webApp : null;
 
-  useTelegramTheme();
+  useAppliedTheme();
   useTelegramSafeArea();
 
   useBackButton({
@@ -67,9 +70,35 @@ export function TelegramChrome() {
   // The home page's header is brand red up to the status bar; telling Telegram so makes it pick
   // light status-bar icons there (and colours its own header outside fullscreen).
   const home = pathname.split('/').filter(Boolean).length <= 1;
+  const choice = useThemeChoice();
   useEffect(() => {
-    webApp?.setHeaderColor?.(home ? BRAND_RED : 'bg_color');
-  }, [webApp, home]);
+    if (webApp === null) return;
+    // A mode of the customer's own can differ from the chat's: then the page's literal colour.
+    const page = choice === 'system' ? 'secondary_bg_color' : PAGE_COLOR[choice];
+    webApp.setHeaderColor?.(home ? BRAND_RED : page);
+    webApp.setBackgroundColor?.(page);
+  }, [webApp, home, choice]);
+
+  // The browser's own bars take the `theme-color` of the mode shown, not of the system's. Next
+  // puts new tags in `<head>` on some navigations, so those are followed too.
+  useEffect(() => {
+    if (choice === 'system') return undefined;
+    const original = new Map<HTMLMetaElement, string>();
+    const apply = () => {
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+        if (original.has(meta)) continue;
+        original.set(meta, meta.media);
+        meta.media = meta.media.includes(choice) ? 'all' : 'not all';
+      }
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true });
+    return () => {
+      observer.disconnect();
+      for (const [meta, media] of original) meta.media = media;
+    };
+  }, [choice]);
 
   // A MainButton left visible by a previous page of the same webview must not leak onto pages
   // that do not use it.

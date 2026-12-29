@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { localizedName } from '@/lib/catalog';
 import { mosaicSpans, type TileSpan } from '@/lib/mosaic';
 import { PHOTO_SIZES, isCutout } from '@/lib/photo';
-import { categoryTint } from '@/lib/placeholder';
 import { CategoryIcon, categoryIconFor } from './category-icons';
 import { ChevronRightIcon } from './icons';
 import { ProductImage } from './product-image';
@@ -23,13 +22,11 @@ const isWide = (span: TileSpan) => span >= 4;
 
 function Tile({
   category,
-  tint,
   span,
   locale,
   priority,
 }: {
   category: CategoryNode;
-  tint: string;
   span: TileSpan;
   locale: Locale;
   priority: boolean;
@@ -42,7 +39,7 @@ function Tile({
       href={`/${locale}/c/${encodeURIComponent(category.slug)}`}
       prefetch={false}
       data-testid="catalog-category"
-      className={`${tint} group relative flex h-[8.5rem] overflow-hidden rounded-[22px] bg-(--tone-bg) md:h-44 md:rounded-[26px] ${
+      className={`group relative flex h-[8.5rem] overflow-hidden rounded-[22px] bg-surface md:h-44 md:rounded-[26px] ${
         isWide(span) ? '' : 'flex-col'
       } ${PRESS} ${FOCUS_RING}`}
     >
@@ -66,7 +63,7 @@ function Tile({
             ? cutout
               ? `origin-bottom-right transition-transform duration-300 ease-out-strong group-hover:scale-[1.04] motion-reduce:transition-none [&_img]:object-right-bottom ${isWide(span) ? 'absolute inset-y-0 right-0 w-[62%] pt-2' : 'min-h-0 flex-1 pt-0.5'}`
               : 'mt-auto mr-2.5 mb-2.5 ml-auto w-20'
-            : 'mt-auto mr-2 mb-2 ml-auto text-(--tone-fg) [&_svg]:size-16 [&_svg]:stroke-[1.3]'
+            : 'mt-auto mr-2 mb-2 ml-auto text-muted-foreground [&_svg]:size-16 [&_svg]:stroke-[1.3]'
         }
       >
         {photo ? (
@@ -147,7 +144,6 @@ export function CatalogSections({ categories, locale, seeAll }: CatalogSectionsP
                 <li key={shelf.id} className={`min-w-0 ${COLUMN[spans[position] ?? 3]}`}>
                   <Tile
                     category={shelf}
-                    tint={categoryTint(aisle.slug)}
                     span={spans[position] ?? 3}
                     locale={locale}
                     priority={index < EAGER_SECTIONS}

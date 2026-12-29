@@ -2,7 +2,6 @@ import type { CategoryNode, Locale } from '@muniramarket/contracts';
 import Link from 'next/link';
 import { localizedName } from '@/lib/catalog';
 import { PHOTO_SIZES, isCutout } from '@/lib/photo';
-import { categoryTint } from '@/lib/placeholder';
 import { CategoryIcon, categoryIconFor } from './category-icons';
 import { GridIcon } from './icons';
 import { ProductImage } from './product-image';
@@ -24,8 +23,9 @@ export interface CategoryTilesProps {
 }
 
 /**
- * The shop's aisles as tinted tiles: the name at the top left, the aisle's picture along
- * the bottom, one hue per aisle (`categoryTint`). Three columns on phones, up to seven on a PC. Names take up to three lines and long single words break, so a staff-entered name never
+ * The shop's aisles as tiles on one neutral ground, the same for every aisle: the name at the
+ * top left, the aisle's picture along the bottom. Three columns on phones, up to seven on a PC.
+ * Names take up to three lines and long single words break, so a staff-entered name never
  * widens the page. Plain links: no JavaScript needed, keyboard order is reading order.
  */
 export function CategoryTiles({ categories, locale, label, phoneLimit, all }: CategoryTilesProps) {
@@ -46,7 +46,7 @@ export function CategoryTiles({ categories, locale, label, phoneLimit, all }: Ca
                 href={`/${locale}/c/${encodeURIComponent(category.slug)}`}
                 prefetch={false}
                 data-testid="catalog-category"
-                className={`${categoryTint(category.slug)} group relative flex flex-col overflow-hidden aspect-[1/1.16] rounded-[22px] bg-(--tone-bg) md:rounded-3xl ${PRESS} ${FOCUS_RING}`}
+                className={`group relative flex flex-col overflow-hidden aspect-[1/1.16] rounded-[22px] bg-surface md:rounded-3xl ${PRESS} ${FOCUS_RING}`}
               >
                 <span
                   data-user-text
@@ -62,7 +62,7 @@ export function CategoryTiles({ categories, locale, label, phoneLimit, all }: Ca
                       ? cutout
                         ? 'min-h-0 flex-1 pt-0.5 [&_img]:object-right-bottom'
                         : 'absolute right-2 bottom-2 w-1/2'
-                      : 'absolute right-1 bottom-1 text-(--tone-fg) [&_svg]:size-16 [&_svg]:stroke-[1.3]'
+                      : 'absolute right-1 bottom-1 text-muted-foreground [&_svg]:size-16 [&_svg]:stroke-[1.3]'
                   }
                 >
                   {photo ? (
