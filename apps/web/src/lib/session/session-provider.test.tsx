@@ -1,6 +1,6 @@
 import type { SessionResponse } from '@muniramarket/contracts';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   readDeliveryAddress,
@@ -70,7 +70,8 @@ let latest: SessionContextValue;
 
 function Probe() {
   const current = useSession();
-  useEffect(() => {
+  // In the same commit as the text: a plain effect may run after a test has already seen the text.
+  useLayoutEffect(() => {
     latest = current;
   });
   return (
