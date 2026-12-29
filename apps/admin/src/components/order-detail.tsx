@@ -60,7 +60,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 function Fields({ rows }: { rows: Array<[label: string, value: ReactNode]> }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
@@ -108,8 +108,8 @@ function OrderBody({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="flex flex-col gap-4 lg:col-span-2">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-w-0 flex-col gap-4">
         <Card title={dict.order.items.title}>
           <ul className="flex flex-col divide-y divide-hairline">
             {order.items.map((line, index) => {
